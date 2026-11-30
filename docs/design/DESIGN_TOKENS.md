@@ -27,22 +27,24 @@ The mockups in `docs/design/mockups` still decide **what** is on each screen: la
 
 Each module has its own colour so users always know where they are. Set the theme on the module layout root (`<div data-module="purchase">`); the layout also puts it on `<html>` so dialogs follow.
 
-| Variable | Purchase (green) | Sales (purple) | Core (indigo) | Configuration (slate) | Use |
+| Variable | Purchase (green) | Sales (purple) | Core (blue) | Configuration (slate) | Use |
 |---|---|---|---|---|---|
-| `--mod-side` | `#15803D` | `#7B4FE0` | `#4F53D6` | `#5B6170` | Sidebar background |
-| `--mod-hover` | `#17733A` | `#6A42D6` | `#4448C9` | `#525868` | Sidebar item hover |
-| `--mod-active` | `#14532D` | `#5B35C9` | `#3A3DB5` | `#454A59` | Active sidebar item |
-| `--mod-pill` | `#166534` | `#6A42D6` | `#4448C9` | `#525868` | Search box in the top bar |
-| `--mod-primary` | `#166534` | `#6D45DB` | `#4448C9` | `#4B5165` | The one filled button (Add, Release, Award, Confirm), links, ticks, the chosen day |
-| `--mod-accent` | `#166534` | `#5B35C9` | `#3A3DB5` | `#3D4352` | Badge text |
-| `--mod-line` | `#15803D` | `#6D45DB` | `#4F53D6` | `#5B6170` | Editable cell border |
-| `--mod-light` | `#F0FDF4` | `#F8F5FF` | `#F5F5FF` | `#F4F5F8` | Info notes, chosen options |
-| `--mod-light-border` | `#BBF7D0` | `#DDD6FE` | `#D9DAFB` | `#D8DBE3` | Border for info notes |
-| `--mod-grad-from` | `#6FD8A4` | `#AC78EB` | `#8F93FF` | `#A9B0C2` | The module's art: gradient, light corner |
-| `--mod-grad-to` | `#14532D` | `#4E25CA` | `#2E31A3` | `#3D4352` | … and deep corner |
+| `--mod-side` | `#2F855A` | `#7C3AED` | `#2563EB` | `#475569` | Sidebar background |
+| `--mod-hover` | `#2B7A53` | `#7235DA` | `#225BD8` | `#414E61` | Sidebar item hover |
+| `--mod-active` | `#256846` | `#612DB9` | `#1D4DB7` | `#374252` | Active sidebar item |
+| `--mod-pill` | `#2B7A53` | `#7235DA` | `#225BD8` | `#414E61` | Search box in the top bar |
+| `--mod-primary` | `#2F855A` | `#7C3AED` | `#2563EB` | `#475569` | The one filled button (Add, Release, Award, Confirm), links, ticks, the chosen day |
+| `--mod-accent` | `#256846` | `#612DB9` | `#1D4DB7` | `#374252` | Badge text |
+| `--mod-line` | `#2F855A` | `#7C3AED` | `#2563EB` | `#475569` | Editable cell border |
+| `--mod-light` | `#F5F9F7` | `#F8F5FE` | `#F4F7FE` | `#F6F6F8` | Info notes, chosen options |
+| `--mod-light-border` | `#C5DDD1` | `#DAC8FA` | `#C2D3F9` | `#CBCFD5` | Border for info notes |
+| `--mod-grad-from` | `#6FD8A4` | `#AC78EB` | `#7BA7FF` | `#A9B6CB` | The module's art: gradient, light corner |
+| `--mod-grad-to` | `#1D6B47` | `#4E25CA` | `#1C3FBF` | `#334155` | … and deep corner |
 | `--mod-glow` | `#DCC25A` | `#EF8C8A` | `#E6866D` | `#9AA6FF` | The warm glow that blooms through the art and the KPI cards |
 
-WMS (teal) and Service (orange) follow the same pattern: WMS side `#0E7490`, primary `#0B6577`, gradient `#5EC8DE` → `#0B4F61`, glow `#F0A37C`; Service side `#C2410C`, primary `#B23C0B`, gradient `#FFAD72` → `#B83A0B`, glow `#F5B64C`. Outside a module (launcher, sign-in) the colour is graphite, the absence of one: primary `#475569`, gradient `#94A3B8` → `#334155`, glow `#8EA3C7`.
+WMS (teal) and Service (orange) follow the same pattern: WMS side `#0F766E`, primary `#0F766E`, gradient `#5DD6C6` → `#0B5C57`, glow `#F0A37C`; Service side `#C2410C`, primary `#C2410C`, gradient `#FFAD72` → `#B83A0B`, glow `#F5B64C`. Outside a module (launcher, sign-in) the colour is graphite, the absence of one: primary `#475569`, gradient `#94A3B8` → `#334155`, glow `#8EA3C7`.
+
+Since 30 Nov 2026 the module colours are the Zora MES ones (`constants/menu.ts` in the MES): Core is Master Data's blue, Purchase Product Engineering's green, Sales Execution's purple, WMS Traceability's teal, Service Planning's orange, Configuration the slate of Quality and the dashboard. Hover, active and tile shades are the base mixed toward black (8%, 22%); light tints toward white (95%, 72%, 86%).
 
 The launcher uses one coloured tile per module (`--tile-*`).
 

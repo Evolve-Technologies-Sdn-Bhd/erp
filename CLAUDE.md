@@ -445,7 +445,7 @@ Checked against the SRS and SDD after the first review; where they decide, they 
 | 5 | Delete and deactivate | A record can be deleted only while nothing uses it: no Purchase or Sales document of any status and no other Core record. After that it is blocked, discontinued or ended. An item, customer or supplier cannot be blocked or discontinued while an open document uses it | SRS DR-002, FR-MST-049; SDD §5.3.1, §7.3; choice 6 says what *open* means |
 | 6 | Locations | Core edits warehouses. Locations are read only: bins and stock locations belong to Inventory, which here is the WMS. Until it is connected, the seeded locations stay as they are | SRS FR-INV-001; SDD §6.1; contract checklist |
 | 7 | Prospect → customer | Core's *New customer* can take an enquiry number. `mdm.customer.created` carries it, and Sales links that enquiry to the new customer (FlowS1 step 2: "the enquiry keeps its link") | FlowS1; not in the SRS |
-| 8 | Theme | Core is indigo, like its launcher tile (`--tile-core`). C0 adds its module tokens to `DESIGN_TOKENS.md` | Design |
+| 8 | Theme | Core is indigo, like its launcher tile (`--tile-core`). C0 adds its module tokens to `DESIGN_TOKENS.md`. *Since 30 Nov 2026 Core is the MES Master Data blue (UI refresh)* | Design |
 | 9 | e-Invoice identity | Items carry an e-Invoice classification code. Customers and suppliers carry TIN, ID type (`BRN`, `NRIC`, `PASSPORT`, `ARMY`; default `BRN`), ID number, sales tax no, service tax no and e-Invoice email. Missing values are flagged on C01 and on the form, never blocking. Nothing is checked online in this phase | SRS FR-MST-008, FR-MST-042, FR-EIV-002, Appendix E; SDD §12.2; choice 8 |
 | 10 | Import | *Check* reads the file and saves nothing. *Load* saves the rows that passed, each on its own. Rows with a problem come back as a CSV to fix and upload again. Imports go through the same services and rules as the screens | SRS BR-STA-005, DR-005, INT-013, BR-VAL-020; SDD §9.6, §12.4 |
 
@@ -1077,7 +1077,7 @@ The installer's part is used on a phone, so it is in the mobile contract too.
 
 **Status:** asked for by the user on 27 Nov 2026: the ERP is to look exactly like the design Ipey built in the Zora MES (`C:\Users\user\Desktop\MES\MES`, commits 2ab4cbb and 4af56bc), so the Zora products share one standard. U1 to U5 are built (27 Nov 2026), on the branch `feat/ui-refresh`; U2 to U5 were built without screenshots or test runs, at the user's request, and pass type-check and lint.
 
-The user's choices (27 Nov 2026): dark mode later, as its own step; module homes get the same sidebar as every other page inside a module; Core keeps its indigo; list tables get MES's tools (Columns, full screen, row numbers that turn into tick boxes).
+The user's choices (27 Nov 2026): dark mode later, as its own step; module homes get the same sidebar as every other page inside a module; Core keeps its indigo (changed on 30 Nov 2026: every module takes its MES colour, Core the Master Data blue); list tables get MES's tools (Columns, full screen, row numbers that turn into tick boxes).
 
 Following MES exactly changes four earlier rules: Add takes the module colour instead of blue; Import and Export are quiet buttons; table headers are not uppercase; links take the module colour. The mockups still decide what is on a screen; `DESIGN_TOKENS.md` decides how it looks.
 
