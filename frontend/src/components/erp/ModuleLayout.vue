@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupOf } from '@/modules/common/menu'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useModuleTheme } from '@/composables/useModuleTheme'
@@ -20,7 +21,7 @@ const shell = useShell()
 
 const module = computed(() => moduleDef(route.meta.module))
 useModuleTheme(() => module.value.key)
-const group = computed(() => module.value.menu.find((g) => g.key === route.meta.menuGroup) ?? module.value.menu[0]!)
+const group = computed(() => groupOf(module.value.menu, route.meta.menuGroup, route.meta.menuItem)!)
 const pageCrumb = useCrumb()
 
 // Breadcrumb: Home › group › list title, or Home › list › document (pages may set the last crumb).

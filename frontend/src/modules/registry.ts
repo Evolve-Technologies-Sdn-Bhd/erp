@@ -1,8 +1,6 @@
 import type { MenuGroup } from './common/menu'
 import { CONFIG_MENU } from './configuration/menu'
-import { CORE_MENU } from './core/menu'
-import { inventoryMenu } from './inventory/menu'
-import { inventoryOn, loadInventory } from './inventory/state'
+import { coreMenu } from './core/inventoryMenu'
 import { purchaseApi } from './purchase/api/purchase'
 import { PURCHASE_MENU } from './purchase/menu'
 import { salesApi } from './sales/api/sales'
@@ -10,7 +8,7 @@ import { loadSalesFlow, salesMenu } from './sales/flow'
 import { SERVICE_MENU } from './service/menu'
 import { WMS_MENU } from './wms/menu'
 
-export type ModuleKey = 'purchase' | 'sales' | 'core' | 'config' | 'wms' | 'service' | 'inventory'
+export type ModuleKey = 'purchase' | 'sales' | 'core' | 'config' | 'wms' | 'service'
 
 /** What the shared layouts need to know about a module. */
 export interface ModuleDef {
@@ -48,10 +46,9 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     key: 'core',
     label: 'Core',
     home: '/core',
-    // With Inventory on (INVENTORY_MODULE=on), items, units, prices and tax are in its menu instead.
+    // The standard menu, or a client's Inventory grouping (CORE_INVENTORY_MENU=on).
     get menu() {
-      void loadInventory()
-      return inventoryOn() ? CORE_MENU.filter((g) => g.key !== 'catalog' && g.key !== 'pricing') : CORE_MENU
+      return coreMenu()
     },
   },
   config: {
@@ -65,14 +62,6 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     label: 'WMS',
     home: '/wms',
     menu: WMS_MENU,
-  },
-  inventory: {
-    key: 'inventory',
-    label: 'Inventory',
-    home: '/inventory',
-    get menu() {
-      return inventoryMenu()
-    },
   },
   service: {
     key: 'service',

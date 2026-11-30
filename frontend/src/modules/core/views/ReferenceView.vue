@@ -12,7 +12,7 @@ import PageHeader from '@/components/erp/PageHeader.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import StatusTabs from '@/components/erp/StatusTabs.vue'
 import SwitchToggle from '@/components/erp/SwitchToggle.vue'
-import { inventoryOn } from '@/modules/inventory/state'
+import { coreInventoryMenu } from '../inventoryMenu'
 import { coreReferenceApi } from '../api/core'
 import type { ReferenceData, ReferenceEntry, ReferenceListKey } from '../types'
 
@@ -31,13 +31,13 @@ const ALL_LISTS: { key: ReferenceListKey; label: string; one: string }[] = [
 ]
 
 /**
- * Inventory (INVENTORY_MODULE=on) shows this page as Item Groups, with the two lists items and packages pick from; Core
- * then keeps the others. Without Inventory, Core shows them all.
+ * Core's Inventory menu (CORE_INVENTORY_MENU=on) opens this page as Item Groups, with the two lists items and packages
+ * pick from; Reference Lists then keeps the others. With the standard menu, Reference Lists shows them all.
  */
 const ITEM_LISTS: ReferenceListKey[] = ['item-groups', 'package-categories']
-const inInventory = computed(() => route.meta.module === 'inventory')
+const inInventory = computed(() => route.name === 'core-item-groups')
 const LISTS_REF = computed(() =>
-  inInventory.value ? ALL_LISTS.filter((l) => ITEM_LISTS.includes(l.key)) : inventoryOn() ? ALL_LISTS.filter((l) => !ITEM_LISTS.includes(l.key)) : ALL_LISTS,
+  inInventory.value ? ALL_LISTS.filter((l) => ITEM_LISTS.includes(l.key)) : coreInventoryMenu() ? ALL_LISTS.filter((l) => !ITEM_LISTS.includes(l.key)) : ALL_LISTS,
 )
 
 const data = ref<ReferenceData | null>(null)

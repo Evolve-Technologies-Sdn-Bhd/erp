@@ -9,7 +9,7 @@ declare module 'vue-router' {
     /** Page title, also the last breadcrumb */
     title?: string
     /** Which module theme and menu: data-module on the layout */
-    module?: 'purchase' | 'sales' | 'core' | 'config' | 'wms' | 'service' | 'inventory'
+    module?: 'purchase' | 'sales' | 'core' | 'config' | 'wms' | 'service'
     /** bare = own full-page design (launcher); module-home = white header; module = sidebar layout */
     layout?: 'bare' | 'module-home' | 'module'
     /** Sidebar group shown on this page */

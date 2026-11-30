@@ -34,8 +34,8 @@ describe('Core (end to end)', () => {
     it('opens Core from the launcher', async () => {
       const modules = await api.get<{ items: { code: string; state: string; route: string | null }[] }>('me/modules', 'LMY');
       expect(modules.items.find((m) => m.code === 'core')).toMatchObject({ state: 'OPEN', route: '/core' });
-      // The Inventory tile is a company setting, off unless INVENTORY_MODULE=on (inventory.e2e-spec.ts).
-      expect(modules.items.some((m) => m.code === 'inventory')).toBe(false);
+      // Core's Inventory menu is a company setting, off unless CORE_INVENTORY_MENU=on (core-inventory-menu.e2e-spec.ts).
+      expect((modules as unknown as { coreMenu: string }).coreMenu).toBe('standard');
     });
 
     it('counts the master data Purchase and Sales already use', async () => {

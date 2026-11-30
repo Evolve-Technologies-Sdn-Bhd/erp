@@ -31,8 +31,8 @@ export interface Env {
   WMS: { url: string; email: string; password: string; webUrl: string | null } | null;
   /** The Service module (installation jobs, phase 5): SERVICE_MODULE=on. Off: no tile, no routes, no jobs. */
   SERVICE_MODULE: boolean;
-  /** An Inventory tile that gathers items, units, item groups, prices, packages, tax, stock and purchasing in one menu: INVENTORY_MODULE=on. Off by default. */
-  INVENTORY_MODULE: boolean;
+  /** Core's sidebar with one Inventory group (items, item groups, units, prices, packages, tax), stock and purchasing: CORE_INVENTORY_MENU=on. Off by default. */
+  CORE_INVENTORY_MENU: boolean;
   /** The launcher's MES tile ("Coming soon"): MES_TILE=off hides it, for a company that will not use MES. On by default. */
   MES_TILE: boolean;
 }
@@ -87,8 +87,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
 
   const serviceModule = typeof raw.SERVICE_MODULE === 'string' ? raw.SERVICE_MODULE.trim().toLowerCase() : 'off';
   if (serviceModule !== 'on' && serviceModule !== 'off' && serviceModule !== '') problems.push(`SERVICE_MODULE must be "on" or "off" (got "${serviceModule}")`);
-  const inventoryModule = typeof raw.INVENTORY_MODULE === 'string' ? raw.INVENTORY_MODULE.trim().toLowerCase() : 'off';
-  if (inventoryModule !== 'on' && inventoryModule !== 'off' && inventoryModule !== '') problems.push(`INVENTORY_MODULE must be "on" or "off" (got "${inventoryModule}")`);
+  const coreInventoryMenu = typeof raw.CORE_INVENTORY_MENU === 'string' ? raw.CORE_INVENTORY_MENU.trim().toLowerCase() : 'off';
+  if (coreInventoryMenu !== 'on' && coreInventoryMenu !== 'off' && coreInventoryMenu !== '') problems.push(`CORE_INVENTORY_MENU must be "on" or "off" (got "${coreInventoryMenu}")`);
   const mesTile = typeof raw.MES_TILE === 'string' ? raw.MES_TILE.trim().toLowerCase() : 'on';
   if (mesTile !== 'on' && mesTile !== 'off' && mesTile !== '') problems.push(`MES_TILE must be "on" or "off" (got "${mesTile}")`);
   const wmsUrl = typeof raw.WMS_URL === 'string' ? raw.WMS_URL.trim().replace(/\/+$/, '') : '';
@@ -123,7 +123,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     DEV_TODAY: devToday,
     GUIDE_VALUES_FILE: typeof raw.GUIDE_VALUES_FILE === 'string' && raw.GUIDE_VALUES_FILE.trim() ? raw.GUIDE_VALUES_FILE.trim() : null,
     SERVICE_MODULE: serviceModule === 'on',
-    INVENTORY_MODULE: inventoryModule === 'on',
+    CORE_INVENTORY_MENU: coreInventoryMenu === 'on',
     MES_TILE: mesTile !== 'off',
     WMS: wmsUrl ? { url: wmsUrl, email: wmsEmail, password: wmsPassword, webUrl: typeof raw.WMS_WEB_URL === 'string' && raw.WMS_WEB_URL.trim() ? raw.WMS_WEB_URL.trim() : null } : null,
   };

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupOf } from '@/modules/common/menu'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlignJustify, Check, ChevronDown, House, LayoutGrid, LayoutList, LogOut, PanelLeftClose, PanelLeftOpen, Search, X } from '@lucide/vue'
@@ -83,7 +84,7 @@ const activeItemKey = computed(() => {
   }
   return route.meta.menuItem
 })
-const currentGroupKey = computed<string | null>(() => (props.home ? null : (route.meta.menuGroup ?? props.module.menu[0]?.key ?? null)))
+const currentGroupKey = computed<string | null>(() => (props.home ? null : (groupOf(props.module.menu, route.meta.menuGroup, route.meta.menuItem)?.key ?? null)))
 
 /* ── Recents: when each page of this module was last opened ── */
 const RECENTS_KEY = 'zora.nav.recents'

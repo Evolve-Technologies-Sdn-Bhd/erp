@@ -215,13 +215,6 @@ describe('pages', () => {
     expect(pageMatches({ layout: 'bare' }, { path: '/' })).toBe(true)
   })
 
-  it('takes an Inventory page for the Core page it is, so Core tours work with Inventory on', () => {
-    const item = { path: '/inventory/items/abc', layout: 'module', module: 'inventory', code: 'C03' }
-    expect(pageMatches({ path: '^/core/items/[^/]+$', module: 'core', code: 'C03' }, item)).toBe(true)
-    expect(pageMatches({ path: '^/core/reference$' }, { path: '/inventory/item-groups', module: 'inventory', code: 'C12' })).toBe(true)
-    expect(pageMatches({ path: '^/inventory/items' }, item)).toBe(false)
-  })
-
   it('lists the tours for this page first, and only those the person may take', () => {
     const welcome = tour({ id: 'welcome', pages: 'any', module: undefined })
     const order = tour()

@@ -95,7 +95,7 @@ export interface Account {
 }
 
 export interface ModuleTile {
-  code: 'core' | 'purchase' | 'sales' | 'mes' | 'wms' | 'config' | 'service' | 'inventory'
+  code: 'core' | 'purchase' | 'sales' | 'mes' | 'wms' | 'config' | 'service'
   name: string
   tag: string
   /** NO_ACCESS: the module is built, but not part of this person's roles. */
@@ -106,7 +106,7 @@ export interface ModuleTile {
 export const sessionApi = {
   devUsers: () => api<DevUsersResponse>('/dev/users', { silent: true }),
   me: () => api<Me>('/me', { silent: true }),
-  modules: () => api<{ items: ModuleTile[] }>('/me/modules'),
+  modules: () => api<{ items: ModuleTile[]; coreMenu?: 'standard' | 'inventory' }>('/me/modules'),
 }
 
 /** Sign-in (AUTH_MODE=jwt). */
