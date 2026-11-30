@@ -281,10 +281,13 @@ export class PurchaseIndicators implements OnModuleInit {
       this.prisma.purPurchaseOrder.aggregate({ where: this.committedIn(ctx, month), _sum: { total: true } }),
       this.prisma.purPurchaseOrder.aggregate({ where: this.committedIn(ctx, monthBefore(month)), _sum: { total: true } }),
     ]);
+    const before = prev._sum.total ?? dec(0);
     return {
       month,
-      data: { ...chart('money', 'Released this month', [], []), total: toMoney(now._sum.total), previous: prev._sum.total && !prev._sum.total.isZero() ? toMoney(prev._sum.total) : null, compareText: 'the month before', target: null },
-      note: 'Purchase has no budget yet, so the month is measured against the month before, when there is one.',
+      data: { ...chart('money', 'Released this month', [], []), total: toMoney(now._sum.total), previous: before.isZero() ? null : toMoney(before), compareText: 'the month before', target: null },
+      note: before.isZero()
+        ? 'Purchase has no budget yet and nothing was released the month before, so the ring runs to a round figure.'
+        : 'Purchase has no budget yet, so the month is measured against the month before.',
     };
   }
 

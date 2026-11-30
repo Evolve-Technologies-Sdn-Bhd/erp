@@ -92,7 +92,7 @@ export class SalesIndicators implements OnModuleInit {
         },
         {
           key: 'sales.month_target', title: 'This month against target', description: 'What is ordered so far this month, against the target set for it (or the month before).',
-          kind: 'chart', views: ['gauge', 'number'], size: { w: 4, h: 4 }, permission: view, link: { label: 'Sales targets', to: '/sales/targets' }, empty: 'No sales orders this month yet.',
+          kind: 'chart', views: ['gauge', 'number'], size: { w: 4, h: 4 }, permission: view, link: { label: 'Sales targets', to: '/sales/settings/targets' }, empty: 'No sales orders this month yet.',
           compute: (ctx) => this.monthTarget(ctx),
         },
         {
@@ -252,18 +252,23 @@ export class SalesIndicators implements OnModuleInit {
       }),
     ]);
     const target = targets.length ? sum(targets.map((t) => t.amount!)) : null;
+    const before = prev._sum.total ?? dec(0);
     return {
       month,
       data: {
         ...chart('money', 'Ordered this month', [], []),
         total: toMoney(now._sum.total),
         // Nothing ordered the month before: no change to show, rather than "New".
-        previous: prev._sum.total && !prev._sum.total.isZero() ? toMoney(prev._sum.total) : null,
+        previous: before.isZero() ? null : toMoney(before),
         compareText: 'the month before',
         better: 'up',
         target: target ? toMoney(target) : null,
       },
-      ...(!target && { note: 'No target is set for this month, so it is measured against the month before.' }),
+      ...(!target && {
+        note: before.isZero()
+          ? 'No target is set for this month and nothing was ordered the month before, so the ring runs to a round figure. Targets are set in Sales Targets.'
+          : 'No target is set for this month, so it is measured against the month before. Targets are set in Sales Targets.',
+      }),
     };
   }
 
