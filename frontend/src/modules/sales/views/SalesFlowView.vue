@@ -115,7 +115,7 @@ async function save() {
         <span><span class="block text-[13px] font-bold">{{ data.labels.agentsAddCustomers }}</span><span class="text-xs text-erp-subtle">{{ HINT.agentsAddCustomers }}</span></span>
         <SwitchToggle v-model="draft.agentsAddCustomers" :label="data.labels.agentsAddCustomers" :disabled="!canManage" />
       </div>
-      <p class="m-0 text-xs text-erp-muted">They get cash terms, no credit limit and the cash customer's price list, and show in Core as To complete until the office checks them. A phone number already on file is refused.</p>
+      <p class="m-0 text-xs text-erp-muted">They get cash terms and no credit limit (or the new-customer credit set in Core › Setup › Customer Settings) and the cash customer's price list, and show in Core as To complete until the office checks them. A phone number already on file is refused.</p>
     </section>
 
     <section data-tour="flow:prices" class="erp-card flex flex-col gap-3 px-5 py-[18px]">

@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
 
@@ -18,6 +18,13 @@ export class ReferenceEntryDto {
   @Min(0, { message: 'Days cannot be below 0.' })
   @Max(365, { message: 'Days can be at most 365.' })
   days?: number;
+
+  /** Item groups only (30 Nov 2026): a new item's code starts with it, like OD-FL. Empty: none. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @Matches(/^[A-Z0-9]+(-[A-Z0-9]+)*$/, { message: 'Use capitals, digits and dashes, like OD-FL.' })
+  @MaxLength(12)
+  codePrefix?: string | null;
 }
 
 export class UpdateReferenceEntryDto extends ReferenceEntryDto {

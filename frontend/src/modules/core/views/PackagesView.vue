@@ -15,7 +15,11 @@ import { useSession } from '@/composables/useSession'
 import { formatDate, formatMoney } from '@/utils/format'
 import { corePackagesApi } from '../api/core'
 import type { PackageListItem } from '../types'
+import { coreInventoryMenu, loadCoreMenu } from '../inventoryMenu'
 import { PACKAGE_STATUS_GROUP } from './packages'
+
+void loadCoreMenu()
+
 
 /** C15 · List of Packages (CorePackages.html) */
 const { can } = useSession()
@@ -55,7 +59,8 @@ const runs = (p: PackageListItem) => `${formatDate(p.runsFrom)} – ${p.endedOn 
         <template #body="{ data }: { data: PackageListItem }"><span v-if="data.category">{{ data.category }}</span><span v-else class="text-erp-muted">—</span></template>
       </Column>
       <Column header="Items" field="itemsText" />
-      <Column header="Normal value" class="erp-col-num">
+      <!-- A client (30 Nov 2026) left Normal value out: their package list shows the price and what the customer saves. -->
+      <Column v-if="!coreInventoryMenu()" header="Normal value" class="erp-col-num">
         <template #body="{ data }: { data: PackageListItem }">{{ formatMoney(data.normalValue) }}</template>
       </Column>
       <Column header="Package price" class="erp-col-num">

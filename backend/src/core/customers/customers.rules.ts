@@ -184,7 +184,7 @@ export interface OrderCustomerInput {
  * the cash customer's price list, before-tax pricing like every sales order, and one address for billing and
  * delivery. The office completes the rest (category, area, tax identity) in Core.
  */
-export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCode: string }) {
+export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCode: string }, credit: { termDays: number | null; limit: string | null } = { termDays: null, limit: null }) {
   const name = input.name.trim();
   const address = input.address.trim();
   return {
@@ -205,8 +205,9 @@ export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCo
     serviceTaxNo: null,
     einvoiceEmail: null,
     taxMode: 'EXCLUSIVE' as const,
-    creditTermDays: 0,
-    creditLimit: null,
+    // Cash terms with no limit, unless the company gives every new customer its own (Customer Settings, C18).
+    creditTermDays: credit.termDays ?? 0,
+    creditLimit: credit.limit,
     overdueLimit: null,
     creditScope: null,
     priceListCode: cash.priceListCode,

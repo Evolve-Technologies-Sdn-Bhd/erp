@@ -42,6 +42,8 @@ import {
 import { CustomersQuery } from './customers.query';
 import { customerRecord } from './customers.record';
 import { CustomerTransfersService } from './transfers.service';
+import { CustomerSettingsService } from '../settings/customer-settings.service';
+import { malaysianPhoneError, newCustomerNeedsCredit, settleCustomer, type CustomerSettings } from '../settings/customer-settings.rules';
 
 type CustomerInput = Omit<CreateCustomerDto, 'status' | 'cameFromEnquiry'>;
 const DONE_WORD = { block: 'blocked', activate: 'activated' } as const;
@@ -61,7 +63,34 @@ export class CustomersService {
     private readonly transfers: CustomerTransfersService,
     private readonly notifications: NotificationsService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly settings: CustomerSettingsService,
   ) {}
+
+  /**
+   * The customer as the company's Customer Settings keep it (C18): capitals, +60 phones, simple credit and the branch
+   * following the sales agent. With every setting off it comes back as it was sent.
+   */
+  async settle<T extends CustomerInput>(ctx: RequestContext, dto: T, before: MdmCustomer | null): Promise<{ dto: T; settings: CustomerSettings }> {
+    const settings = await this.settings.get(ctx.tenantId);
+    if (!settings.namesInCapitals && !settings.malaysianPhones && !settings.simpleCredit && !settings.areaNotBranch) return { dto, settings };
+    const agentCode = dto.defaultAgentCode ?? null;
+    const [agent, cash] = await Promise.all([
+      settings.areaNotBranch && agentCode ? this.masterData.findUserByCode(ctx.tenantId, agentCode) : Promise.resolve(null),
+      settings.simpleCredit && !dto.priceListCode ? asSystem(() => this.prisma.mdmCustomer.findFirst({ where: { tenantId: ctx.tenantId, isCash: true }, select: { priceListCode: true } })) : Promise.resolve(null),
+    ]);
+    const settled = settleCustomer(
+      { ...dto, phone: dto.phone ?? null, priceListCode: dto.priceListCode ?? '', branchCode: dto.branchCode ?? '', overdueLimit: dto.overdueLimit ?? null, creditScope: dto.creditScope ?? null },
+      settings,
+      {
+        before: before && { ...before, overdueLimit: before.overdueLimit?.toFixed(2) ?? null },
+        agentCode,
+        agentBranch: agent?.branchCodes[0] ?? null,
+        ownBranch: ctx.branchCode ?? ctx.user.branchCodes[0] ?? null,
+        companyPriceList: cash?.priceListCode ?? null,
+      },
+    );
+    return { dto: settled as T, settings };
+  }
 
   /**
    * A new customer gets the next C-#### number, or `keptCode` when the import brings it from another system.
@@ -72,7 +101,8 @@ export class CustomersService {
    * first; the office may still add it once it says it is someone else, and the activity says what it looked like.
    * An import shows the same in its preview instead.
    */
-  async create(ctx: RequestContext, dto: CreateCustomerDto, keptCode?: string, checkDuplicates = false) {
+  async create(ctx: RequestContext, sent: CreateCustomerDto, keptCode?: string, checkDuplicates = false) {
+    const { dto } = await this.settle(ctx, sent, null);
     const preview = await this.preview(ctx, dto, null);
     if (preview.errors.length) throw new ValidationFailedError(preview.errors);
     if (preview.permission) throw new PermissionDeniedError(preview.permission);
@@ -112,7 +142,8 @@ export class CustomersService {
     }
     const cash = await asSystem(() => this.prisma.mdmCustomer.findFirst({ where: { tenantId, isCash: true }, select: { priceListCode: true } }));
     if (!cash) throw new ConfigurationError('There is no cash customer to take the price list from. Set one up in Core first.');
-    const dto = customerFromOrder(input, cash);
+    const own = await this.settings.get(tenantId);
+    const { dto } = await this.settle(ctx, customerFromOrder(input, cash, { termDays: own.newCreditTermDays, limit: own.newCreditLimit }), null);
     const preview = await this.preview(ctx, dto, null);
     if (preview.errors.length) throw new BusinessRuleError('NEW_CUSTOMER_SETUP', setupProblemMessage(preview.errors.map((e) => e.message)));
     const made = await this.insert(ctx, dto, {
@@ -126,7 +157,7 @@ export class CustomersService {
     await this.prisma.$transaction((tx) =>
       this.notifications.send(tx, ctx, {
         to: office, kind: 'core.customer.to_complete', title: `New customer to complete: ${dto.name}`,
-        body: `${made.code} added by ${ctx.user.name} from a sales order, on cash terms. Check it and fill in what is missing.`,
+        body: `${made.code} added by ${ctx.user.name} from a sales order, on ${dto.creditTermDays ? `${dto.creditTermDays} days' credit` : 'cash terms'}. Check it and fill in what is missing.`,
         link: `/core/customers/${made.id}`, entityType: CORE_ENTITY.CUSTOMER, entityId: made.id,
       }),
     );
@@ -157,10 +188,11 @@ export class CustomersService {
   }
 
   /** Credit fields need core.customer.credit, the others core.customer.edit (decision 2, rule 9). */
-  async update(ctx: RequestContext, id: string, dto: UpdateCustomerDto) {
+  async update(ctx: RequestContext, id: string, sent: UpdateCustomerDto) {
     const tenantId = ctx.tenantId;
     const before = await this.query.load(ctx, id);
-    if (before.version !== dto.version) throw new StaleVersionError();
+    if (before.version !== sent.version) throw new StaleVersionError();
+    const { dto } = await this.settle(ctx, sent, before);
     const preview = await this.preview(ctx, dto, before);
     const changes = preview.changes;
     if (!changes.length) return this.query.detail(ctx, id);
@@ -249,18 +281,20 @@ export class CustomersService {
    * What saving would do, without saving: the changes, a missing permission (credit fields need core.customer.credit,
    * the others core.customer.edit) and the field problems. Create, update and the import's Check use it.
    */
-  async preview(ctx: RequestContext, dto: CustomerInput, before: MdmCustomer | null): Promise<RecordPreview> {
+  async preview(ctx: RequestContext, sent: CustomerInput, before: MdmCustomer | null): Promise<RecordPreview> {
     const has = (permission: string) => this.permissions.has(ctx.user.roles, permission);
+    const { dto, settings } = await this.settle(ctx, sent, before);
     const data = this.data(dto);
     if (!before) {
-      const credit = data.creditLimit !== null || data.overdueLimit !== null || data.creditScope !== null;
-      return { changes: [], permission: credit && !has(P.CUSTOMER_CREDIT) ? P.CUSTOMER_CREDIT : null, errors: await this.check(ctx, dto, null) };
+      // The company's own default credit limit (C18) is not the person's choice, so it needs no credit permission.
+      const credit = newCustomerNeedsCredit(data, settings);
+      return { changes: [], permission: credit && !has(P.CUSTOMER_CREDIT) ? P.CUSTOMER_CREDIT : null, errors: await this.check(ctx, dto, null, settings) };
     }
     const changes = diffRecord(customerAudit(record(before)), customerAudit({ ...record(before), ...data }), CUSTOMER_LABELS);
     if (!changes.length) return { changes, permission: null, errors: [] };
     const needed = permissionsNeeded(changes.map((c) => c.field));
     const permission = needed.details && !has(P.CUSTOMER_EDIT) ? P.CUSTOMER_EDIT : needed.credit && !has(P.CUSTOMER_CREDIT) ? P.CUSTOMER_CREDIT : null;
-    return { changes, permission, errors: await this.check(ctx, dto, before) };
+    return { changes, permission, errors: await this.check(ctx, dto, before, settings) };
   }
 
   /** One new customer in one transaction: the next C-#### (or the kept code), its activity with the values, and the event. */
@@ -335,14 +369,14 @@ export class CustomersService {
    * Picked values exist and are active: category, area, branch, sales agent, price list and credit term. A value the
    * customer already had may stay even if its list entry was made inactive since.
    */
-  private async check(ctx: RequestContext, dto: CustomerInput, before: MdmCustomer | null): Promise<FieldError[]> {
+  private async check(ctx: RequestContext, dto: CustomerInput, before: MdmCustomer | null, settings?: CustomerSettings): Promise<FieldError[]> {
     const tenantId = ctx.tenantId;
     const [category, area, branch, agent, priceList, term] = await Promise.all([
       dto.category ? this.prisma.mdmCustomerCategory.findFirst({ where: { tenantId, name: dto.category } }) : null,
       dto.area ? this.prisma.mdmArea.findFirst({ where: { tenantId, name: dto.area } }) : null,
       this.masterData.listBranches(tenantId).then((all) => all.find((b) => b.code === dto.branchCode) ?? null),
       dto.defaultAgentCode ? this.masterData.findUserByCode(tenantId, dto.defaultAgentCode) : null,
-      this.prisma.mdmPriceList.findFirst({ where: { tenantId, code: dto.priceListCode } }),
+      dto.priceListCode ? this.prisma.mdmPriceList.findFirst({ where: { tenantId, code: dto.priceListCode } }) : null,
       this.prisma.mdmCreditTerm.findFirst({ where: { tenantId, days: dto.creditTermDays } }),
     ]);
     const kept = <K extends keyof MdmCustomer>(field: K, value: MdmCustomer[K]) => before !== null && before[field] === value;
@@ -360,6 +394,9 @@ export class CustomersService {
       const message = limitError(dto[field], label);
       if (message) errors.push({ field, message });
     }
+    // Malaysian phones (C18): +60 and 8 to 10 digits. A phone the customer already had may stay as it was.
+    const phoneError = settings?.malaysianPhones && !kept('phone', dto.phone ?? null) ? malaysianPhoneError(dto.phone ?? null) : null;
+    if (phoneError) errors.push({ field: 'phone', message: phoneError });
     return errors;
   }
 }

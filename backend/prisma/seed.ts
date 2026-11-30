@@ -93,7 +93,7 @@ async function resetDemoData(tenantId: string): Promise<void> {
     prisma.mdmCustomerTransfer.deleteMany({ where }),
     prisma.mdmCustomer.updateMany({ where: { tenantId, pendingAgentCode: { not: null } }, data: { pendingAgentCode: null } }),
     // What the phones show (phase 5): nothing until admin sets it.
-    prisma.sysSetting.deleteMany({ where: { tenantId, key: 'app.content' } }),
+    prisma.sysSetting.deleteMany({ where: { tenantId, key: { in: ['app.content', 'core.customers'] } } }),
     prisma.salSetting.deleteMany({ where }),
     prisma.salCreditRule.deleteMany({ where }),
     prisma.salSettingChange.deleteMany({ where }),
@@ -140,6 +140,7 @@ async function resetDemoData(tenantId: string): Promise<void> {
     // Phase 5: package categories, and pictures (their files went with the upload folder above).
     prisma.mdmPackageCategory.deleteMany({ where }),
     prisma.mdmItem.updateMany({ where, data: { pictureId: null, serviceIntervalMonths: null, warrantyMonths: null, description: null } }),
+    prisma.mdmItemGroup.updateMany({ where, data: { codePrefix: null } }),
   ]);
 }
 

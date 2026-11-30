@@ -150,6 +150,8 @@ export interface ItemDetail extends ItemInput {
 
 export interface ItemFormOptions {
   itemGroups: string[]
+  /** A new item's code starts with its group's prefix: { 'OUTDOOR-FILTER': 'OD-FL' }. */
+  itemGroupPrefixes: Record<string, string>
   uoms: { code: string; name: string; decimals: number }[]
   taxCodes: { code: string; name: string; type: string; rate: string }[]
   classifications: { code: string; name: string }[]
@@ -476,6 +478,8 @@ export interface ReferenceEntry {
   id: string
   name: string
   days?: number
+  /** Item groups (30 Nov 2026): a new item's code starts with it, like OD-FL. */
+  codePrefix?: string | null
   isActive: boolean
   version: number
   usedBy: string
@@ -649,4 +653,20 @@ export interface CustomerLookalike {
   reasonText: string
   /** Same phone, or same name and address */
   same: boolean
+}
+
+/** C18 · Customer Settings: how this company keeps its customers (all off by default). */
+export interface CustomerSettings {
+  namesInCapitals: boolean
+  malaysianPhones: boolean
+  simpleCredit: boolean
+  areaNotBranch: boolean
+  newCreditTermDays: number | null
+  newCreditLimit: string | null
+}
+
+export interface CustomerSettingsView extends CustomerSettings {
+  version: number
+  creditTerms: { name: string; days: number }[]
+  allowedActions: 'edit'[]
 }

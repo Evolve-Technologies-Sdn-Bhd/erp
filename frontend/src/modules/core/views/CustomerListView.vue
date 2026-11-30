@@ -15,12 +15,13 @@ import { useListPage } from '@/composables/useListPage'
 import { useSession } from '@/composables/useSession'
 import { formatMoney } from '@/utils/format'
 import { coreCustomersApi, coreLookupsApi } from '../api/core'
+import { customerSettings as cs, loadCustomerSettings } from '../customerSettings'
 import type { CustomerFormOptions, CustomerListItem } from '../types'
 import { CUSTOMER_STATUS_GROUP } from './customers'
 
 /** C04 · List of Customers (CoreCustomerList.html) */
 const { can, today } = useSession()
-const list = useListPage({ filterKeys: ['branch', 'category', 'agent', 'toComplete'], fetch: coreCustomersApi.list })
+const list = useListPage({ filterKeys: ['branch', 'area', 'category', 'agent', 'toComplete'], fetch: coreCustomersApi.list })
 const rows = computed(() => list.data.value?.items ?? [])
 
 const TABS = [
@@ -32,7 +33,7 @@ const TABS = [
 
 const options = ref<CustomerFormOptions | null>(null)
 onMounted(async () => {
-  options.value = await coreLookupsApi.customerForm()
+  ;[options.value] = await Promise.all([coreLookupsApi.customerForm(), loadCustomerSettings()])
 })
 
 const search = ref(list.params.value.q)
@@ -100,7 +101,11 @@ async function exportCsv() {
       <template #filters>
         <FilterBar>
       <input class="erp-input" type="search" placeholder="Search code, name or TIN" aria-label="Search code, name or TIN" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
-      <select class="erp-input" aria-label="Branch" :value="list.params.value.branch" @change="list.setFilter('branch', ($event.target as HTMLSelectElement).value)">
+      <select v-if="cs.areaNotBranch" class="erp-input" aria-label="Area" :value="list.params.value.area" @change="list.setFilter('area', ($event.target as HTMLSelectElement).value)">
+        <option value="">Area: all</option>
+        <option v-for="a in options?.areas ?? []" :key="a" :value="a">{{ a }}</option>
+      </select>
+      <select v-else class="erp-input" aria-label="Branch" :value="list.params.value.branch" @change="list.setFilter('branch', ($event.target as HTMLSelectElement).value)">
         <option value="">Branch: all</option>
         <option v-for="b in options?.branches ?? []" :key="b.code" :value="b.code">{{ b.name }}</option>
       </select>
@@ -125,19 +130,26 @@ async function exportCsv() {
           {{ data.name }}<StatusChip v-if="data.toComplete" class="ml-2" status="TO_COMPLETE" label="To complete" group="pending" />
         </template>
       </Column>
-      <Column header="Category · area">
+      <!-- Customers by area (Customer Settings, C18): the area in place of the branch, which follows the sales agent. -->
+      <Column v-if="cs.areaNotBranch" header="Category">
+        <template #body="{ data }: { data: CustomerListItem }">{{ data.category ?? '—' }}</template>
+      </Column>
+      <Column v-if="cs.areaNotBranch" header="Area">
+        <template #body="{ data }: { data: CustomerListItem }"><span v-if="data.area">{{ data.area }}</span><span v-else class="text-erp-muted">—</span></template>
+      </Column>
+      <Column v-if="!cs.areaNotBranch" header="Category · area">
         <template #body="{ data }: { data: CustomerListItem }">{{ data.category ?? '—' }}<template v-if="data.area"> · {{ data.area }}</template></template>
       </Column>
-      <Column header="Branch" field="branchCode" />
+      <Column v-if="!cs.areaNotBranch" header="Branch" field="branchCode" />
       <Column header="Sales agent">
         <template #body="{ data }: { data: CustomerListItem }"><span v-if="data.agentName">{{ data.agentName }}</span><span v-else class="text-erp-muted">—</span></template>
       </Column>
-      <Column header="Price list" field="priceListName" />
+      <Column v-if="!cs.simpleCredit" header="Price list" field="priceListName" />
       <Column header="Credit term" field="creditTerm" />
       <Column header="Credit limit (RM)" class="erp-col-num">
         <template #body="{ data }: { data: CustomerListItem }"><span class="whitespace-nowrap">{{ limit(data.creditLimit) }}</span></template>
       </Column>
-      <Column header="Overdue limit (RM)" class="erp-col-num">
+      <Column v-if="!cs.simpleCredit" header="Overdue limit (RM)" class="erp-col-num">
         <template #body="{ data }: { data: CustomerListItem }"><span class="whitespace-nowrap">{{ limit(data.overdueLimit) }}</span></template>
       </Column>
       <Column header="Status">

@@ -52,20 +52,21 @@ const current = computed(() => LISTS_REF.value.find((l) => l.key === active.valu
 const rows = computed(() => data.value?.lists[active.value] ?? [])
 const counts = computed(() => (data.value ? Object.fromEntries(LISTS_REF.value.map((l) => [l.key, data.value!.lists[l.key].length])) : null))
 const isTerms = computed(() => active.value === 'credit-terms')
+const isGroups = computed(() => active.value === 'item-groups')
 const select = (key: string) => router.replace({ query: { ...route.query, list: key === first.value ? undefined : key } })
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── Add / edit dialog ────────────────────────────────────────────────────────
 const open = ref(false)
 const editing = ref<ReferenceEntry | null>(null)
-const form = reactive({ name: '', days: '' as number | '', isActive: true })
+const form = reactive({ name: '', days: '' as number | '', codePrefix: '', isActive: true })
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 
 function edit(entry: ReferenceEntry | null) {
   errors.value = {}
   editing.value = entry
-  Object.assign(form, { name: entry?.name ?? '', days: entry?.days ?? '', isActive: entry?.isActive ?? true })
+  Object.assign(form, { name: entry?.name ?? '', days: entry?.days ?? '', codePrefix: entry?.codePrefix ?? '', isActive: entry?.isActive ?? true })
   open.value = true
 }
 
@@ -74,10 +75,11 @@ async function save() {
   errors.value = {}
   const list = active.value
   const days = isTerms.value && form.days !== '' ? Number(form.days) : undefined
+  const codePrefix = isGroups.value ? form.codePrefix.trim().toUpperCase() || null : undefined
   try {
     data.value = editing.value
-      ? await coreReferenceApi.update(list, editing.value.id, { name: form.name.trim(), days, isActive: form.isActive, version: editing.value.version })
-      : await coreReferenceApi.create(list, { name: form.name.trim(), days })
+      ? await coreReferenceApi.update(list, editing.value.id, { name: form.name.trim(), days, codePrefix, isActive: form.isActive, version: editing.value.version })
+      : await coreReferenceApi.create(list, { name: form.name.trim(), days, codePrefix })
     toast.add({ severity: 'success', summary: editing.value ? `${cap(current.value.one)} saved` : `${cap(current.value.one)} “${form.name.trim()}” added`, life: 3000 })
     open.value = false
   } catch (error) {
@@ -125,6 +127,7 @@ function remove() {
         <tr>
           <th>Name</th>
           <th v-if="isTerms">Days</th>
+          <th v-if="isGroups">Code prefix</th>
           <th>Used by</th>
           <th>Status</th>
         </tr>
@@ -136,10 +139,11 @@ function remove() {
             <span v-else class="font-semibold">{{ e.name }}</span>
           </td>
           <td v-if="isTerms">{{ e.days }}</td>
+          <td v-if="isGroups"><span v-if="e.codePrefix" class="font-mono">{{ e.codePrefix }}-</span><span v-else class="text-erp-muted">—</span></td>
           <td>{{ e.usedBy }}</td>
           <td><StatusChip :status="e.isActive ? 'ACTIVE' : 'INACTIVE'" :label="e.isActive ? 'Active' : 'Inactive'" :group="e.isActive ? 'done' : 'draft'" /></td>
         </tr>
-        <tr v-if="!rows.length"><td :colspan="isTerms ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
+        <tr v-if="!rows.length"><td :colspan="isTerms || isGroups ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
       </tbody>
     </table>
     <span class="text-xs text-erp-muted">An entry in use cannot be deleted; make it inactive instead, and new records can no longer pick it.</span>
@@ -156,6 +160,12 @@ function remove() {
           <input id="ref-days" v-model.number="form.days" class="erp-input" type="number" min="0" max="365" :disabled="Boolean(editing?.refusals.days)" placeholder="60" />
         </FormField>
         <span v-if="editing?.refusals.days" class="-mt-2 text-xs text-erp-muted">{{ editing.refusals.days }}</span>
+      </template>
+      <template v-if="isGroups">
+        <FormField label="Code prefix" for="ref-prefix" :error="errors.codePrefix">
+          <input id="ref-prefix" v-model="form.codePrefix" class="erp-input uppercase" maxlength="12" placeholder="OD-FL" />
+        </FormField>
+        <span class="-mt-2 text-xs text-erp-muted">A new item in this group gets a code starting with it, like OD-FL-001. Codes already saved never change.</span>
       </template>
       <template v-if="editing">
         <span class="inline-flex items-center gap-2 text-[13px] font-medium"><SwitchToggle v-model="form.isActive" label="Active" />{{ form.isActive ? 'Active' : 'Inactive: new records can no longer pick it' }}</span>

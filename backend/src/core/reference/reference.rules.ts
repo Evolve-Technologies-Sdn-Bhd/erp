@@ -77,4 +77,4 @@ export function lookAlikeWarning(groups: { name: string; items: string[] }[]): s
   return `${names} look like the same group. Moving ${shown} to “${keep.name}” would leave one: change the group on the item, then make ${others} inactive.`;
 }
 
-export const REFERENCE_LABELS: Record<string, string> = { name: 'Name', days: 'Days', isActive: 'Status' };
+export const REFERENCE_LABELS: Record<string, string> = { name: 'Name', days: 'Days', codePrefix: 'Code prefix', isActive: 'Status' };

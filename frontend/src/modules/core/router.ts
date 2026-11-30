@@ -53,6 +53,8 @@ const SCREENS: ScreenDef[] = [
   { code: 'C12', path: 'item-groups', name: 'core-item-groups', title: 'Item Groups', group: 'catalog', item: 'item-groups', step: 6, mockup: 'CoreReference.html', component: Reference },
   { code: 'C12', path: 'reference', name: 'core-reference', title: 'Reference Lists', group: 'setup', item: 'reference', step: 6, mockup: 'CoreReference.html', component: Reference },
   { code: 'C13', path: 'warehouses', name: 'core-warehouses', title: 'Warehouses', group: 'warehouses', item: 'warehouses', step: 6, mockup: 'CoreWarehouses.html', component: Warehouses },
+  // Customer Settings (30 Nov 2026, a client's customer slides): capitals, +60 phones, simple credit, customers by area.
+  { code: 'C18', path: 'customer-settings', name: 'core-customer-settings', title: 'Customer Settings', group: 'setup', item: 'customer-settings', step: 3, mockup: '', component: () => import('./views/CustomerSettingsView.vue') },
   { code: 'C14', path: 'import', name: 'core-import', title: 'Import', group: 'setup', item: 'import', step: 7, mockup: 'CoreImport.html', component: Import },
 ]
 

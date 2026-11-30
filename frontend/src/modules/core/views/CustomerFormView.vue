@@ -16,6 +16,7 @@ import { formatDateTime } from '@/utils/format'
 import { usePageCrumb } from '@/composables/usePageCrumb'
 import { useSession } from '@/composables/useSession'
 import { coreCustomersApi, coreLookupsApi } from '../api/core'
+import { customerSettings as cs, loadCustomerSettings, localDigits } from '../customerSettings'
 import InUseCard from '../components/InUseCard.vue'
 import TransferDecision from '../components/TransferDecision.vue'
 import type { CustomerAction, CustomerDetail, CustomerFormOptions, CustomerInput, CustomerLookalike, IdType } from '../types'
@@ -88,7 +89,9 @@ function fill(c: CustomerDetail | null) {
     Object.assign(form, {
       name: '', category: '', area: '', branchCode: session.user.value?.branchCodes[0] ?? '', defaultAgentCode: '', cameFromEnquiry: '', billingAddress: '', deliveryAddress: '',
       contactName: '', email: '', phone: '', tin: '', idType: 'BRN', idNumber: '', salesTaxNo: '', serviceTaxNo: '', einvoiceEmail: '', taxMode: 'EXCLUSIVE',
-      creditTermDays: options.value?.creditTerms.find((t) => t.days === 30)?.days ?? options.value?.creditTerms[0]?.days ?? 0, creditLimit: '', overdueLimit: '', creditScope: '',
+      // A company's own new-customer credit (Customer Settings, C18), else 30 days with no limit.
+      creditTermDays: cs.newCreditTermDays ?? options.value?.creditTerms.find((t) => t.days === 30)?.days ?? options.value?.creditTerms[0]?.days ?? 0,
+      creditLimit: cs.newCreditLimit ?? '', overdueLimit: '', creditScope: '',
       priceListCode: options.value?.priceLists[0]?.code ?? '',
       visibleToAllBranches: false,
     })
@@ -100,7 +103,7 @@ function fill(c: CustomerDetail | null) {
 async function load() {
   loading.value = true
   try {
-    options.value = await coreLookupsApi.customerForm()
+    ;[options.value] = await Promise.all([coreLookupsApi.customerForm(), loadCustomerSettings()])
     customer.value = isNew.value ? null : await coreCustomersApi.get(id.value)
     fill(customer.value)
     setCrumb(customer.value?.code ?? 'New customer')
@@ -109,6 +112,24 @@ async function load() {
   }
 }
 onMounted(load)
+
+/* Malaysian phones (C18): typed after a fixed +60, and a number already on file is named as soon as it is typed. */
+const phoneLocal = computed({
+  get: () => localDigits(form.phone),
+  set: (v: string) => {
+    form.phone = v
+    phoneTaken.value = null
+  },
+})
+const phoneTaken = ref<string | null>(null)
+async function checkPhone() {
+  phoneTaken.value = null
+  const local = localDigits(form.phone)
+  if (local.length < 8) return
+  const found = await coreCustomersApi.check({ name: form.name.trim(), phone: `+60${local}`, address: null }).catch(() => null)
+  const other = found?.items.find((m) => m.reasons.includes('PHONE') && m.id !== customer.value?.id)
+  if (other) phoneTaken.value = `Duplicate contact number! Debtor: ${other.code} · ${other.name} (+60${local})`
+}
 
 function show(c: CustomerDetail) {
   customer.value = c
@@ -119,7 +140,7 @@ function show(c: CustomerDetail) {
 const blankToNull = (v: string) => v.trim() || null
 function body(): CustomerInput {
   return {
-    name: form.name.trim(),
+    name: cs.namesInCapitals ? form.name.trim().toUpperCase() : form.name.trim(),
     category: form.category || null,
     area: form.area || null,
     branchCode: form.branchCode,
@@ -128,7 +149,7 @@ function body(): CustomerInput {
     deliveryAddress: blankToNull(form.deliveryAddress),
     contactName: blankToNull(form.contactName),
     email: blankToNull(form.email),
-    phone: blankToNull(form.phone),
+    phone: cs.malaysianPhones ? (localDigits(form.phone) ? `+60${localDigits(form.phone)}` : null) : blankToNull(form.phone),
     tin: blankToNull(form.tin),
     idType: form.idType || null,
     idNumber: blankToNull(form.idNumber),
@@ -327,7 +348,7 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
               <div id="code" class="erp-input-ro">{{ customer?.code ?? 'Given when you save' }}</div>
             </div>
             <FormField label="Name" for="name" :error="errors.name" class="col-span-2">
-              <input id="name" v-model="form.name" class="erp-input" maxlength="150" :disabled="!detailsEditable" />
+              <input id="name" v-model="form.name" class="erp-input" :class="{ uppercase: cs.namesInCapitals }" maxlength="150" :disabled="!detailsEditable" />
             </FormField>
             <FormField label="Category" for="category" :error="errors.category">
               <select id="category" v-model="form.category" class="erp-input" :disabled="!detailsEditable">
@@ -343,7 +364,7 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
                 <option v-for="a in options.areas" :key="a" :value="a">{{ a }}</option>
               </select>
             </FormField>
-            <FormField label="Branch" for="branch" :error="errors.branchCode">
+            <FormField v-if="!cs.areaNotBranch" label="Branch" for="branch" :error="errors.branchCode">
               <select id="branch" v-model="form.branchCode" class="erp-input" :disabled="!detailsEditable">
                 <option value="" disabled>Pick the branch</option>
                 <option v-for="b in options.branches" :key="b.code" :value="b.code">{{ b.code }} · {{ b.name }}</option>
@@ -387,8 +408,12 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
             <FormField label="Email" for="email" :error="errors.email">
               <input id="email" v-model="form.email" class="erp-input" type="email" maxlength="150" :disabled="!detailsEditable" />
             </FormField>
-            <FormField data-tour="core:phone" label="Phone" for="phone" :error="errors.phone">
-              <input id="phone" v-model="form.phone" class="erp-input" maxlength="30" :disabled="!detailsEditable" />
+            <FormField data-tour="core:phone" label="Phone" for="phone" :error="errors.phone ?? phoneTaken">
+              <div v-if="cs.malaysianPhones" class="flex gap-2">
+                <span class="erp-input-ro w-[64px] shrink-0 justify-center" aria-hidden="true">+60</span>
+                <input id="phone" v-model="phoneLocal" class="erp-input min-w-0" inputmode="tel" maxlength="14" placeholder="12 345 6789" :disabled="!detailsEditable" @blur="checkPhone" />
+              </div>
+              <input v-else id="phone" v-model="form.phone" class="erp-input" maxlength="30" :disabled="!detailsEditable" />
             </FormField>
           </div>
         </section>
@@ -445,17 +470,17 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
             <FormField data-tour="core:credit-limit" label="Credit limit (RM)" for="creditLimit" :error="errors.creditLimit">
               <input id="creditLimit" v-model="form.creditLimit" class="erp-input" inputmode="decimal" placeholder="No limit" :disabled="!creditEditable" />
             </FormField>
-            <FormField label="Overdue limit (RM)" for="overdueLimit" :error="errors.overdueLimit">
+            <FormField v-if="!cs.simpleCredit" label="Overdue limit (RM)" for="overdueLimit" :error="errors.overdueLimit">
               <input id="overdueLimit" v-model="form.overdueLimit" class="erp-input" inputmode="decimal" placeholder="No limit" :disabled="!creditEditable" />
             </FormField>
-            <FormField label="Credit checked" for="scope" :error="errors.creditScope" class="col-span-2">
+            <FormField v-if="!cs.simpleCredit" label="Credit checked" for="scope" :error="errors.creditScope" class="col-span-2">
               <select id="scope" v-model="form.creditScope" class="erp-input" :disabled="!creditEditable">
                 <option value="">As Credit Control says</option>
                 <option value="GROUP">Group-wide, whatever Credit Control says</option>
                 <option value="BRANCH">Per branch, whatever Credit Control says</option>
               </select>
             </FormField>
-            <FormField label="Price list" for="priceList" :error="errors.priceListCode">
+            <FormField v-if="!cs.simpleCredit" label="Price list" for="priceList" :error="errors.priceListCode">
               <select id="priceList" v-model="form.priceListCode" class="erp-input" :disabled="!detailsEditable">
                 <option v-if="form.priceListCode && !options.priceLists.some((p) => p.code === form.priceListCode)" :value="form.priceListCode">{{ customer?.priceListName ?? form.priceListCode }}</option>
                 <option v-for="p in options.priceLists" :key="p.code" :value="p.code">{{ p.name }}</option>

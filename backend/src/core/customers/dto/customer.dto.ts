@@ -19,6 +19,12 @@ export class CustomerListQueryDto extends ListQueryDto {
   @MaxLength(50)
   category?: string;
 
+  /** Customers by area (Customer Settings, C18). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  area?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(20)
@@ -51,8 +57,9 @@ class CustomerFieldsDto {
   @MaxLength(50)
   area?: string | null;
 
+  /** Left out where the branch follows the sales agent (Customer Settings, C18); the server then fills it in. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Pick the branch.' })
   @MaxLength(10)
   branchCode!: string;
 
@@ -149,8 +156,9 @@ class CustomerFieldsDto {
   @IsIn(CREDIT_SCOPES, { message: 'Pick group-wide or per branch.' })
   creditScope?: (typeof CREDIT_SCOPES)[number] | null;
 
+  /** Left out with simple credit (Customer Settings, C18): the company's own price list is used. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Pick the price list.' })
   @MaxLength(20)
   priceListCode!: string;
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -34,6 +34,7 @@ const isNew = computed(() => id.value === 'new')
 
 const item = ref<ItemDetail | null>(null)
 const options = ref<ItemFormOptions | null>(null)
+
 const loading = ref(true)
 const saving = ref(false)
 const errors = ref<Record<string, string>>({})
@@ -71,6 +72,23 @@ const form = reactive({
   pictureId: null as string | null,
   conversions: [] as ConversionRow[],
 })
+
+/**
+ * A new item's code starts with its group's prefix (Item Groups, 30 Nov 2026): picking OUTDOOR-FILTER types "OD-FL-" for the
+ * person to finish. A code they typed themselves is left alone; a saved code never changes.
+ */
+const prefixFor = (group: string) => {
+  const p = options.value?.itemGroupPrefixes?.[group]
+  return p ? `${p}-` : ''
+}
+watch(
+  () => form.itemGroup,
+  (group, before) => {
+    if (!isNew.value) return
+    const code = form.code.trim().toUpperCase()
+    if (!code || code === prefixFor(before ?? '')) form.code = prefixFor(group)
+  },
+)
 
 const saved = ref('')
 const snapshot = () => JSON.stringify({ ...form, conversions: form.conversions.map(({ fromUom, toUom, factor }) => ({ fromUom, toUom, factor })) })

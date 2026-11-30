@@ -1,3 +1,4 @@
+import { CoreCustomerSettingsController, CustomerSettingsService } from './settings/customer-settings.service';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { PermissionCatalogue } from '../platform/context/permission-catalogue';
 import { CustomerOnboarding } from '../platform/onboarding/customer-onboarding.registry';
@@ -52,8 +53,8 @@ import { CustomerTransfersService } from './customers/transfers.service';
  * through MasterDataPort. Never imports from purchase/ or sales/, and never reads their tables.
  */
 @Module({
-  controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController],
-  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter],
+  controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController, CoreCustomerSettingsController],
+  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter],
 })
 export class CoreModule implements OnModuleInit {
   constructor(

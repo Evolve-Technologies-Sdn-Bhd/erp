@@ -1,6 +1,6 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
-import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem } from '../types'
+import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, CustomerSettings, CustomerSettingsView } from '../types'
 
 /** Core API (/api/v1/core). Each build step adds its resources here. */
 export const coreApi = {
@@ -39,6 +39,11 @@ export const coreTransfersApi = {
   list: (status: string) => api<{ items: CustomerTransfer[]; statusCounts: Record<string, number> }>('/core/customer-transfers', { query: { status } }),
   approve: (id: string, version: number, note: string | null) => api<CustomerTransfer>(`/core/customer-transfers/${id}/approve`, { method: 'POST', body: { version, note } }),
   reject: (id: string, version: number, note: string) => api<CustomerTransfer>(`/core/customer-transfers/${id}/reject`, { method: 'POST', body: { version, note } }),
+}
+
+export const coreSettingsApi = {
+  customers: () => api<CustomerSettingsView>('/core/settings/customers'),
+  saveCustomers: (input: CustomerSettings & { version: number }) => api<CustomerSettingsView>('/core/settings/customers', { method: 'PUT', body: input }),
 }
 
 export const coreCustomersApi = {
@@ -94,8 +99,8 @@ export const coreTaxCodesApi = {
 
 export const coreReferenceApi = {
   list: () => api<ReferenceData>('/core/reference'),
-  create: (list: ReferenceListKey, input: { name: string; days?: number }) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
-  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; isActive: boolean; version: number }) =>
+  create: (list: ReferenceListKey, input: { name: string; days?: number; codePrefix?: string | null }) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
+  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; codePrefix?: string | null; isActive: boolean; version: number }) =>
     api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'PATCH', body: input }),
   remove: (list: ReferenceListKey, id: string, version: number) => api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'DELETE', query: { version } }),
 }

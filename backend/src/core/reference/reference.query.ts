@@ -22,6 +22,7 @@ export interface ReferenceRow {
   id: string;
   name: string;
   days?: number;
+  codePrefix?: string | null;
   isActive: boolean;
   version: number;
 }
@@ -90,6 +91,7 @@ export class ReferenceQuery {
           id: row.id,
           name: row.name,
           ...(list === 'credit-terms' && { days: row.days }),
+          ...(list === 'item-groups' && { codePrefix: row.codePrefix ?? null }),
           isActive: row.isActive,
           version: row.version,
           usedBy: usedByText(use),

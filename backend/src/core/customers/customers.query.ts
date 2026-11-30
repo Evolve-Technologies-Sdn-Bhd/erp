@@ -35,6 +35,7 @@ export class CustomersQuery {
       ...(q && { OR: [{ code: { contains: q } }, { name: { contains: q } }, { tin: { contains: q } }] }),
       ...(query.branch && { branchCode: query.branch }),
       ...(query.category && { category: query.category }),
+      ...(query.area && { area: query.area }),
       ...(query.agent && { defaultAgentCode: query.agent }),
       ...(query.toComplete && { toComplete: true }),
     };

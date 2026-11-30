@@ -1915,6 +1915,7 @@ model MdmItemGroup {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
   name      String   @db.VarChar(50) // matches MdmItem.itemGroup
+  codePrefix String? @db.VarChar(12) // a new item's code starts with it, like OD-FL (30 Nov 2026); existing codes never change
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.DateTime(3)
   updatedAt DateTime @updatedAt @db.DateTime(3)
