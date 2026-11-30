@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import BarRows from '@/components/erp/BarRows.vue'
+import ReportChart from '@/components/erp/charts/ReportChart.vue'
 import FilterSelect from '@/components/erp/FilterSelect.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
@@ -112,7 +112,7 @@ function exportCsv() {
   <div v-if="report" class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-start gap-4 max-lg:not-print:grid-cols-1">
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">Still to deliver, by what it waits for (RM)</h2>
-      <BarRows :rows="chart" empty="No open sales orders." />
+      <ReportChart :rows="chart" measure="Still to deliver" chart-id="report-open-orders" empty="No open sales orders." />
     </section>
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">By customer</h2>

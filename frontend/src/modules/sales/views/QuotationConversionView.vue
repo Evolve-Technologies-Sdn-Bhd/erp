@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import BarRows from '@/components/erp/BarRows.vue'
+import ReportChart from '@/components/erp/charts/ReportChart.vue'
 import FilterSelect from '@/components/erp/FilterSelect.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
@@ -97,7 +97,7 @@ function exportCsv() {
   <div v-if="report" class="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4 max-lg:not-print:grid-cols-1">
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">How they ended up (RM)</h2>
-      <BarRows :rows="chart" empty="No quotations sent in this period." />
+      <ReportChart :rows="chart" measure="Quoted" chart-id="report-conversion" :views="['donut', 'hbar', 'bar', 'table']" empty="No quotations sent in this period." />
       <p v-if="report.kpis.won.avgDays !== null" class="m-0 text-xs text-erp-muted">
         On average {{ report.kpis.won.avgDays }} days from quotation to sales order.
       </p>

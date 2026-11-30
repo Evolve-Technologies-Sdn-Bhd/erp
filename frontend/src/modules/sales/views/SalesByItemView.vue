@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import BarRows from '@/components/erp/BarRows.vue'
+import ReportChart from '@/components/erp/charts/ReportChart.vue'
 import FilterSelect from '@/components/erp/FilterSelect.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
@@ -80,12 +80,8 @@ function exportCsv() {
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <div class="flex items-center justify-between gap-3">
         <h2 class="m-0 text-[15px] font-bold">Ordered by item (RM)</h2>
-        <span class="flex items-center gap-3 text-xs text-erp-subtle">
-          <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-mod-primary" />Invoiced</span>
-          <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-mod-light-border" />Ordered</span>
-        </span>
       </div>
-      <BarRows :rows="chart" empty="No sales orders in this period." />
+      <ReportChart :rows="chart" measure="Ordered" part-name="Invoiced" rest-name="Not invoiced yet" chart-id="report-by-item" empty="No sales orders in this period." />
       <p v-for="n in report.notes" :key="n" class="m-0 text-xs text-erp-muted">{{ n }}</p>
     </section>
 

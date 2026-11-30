@@ -18,7 +18,8 @@ import type { Reading, SeriesDef } from './types'
  * leads and follows the pointer across the chart; the legend shows and hides series. Numbers come from the server as
  * strings: they become numbers only to be drawn, and the headline total is the server's.
  */
-const props = defineProps<{ data: ChartData; view: ChartView; title: string; chartId: string }>()
+/** `bare`: no headline figure, where the page around it already shows the totals (a report). */
+const props = defineProps<{ data: ChartData; view: ChartView; title: string; chartId: string; bare?: boolean }>()
 const router = useRouter()
 
 // ── Size: what the card has room for ──
@@ -94,7 +95,7 @@ watch(
 )
 
 // ── The headline: the period's total, or the point under the pointer ──
-const showHeadline = computed(() => ['bar', 'hbar', 'line', 'area'].includes(props.view) && boxSize.h >= (props.view === 'hbar' ? 230 : 210) && boxSize.w >= 220)
+const showHeadline = computed(() => !props.bare && ['bar', 'hbar', 'line', 'area'].includes(props.view) && boxSize.h >= (props.view === 'hbar' ? 230 : 210) && boxSize.w >= 220)
 const reading = ref<Reading | null>(null)
 watch(
   () => props.data,

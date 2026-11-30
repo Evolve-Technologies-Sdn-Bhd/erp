@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useViewBranch } from '@/composables/useViewBranch'
 import { computed } from 'vue'
-import BarRows from '@/components/erp/BarRows.vue'
+import ReportChart from '@/components/erp/charts/ReportChart.vue'
 import FilterSelect from '@/components/erp/FilterSelect.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
@@ -137,7 +137,7 @@ function exportCsv() {
   <div v-if="report" class="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4 max-lg:not-print:grid-cols-1">
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">Balance by age (RM)</h2>
-      <BarRows :rows="chart" empty="Nobody owes anything." />
+      <ReportChart :rows="chart" measure="Balance due" chart-id="report-aging" :views="['bar', 'hbar', 'donut', 'table']" empty="Nobody owes anything." />
     </section>
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">Unpaid invoices, oldest first</h2>
