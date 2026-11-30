@@ -1,5 +1,5 @@
 import { computed, reactive } from 'vue'
-import { Boxes, ClipboardCheck, ClipboardList, Gift, Layers, MapPin, Package, PackageCheck, Percent, Ruler, Tags, Warehouse } from '@lucide/vue'
+import { ArrowLeftRight, Boxes, ClipboardCheck, ClipboardList, Gift, Layers, Package, PackageCheck, Percent, Ruler, SlidersHorizontal, Tags, Warehouse } from '@lucide/vue'
 import { api } from '@/api/http'
 import type { ModuleTile } from '@/api/session'
 import type { MenuGroup } from '../common/menu'
@@ -44,15 +44,17 @@ const INVENTORY: MenuGroup = {
   ],
 }
 
-/** The WMS's own screens, read only. Stock transactions, stock takes and adjustments come next (I2). */
+/** I2 (CoreStock*.html): the WMS's stock, read only, as a client named the pages. */
 const STOCK: MenuGroup = {
   key: 'stock',
   title: 'Stock',
   icon: Warehouse,
-  to: '/wms/inventory',
+  to: '/core/stock/branches',
   items: [
-    { key: 'stock-on-hand', label: 'Stock on Hand', to: '/wms/inventory', icon: Boxes },
-    { key: 'stock-location', label: 'Stock Location', to: '/wms/stock-location', icon: MapPin },
+    { key: 'stock-branches', label: 'All Branches Stock', to: '/core/stock/branches', icon: Boxes },
+    { key: 'stock-transactions', label: 'Stock Transactions', to: '/core/stock/transactions', icon: ArrowLeftRight },
+    { key: 'stock-takes', label: 'Stock Take Sheets', to: '/core/stock/takes', icon: ClipboardCheck },
+    { key: 'stock-adjustments', label: 'Stock Adjustments', to: '/core/stock/adjustments', icon: SlidersHorizontal },
   ],
 }
 

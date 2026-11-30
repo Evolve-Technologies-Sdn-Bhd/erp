@@ -15,7 +15,7 @@ const Reference = () => import('./views/ReferenceView.vue')
 const Warehouses = () => import('./views/WarehousesView.vue')
 const Import = () => import('./views/ImportView.vue')
 
-type Group = 'catalog' | 'parties' | 'pricing' | 'warehouses' | 'setup'
+type Group = 'catalog' | 'parties' | 'pricing' | 'warehouses' | 'setup' | 'stock'
 
 interface ScreenDef {
   code: string
@@ -28,6 +28,10 @@ interface ScreenDef {
   step: number
   /** Approved design in docs/design/mockups */
   mockup: string
+  /** The permission that opens the page, where it is not core.view (the Stock pages read the WMS: wms.view). */
+  permission?: string
+  /** A full page without the sidebar (a print preview). */
+  bare?: boolean
   parent?: { title: string; to: string }
   component?: RouteRecordRaw['component']
 }
@@ -55,6 +59,13 @@ const SCREENS: ScreenDef[] = [
   { code: 'C13', path: 'warehouses', name: 'core-warehouses', title: 'Warehouses', group: 'warehouses', item: 'warehouses', step: 6, mockup: 'CoreWarehouses.html', component: Warehouses },
   // Customer Settings (30 Nov 2026, a client's customer slides): capitals, +60 phones, simple credit, customers by area.
   { code: 'C18', path: 'customer-settings', name: 'core-customer-settings', title: 'Customer Settings', group: 'setup', item: 'customer-settings', step: 3, mockup: '', component: () => import('./views/CustomerSettingsView.vue') },
+  // I2 · Core › Inventory › Stock (CoreStock*.html, 30 Nov 2026): the WMS's stock, read only.
+  { code: 'C19', path: 'stock/branches', name: 'core-stock-branches', title: 'All Branches Stock', group: 'stock', item: 'stock-branches', step: 6, mockup: 'CoreStockByBranch.html', permission: 'wms.view', component: () => import('./views/StockByBranchView.vue') },
+  { code: 'C20', path: 'stock/transactions', name: 'core-stock-transactions', title: 'Stock Transactions', group: 'stock', item: 'stock-transactions', step: 6, mockup: 'CoreStockTransactions.html', permission: 'wms.view', component: () => import('./views/StockTransactionsView.vue') },
+  { code: 'C21', path: 'stock/takes', name: 'core-stock-takes', title: 'Stock Take Sheets', group: 'stock', item: 'stock-takes', step: 6, mockup: 'CoreStockTakes.html', permission: 'wms.view', component: () => import('./views/StockTakesView.vue') },
+  { code: 'C22', path: 'stock/takes/:id', name: 'core-stock-take', title: 'Stock take', group: 'stock', item: 'stock-takes', step: 6, mockup: 'CoreStockTakeSheet.html', permission: 'wms.view', parent: doc('Stock Take Sheets', '/core/stock/takes'), component: () => import('./views/StockTakeSheetView.vue') },
+  { code: 'C22', path: 'stock/takes/:id/print', name: 'core-stock-take-print', title: 'Print preview', group: 'stock', item: 'stock-takes', step: 6, mockup: 'CoreStockTakeSheet.html', permission: 'wms.view', bare: true, component: () => import('./views/StockTakePrintView.vue') },
+  { code: 'C23', path: 'stock/adjustments', name: 'core-stock-adjustments', title: 'Stock Adjustments', group: 'stock', item: 'stock-adjustments', step: 6, mockup: 'CoreStockAdjustments.html', permission: 'wms.view', component: () => import('./views/StockAdjustmentsView.vue') },
   { code: 'C14', path: 'import', name: 'core-import', title: 'Import', group: 'setup', item: 'import', step: 7, mockup: 'CoreImport.html', component: Import },
 ]
 
@@ -74,7 +85,8 @@ export const coreRoutes: RouteRecordRaw[] = [
         code: s.code,
         title: s.title,
         module: 'core',
-        layout: 'module',
+        layout: s.bare ? 'bare' : 'module',
+        ...(s.permission && { permission: s.permission }),
         menuGroup: s.group,
         menuItem: s.item,
         parent: s.parent,

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Core · Stock take ST-SAMPLE-002</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#18181b;background:#fff;font-size:13px}
+a{color:#2563eb;text-decoration:none}
+.geist{font-family:'Geist','Inter',sans-serif}
+.frame{width:1440px;min-height:980px;background:#fff;position:relative}
+.top{height:64px;display:flex;align-items:center;gap:16px;padding:0 20px}
+.logo{font-family:'Geist',sans-serif;font-weight:800;font-size:26px;letter-spacing:-1px;width:240px}
+.search{flex:0 0 440px;height:44px;border-radius:12px;background:#f4f4f5;display:flex;align-items:center;padding:0 16px;color:#71717a;gap:10px}
+.search kbd{margin-left:auto;font-size:11px;border:1px solid #e4e4e7;border-radius:6px;padding:2px 6px;background:#fff}
+.topr{margin-left:auto;display:flex;align-items:center;gap:18px;color:#3f3f46;font-size:13px;font-weight:500}
+.pill{border:1px solid #e4e4e7;border-radius:999px;padding:6px 12px}
+.side{position:absolute;left:8px;top:64px;bottom:8px;width:280px;border-radius:16px;padding:20px 16px;color:#fff;
+ background:radial-gradient(120% 60% at 70% 0%, rgba(230,134,109,.55), transparent 60%),linear-gradient(160deg,#7ba7ff 0%,#2563eb 45%,#1c3fbf 100%)}
+.side h3{margin:4px 8px 18px;font-size:19px;font-family:'Geist',sans-serif}
+.grp{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;margin-bottom:6px}
+.grp .ic{width:38px;height:38px;border-radius:999px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:15px}
+.grp.on .ic{background:#fff;color:#1d4db7}
+.grp b{display:block;font-size:14px}.grp small{opacity:.75;font-size:12px}
+.sub{margin:2px 0 10px 30px;border-left:1px solid rgba(255,255,255,.3);padding-left:10px}
+.sub div{padding:7px 12px;border-radius:999px;font-size:13px;opacity:.9}
+.sub div.on{background:#fff;color:#1d4db7;font-weight:600;opacity:1}
+.page{position:absolute;left:296px;right:8px;top:64px;bottom:8px;border-radius:16px;background:#fafafa;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);padding:22px 28px}
+.crumbs{color:#71717a;font-size:13px;margin-bottom:12px}.crumbs b{color:#18181b;font-weight:500}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.ph h1{margin:0;font-family:'Geist',sans-serif;font-size:22px;font-weight:600}
+.ph p{margin:6px 0 0;color:#71717a}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e4e7;background:#fff;color:#18181b}
+.btn.prim{background:#2563eb;border-color:#2563eb;color:#fff}
+.tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:#f4f4f5;margin-bottom:14px}
+.tab{height:28px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;color:#71717a;font-weight:500}
+.tab.on{background:#fff;color:#18181b;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tab i{font-style:normal;opacity:.6}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:14px 16px}
+.kpi span{color:#71717a;font-size:12px;font-weight:500}.kpi b{display:block;font-family:'Geist',sans-serif;font-size:24px;font-weight:600;margin-top:6px}
+.kpi small{color:#71717a}
+.box{background:#fff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden}
+.boxhead{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #f4f4f5}
+.boxhead .q{width:240px;height:32px;border-radius:999px;background:#f4f4f5;display:flex;align-items:center;padding:0 12px;color:#a1a1aa}
+.boxhead .tools{margin-left:auto;display:flex;gap:14px;color:#3f3f46;font-weight:500}
+.filters{padding:12px 14px;background:#fafafa;border-bottom:1px solid #f4f4f5;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips .lbl{color:#71717a;font-size:12px;font-weight:500;margin-right:4px}
+.cf{height:26px;padding:0 10px;border:1px solid #e4e4e7;border-radius:999px;background:#fff;display:inline-flex;align-items:center;font-size:12px;font-weight:500;color:#71717a}
+.cf.on{border-color:transparent;background:#e0e9fc;color:#1d4db7}
+.sel{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.inp{height:34px;border:1px solid #e4e4e7;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#3f3f46}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:#71717a;padding:10px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.n{color:#a1a1aa;width:28px}
+.code{color:#2563eb;font-weight:600}
+.muted{color:#71717a}.faint{color:#a1a1aa}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid}
+.chip:before{content:'';width:6px;height:6px;border-radius:9px;background:currentColor}
+.c-green{color:#15803d;background:#f0fdf4;border-color:#bbf7d0}
+.c-amber{color:#b45309;background:#fffbeb;border-color:#fde68a}
+.c-red{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+.c-blue{color:#1d4db7;background:#eff4ff;border-color:#c2d3f9}
+.c-gray{color:#52525b;background:#f4f4f5;border-color:#e4e4e7}
+.note{display:flex;gap:10px;align-items:center;border-radius:10px;padding:10px 14px;margin-bottom:14px;background:#eff4ff;border:1px solid #c2d3f9;color:#1d4db7}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:#71717a}
+.pos{color:#15803d;font-weight:600}.negv{color:#b91c1c;font-weight:600}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:16px 18px}
+.card h2{margin:0 0 12px;font-size:15px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0}dt{color:#71717a}dd{margin:0;font-weight:500}
+.sticky-note{font-size:12px;color:#71717a;margin-top:10px;line-height:1.5}
+.ann{position:absolute;right:24px;width:250px;background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.45;color:#713f12;box-shadow:0 4px 10px rgba(0,0,0,.06)}
+</style></head>
+<body><div class="frame">
+<header class="top"><span class="logo">zora <small style="font-size:11px;font-weight:700;border:2px solid #18181b;padding:0 3px">PRO ERP</small></span>
+<span class="search">&#128269; What do you want to open? <kbd>Ctrl K</kbd></span>
+<span class="topr"><span class="pill">All my branches &#9662;</span><span>Help</span><span>admin@example.com &#9662;</span></span></header>
+<aside class="side"><h3>Core</h3>
+<div class="grp"><span class="ic">&#9707;</span><span><b>Inventory</b><small>6 pages</small></span></div>
+<div class="grp on"><span class="ic">&#9638;</span><span><b>Stock</b><small>4 pages</small></span></div><div class="sub"><div class=""><a href="CoreStockByBranch.html" style="color:inherit">All Branches Stock</a></div><div class=""><a href="CoreStockTransactions.html" style="color:inherit">Stock Transactions</a></div><div class="on"><a href="CoreStockTakes.html" style="color:inherit">Stock Take Sheets</a></div><div class=""><a href="CoreStockAdjustments.html" style="color:inherit">Stock Adjustments</a></div></div>
+<div class="grp"><span class="ic">&#9776;</span><span><b>Purchasing</b><small>2 pages</small></span></div>
+<div class="grp"><span class="ic">&#9786;</span><span><b>Customers &amp; Suppliers</b><small>3 pages</small></span></div>
+<div class="grp"><span class="ic">&#8962;</span><span><b>Warehouses &amp; Locations</b><small>1 page</small></span></div>
+<div class="grp"><span class="ic">&#9881;</span><span><b>Setup</b><small>2 pages</small></span></div>
+</aside>
+<main class="page"><div class="crumbs">Home / Stock Take Sheets / <b>ST-SAMPLE-002</b></div>
+<div class="crumbs" style="margin-top:-6px"></div>
+<div class="ph"><div><h1>Stock take ST-SAMPLE-002 &nbsp;<span class="chip c-amber">Adjustment waiting</span></h1><p>HQ · WH-001 · Store room A · counted 30 Nov 2026 by Store Keeper</p></div>
+<div style="display:flex;gap:8px"><a class="btn" href="#">&#128438; Print sheet</a><a class="btn" href="#">Open in WMS &#8599;</a></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px">
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="box"><div class="boxhead"><b>By item</b></div>
+<table><thead><tr><th>Item code</th><th>Name</th><th>Group</th><th>Racks</th><th class="num">Expected</th><th class="num">Found</th><th class="num">Difference</th></tr></thead>
+<tbody><tr><td class="code">GF-PAN</td><td>FRYING-PAN-28</td><td>FREE GIFT</td><td>R-01-L1, L2</td><td class="num">42</td><td class="num">41</td><td class="num negv">−1</td></tr></tbody>
+<tfoot><tr><td colspan="4"><b>Total</b></td><td class="num"><b>42</b></td><td class="num"><b>41</b></td><td class="num negv">−1</td></tr></tfoot></table></div>
+<div class="box"><div class="boxhead"><b>Tags not found</b><span class="muted">1 of 42</span></div>
+<table><thead><tr><th>Tag (EPC)</th><th>Serial</th><th>Item</th><th>Last place</th><th>Decision</th><th>Adjustment</th></tr></thead>
+<tbody><tr><td class="muted" style="font-family:ui-monospace,monospace">E280 6894 0000 0000 0000 0002</td><td>0000002</td><td><b>GF-PAN</b></td><td>R-01-L1</td><td><span class="chip c-red">Missing</span></td><td class="code"><a href="CoreStockAdjustments.html">ADJ-2026-001</a></td></tr></tbody></table></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="card"><h2>Count</h2><dl><dt>Kind</dt><dd>Products: GF-PAN</dd><dt>Warehouse</dt><dd>HQ warehouse</dd><dt>Location</dt><dd>Store room A</dd><dt>Racks</dt><dd>R-01-L1, L2</dd><dt>Counted by</dt><dd>Store Keeper</dd><dt>Date</dt><dd>30 Nov 2026, 3:04 PM</dd></dl></div>
+<div class="card"><h2>What happens next</h2><div class="muted" style="line-height:1.55">The missing tag went to <a href="CoreStockAdjustments.html"><b>ADJ-2026-001</b></a> for approval in the WMS. Until it is approved, GF-PAN still shows 42 on the shelf.</div></div>
+</div></div>
+</main>
+<div class="ann" style="top:150px">Print sheet: an A4 page with the header, the by-item table and the missing tags, with signature lines for who counted and who checked, for the branch's file.</div>
+</div></body></html>

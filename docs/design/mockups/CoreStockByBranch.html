@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Core · All Branches Stock</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#18181b;background:#fff;font-size:13px}
+a{color:#2563eb;text-decoration:none}
+.geist{font-family:'Geist','Inter',sans-serif}
+.frame{width:1440px;min-height:980px;background:#fff;position:relative}
+.top{height:64px;display:flex;align-items:center;gap:16px;padding:0 20px}
+.logo{font-family:'Geist',sans-serif;font-weight:800;font-size:26px;letter-spacing:-1px;width:240px}
+.search{flex:0 0 440px;height:44px;border-radius:12px;background:#f4f4f5;display:flex;align-items:center;padding:0 16px;color:#71717a;gap:10px}
+.search kbd{margin-left:auto;font-size:11px;border:1px solid #e4e4e7;border-radius:6px;padding:2px 6px;background:#fff}
+.topr{margin-left:auto;display:flex;align-items:center;gap:18px;color:#3f3f46;font-size:13px;font-weight:500}
+.pill{border:1px solid #e4e4e7;border-radius:999px;padding:6px 12px}
+.side{position:absolute;left:8px;top:64px;bottom:8px;width:280px;border-radius:16px;padding:20px 16px;color:#fff;
+ background:radial-gradient(120% 60% at 70% 0%, rgba(230,134,109,.55), transparent 60%),linear-gradient(160deg,#7ba7ff 0%,#2563eb 45%,#1c3fbf 100%)}
+.side h3{margin:4px 8px 18px;font-size:19px;font-family:'Geist',sans-serif}
+.grp{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;margin-bottom:6px}
+.grp .ic{width:38px;height:38px;border-radius:999px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:15px}
+.grp.on .ic{background:#fff;color:#1d4db7}
+.grp b{display:block;font-size:14px}.grp small{opacity:.75;font-size:12px}
+.sub{margin:2px 0 10px 30px;border-left:1px solid rgba(255,255,255,.3);padding-left:10px}
+.sub div{padding:7px 12px;border-radius:999px;font-size:13px;opacity:.9}
+.sub div.on{background:#fff;color:#1d4db7;font-weight:600;opacity:1}
+.page{position:absolute;left:296px;right:8px;top:64px;bottom:8px;border-radius:16px;background:#fafafa;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);padding:22px 28px}
+.crumbs{color:#71717a;font-size:13px;margin-bottom:12px}.crumbs b{color:#18181b;font-weight:500}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.ph h1{margin:0;font-family:'Geist',sans-serif;font-size:22px;font-weight:600}
+.ph p{margin:6px 0 0;color:#71717a}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e4e7;background:#fff;color:#18181b}
+.btn.prim{background:#2563eb;border-color:#2563eb;color:#fff}
+.tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:#f4f4f5;margin-bottom:14px}
+.tab{height:28px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;color:#71717a;font-weight:500}
+.tab.on{background:#fff;color:#18181b;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tab i{font-style:normal;opacity:.6}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:14px 16px}
+.kpi span{color:#71717a;font-size:12px;font-weight:500}.kpi b{display:block;font-family:'Geist',sans-serif;font-size:24px;font-weight:600;margin-top:6px}
+.kpi small{color:#71717a}
+.box{background:#fff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden}
+.boxhead{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #f4f4f5}
+.boxhead .q{width:240px;height:32px;border-radius:999px;background:#f4f4f5;display:flex;align-items:center;padding:0 12px;color:#a1a1aa}
+.boxhead .tools{margin-left:auto;display:flex;gap:14px;color:#3f3f46;font-weight:500}
+.filters{padding:12px 14px;background:#fafafa;border-bottom:1px solid #f4f4f5;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips .lbl{color:#71717a;font-size:12px;font-weight:500;margin-right:4px}
+.cf{height:26px;padding:0 10px;border:1px solid #e4e4e7;border-radius:999px;background:#fff;display:inline-flex;align-items:center;font-size:12px;font-weight:500;color:#71717a}
+.cf.on{border-color:transparent;background:#e0e9fc;color:#1d4db7}
+.sel{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.inp{height:34px;border:1px solid #e4e4e7;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#3f3f46}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:#71717a;padding:10px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.n{color:#a1a1aa;width:28px}
+.code{color:#2563eb;font-weight:600}
+.muted{color:#71717a}.faint{color:#a1a1aa}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid}
+.chip:before{content:'';width:6px;height:6px;border-radius:9px;background:currentColor}
+.c-green{color:#15803d;background:#f0fdf4;border-color:#bbf7d0}
+.c-amber{color:#b45309;background:#fffbeb;border-color:#fde68a}
+.c-red{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+.c-blue{color:#1d4db7;background:#eff4ff;border-color:#c2d3f9}
+.c-gray{color:#52525b;background:#f4f4f5;border-color:#e4e4e7}
+.note{display:flex;gap:10px;align-items:center;border-radius:10px;padding:10px 14px;margin-bottom:14px;background:#eff4ff;border:1px solid #c2d3f9;color:#1d4db7}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:#71717a}
+.pos{color:#15803d;font-weight:600}.negv{color:#b91c1c;font-weight:600}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:16px 18px}
+.card h2{margin:0 0 12px;font-size:15px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0}dt{color:#71717a}dd{margin:0;font-weight:500}
+.sticky-note{font-size:12px;color:#71717a;margin-top:10px;line-height:1.5}
+.ann{position:absolute;right:24px;width:250px;background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.45;color:#713f12;box-shadow:0 4px 10px rgba(0,0,0,.06)}
+</style></head>
+<body><div class="frame">
+<header class="top"><span class="logo">zora <small style="font-size:11px;font-weight:700;border:2px solid #18181b;padding:0 3px">PRO ERP</small></span>
+<span class="search">&#128269; What do you want to open? <kbd>Ctrl K</kbd></span>
+<span class="topr"><span class="pill">All my branches &#9662;</span><span>Help</span><span>admin@example.com &#9662;</span></span></header>
+<aside class="side"><h3>Core</h3>
+<div class="grp"><span class="ic">&#9707;</span><span><b>Inventory</b><small>6 pages</small></span></div>
+<div class="grp on"><span class="ic">&#9638;</span><span><b>Stock</b><small>4 pages</small></span></div><div class="sub"><div class="on"><a href="CoreStockByBranch.html" style="color:inherit">All Branches Stock</a></div><div class=""><a href="CoreStockTransactions.html" style="color:inherit">Stock Transactions</a></div><div class=""><a href="CoreStockTakes.html" style="color:inherit">Stock Take Sheets</a></div><div class=""><a href="CoreStockAdjustments.html" style="color:inherit">Stock Adjustments</a></div></div>
+<div class="grp"><span class="ic">&#9776;</span><span><b>Purchasing</b><small>2 pages</small></span></div>
+<div class="grp"><span class="ic">&#9786;</span><span><b>Customers &amp; Suppliers</b><small>3 pages</small></span></div>
+<div class="grp"><span class="ic">&#8962;</span><span><b>Warehouses &amp; Locations</b><small>1 page</small></span></div>
+<div class="grp"><span class="ic">&#9881;</span><span><b>Setup</b><small>2 pages</small></span></div>
+</aside>
+<main class="page"><div class="crumbs">Home / Stock / <b>All Branches Stock</b></div>
+<div class="ph"><div><h1>All Branches Stock</h1><p>Each item on the shelf in every branch's warehouse, from the warehouse system.</p></div>
+<div style="display:flex;gap:8px"><a class="btn" href="#">Export</a></div></div>
+<div class="note">&#9432;&nbsp; Live from the warehouse system (WMS), read only. One RFID tag is one unit; figures refresh within 15 seconds. Stock is changed in the WMS, never here. <a href="#" style="margin-left:auto;font-weight:600">Open in WMS &#8599;</a></div>
+<div class="kpis"><div class="kpi"><span>Items in stock</span><b>5</b><small>of 6 stock items</small></div>
+<div class="kpi"><span>Units on the shelf</span><b>165</b><small>2 warehouses</small></div>
+<div class="kpi"><span>Reserved for orders</span><b>4</b><small>picked for SO-DEMO-001</small></div>
+<div class="kpi"><span>Below reorder level</span><b>1</b><small>FL-CART · 12 of 15</small></div></div>
+<div class="box"><div class="boxhead"><span class="q">Search code or name</span><span class="muted">Showing 1–5 of 5 items</span><span class="tools"><span>&#9776; Filter</span><span>&#9638; Columns</span><span>&#8681; Download</span></span></div>
+<div class="filters"><div class="chips"><span class="lbl">Group</span><span class="cf on">All</span><span class="cf">ACCESSORIES</span><span class="cf">FILTERS</span><span class="cf">FREE GIFT</span><span class="cf">INDOOR</span><span class="cf">OUTDOOR</span><span class="cf">OUTDOOR-FILTER</span><span class="cf">PACKAGE</span><span class="cf">WATER DISPENSER</span><span class="faint" style="font-size:12px">… every item group</span></div>
+<div class="sel"><span class="inp">Branch: all &#9662;</span><span class="inp">Show: items with stock &#9662;</span><span class="inp">Below reorder level only &#9744;</span></div></div>
+<table><thead><tr><th class="n">#</th><th>Item code</th><th>Name</th><th>Group</th><th class="num">HQ<br><span class="faint">WH-001</span></th><th class="num">Outlet<br><span class="faint">WH-002</span></th><th class="num">On shelf</th><th class="num">Reserved</th><th class="num">Free</th><th class="num">Reorder level</th><th>Stock</th></tr></thead>
+<tbody><tr><td class="n">1</td><td class="code">GF-PAN</td><td>FRYING-PAN-28</td><td>FREE GIFT</td><td class="num">42</td><td class="num">0</td><td class="num"><b>42</b></td><td class="num faint">0</td><td class="num">42</td><td class="num muted">20</td><td><span class="chip c-green">In stock</span></td></tr><tr><td class="n">2</td><td class="code">FL-CART</td><td>FILTER-CARTRIDGE</td><td>OUTDOOR</td><td class="num">12</td><td class="num">0</td><td class="num"><b>12</b></td><td class="num faint">0</td><td class="num">12</td><td class="num muted">15</td><td><span class="chip c-amber">Below reorder level</span></td></tr><tr><td class="n">3</td><td class="code">FL-OUT</td><td>OUTDOOR-FILTER-2Y</td><td>OUTDOOR</td><td class="num">56</td><td class="num">10</td><td class="num"><b>66</b></td><td class="num ">4</td><td class="num">62</td><td class="num muted">30</td><td><span class="chip c-green">In stock</span></td></tr><tr><td class="n">4</td><td class="code">DS-BK</td><td>DISPENSER-BLACK</td><td>INDOOR</td><td class="num">21</td><td class="num">6</td><td class="num"><b>27</b></td><td class="num faint">0</td><td class="num">27</td><td class="num muted">10</td><td><span class="chip c-green">In stock</span></td></tr><tr><td class="n">5</td><td class="code">DS-WH</td><td>DISPENSER-WHITE</td><td>INDOOR</td><td class="num">18</td><td class="num">0</td><td class="num"><b>18</b></td><td class="num faint">0</td><td class="num">18</td><td class="num muted">10</td><td><span class="chip c-green">In stock</span></td></tr></tbody>
+<tfoot><tr><td></td><td colspan="3"><b>Total</b></td><td class="num"><b>149</b></td><td class="num"><b>16</b></td><td class="num"><b>165</b></td><td class="num"><b>4</b></td><td class="num"><b>161</b></td><td></td><td></td></tr></tfoot></table>
+<div class="foot"><span>Page 1 of 1</span><span>1–5 of 5</span></div></div>
+</main>
+<div class="ann" style="top:330px">A column per warehouse of the branches the person works in (the top bar's branch narrows it). <b>Reserved</b> is picked for an order but not shipped yet; <b>Free</b> is what Sales can still promise.</div>
+<div class="ann" style="top:470px">Clicking an item opens its Stock Transactions. Items without an RFID tag are not counted by the WMS and show "Not counted".</div>
+</div></body></html>

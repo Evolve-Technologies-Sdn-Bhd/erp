@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Core · Stock Adjustments</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#18181b;background:#fff;font-size:13px}
+a{color:#2563eb;text-decoration:none}
+.geist{font-family:'Geist','Inter',sans-serif}
+.frame{width:1440px;min-height:980px;background:#fff;position:relative}
+.top{height:64px;display:flex;align-items:center;gap:16px;padding:0 20px}
+.logo{font-family:'Geist',sans-serif;font-weight:800;font-size:26px;letter-spacing:-1px;width:240px}
+.search{flex:0 0 440px;height:44px;border-radius:12px;background:#f4f4f5;display:flex;align-items:center;padding:0 16px;color:#71717a;gap:10px}
+.search kbd{margin-left:auto;font-size:11px;border:1px solid #e4e4e7;border-radius:6px;padding:2px 6px;background:#fff}
+.topr{margin-left:auto;display:flex;align-items:center;gap:18px;color:#3f3f46;font-size:13px;font-weight:500}
+.pill{border:1px solid #e4e4e7;border-radius:999px;padding:6px 12px}
+.side{position:absolute;left:8px;top:64px;bottom:8px;width:280px;border-radius:16px;padding:20px 16px;color:#fff;
+ background:radial-gradient(120% 60% at 70% 0%, rgba(230,134,109,.55), transparent 60%),linear-gradient(160deg,#7ba7ff 0%,#2563eb 45%,#1c3fbf 100%)}
+.side h3{margin:4px 8px 18px;font-size:19px;font-family:'Geist',sans-serif}
+.grp{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;margin-bottom:6px}
+.grp .ic{width:38px;height:38px;border-radius:999px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:15px}
+.grp.on .ic{background:#fff;color:#1d4db7}
+.grp b{display:block;font-size:14px}.grp small{opacity:.75;font-size:12px}
+.sub{margin:2px 0 10px 30px;border-left:1px solid rgba(255,255,255,.3);padding-left:10px}
+.sub div{padding:7px 12px;border-radius:999px;font-size:13px;opacity:.9}
+.sub div.on{background:#fff;color:#1d4db7;font-weight:600;opacity:1}
+.page{position:absolute;left:296px;right:8px;top:64px;bottom:8px;border-radius:16px;background:#fafafa;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);padding:22px 28px}
+.crumbs{color:#71717a;font-size:13px;margin-bottom:12px}.crumbs b{color:#18181b;font-weight:500}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.ph h1{margin:0;font-family:'Geist',sans-serif;font-size:22px;font-weight:600}
+.ph p{margin:6px 0 0;color:#71717a}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e4e7;background:#fff;color:#18181b}
+.btn.prim{background:#2563eb;border-color:#2563eb;color:#fff}
+.tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:#f4f4f5;margin-bottom:14px}
+.tab{height:28px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;color:#71717a;font-weight:500}
+.tab.on{background:#fff;color:#18181b;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tab i{font-style:normal;opacity:.6}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:14px 16px}
+.kpi span{color:#71717a;font-size:12px;font-weight:500}.kpi b{display:block;font-family:'Geist',sans-serif;font-size:24px;font-weight:600;margin-top:6px}
+.kpi small{color:#71717a}
+.box{background:#fff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden}
+.boxhead{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #f4f4f5}
+.boxhead .q{width:240px;height:32px;border-radius:999px;background:#f4f4f5;display:flex;align-items:center;padding:0 12px;color:#a1a1aa}
+.boxhead .tools{margin-left:auto;display:flex;gap:14px;color:#3f3f46;font-weight:500}
+.filters{padding:12px 14px;background:#fafafa;border-bottom:1px solid #f4f4f5;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips .lbl{color:#71717a;font-size:12px;font-weight:500;margin-right:4px}
+.cf{height:26px;padding:0 10px;border:1px solid #e4e4e7;border-radius:999px;background:#fff;display:inline-flex;align-items:center;font-size:12px;font-weight:500;color:#71717a}
+.cf.on{border-color:transparent;background:#e0e9fc;color:#1d4db7}
+.sel{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.inp{height:34px;border:1px solid #e4e4e7;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#3f3f46}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:#71717a;padding:10px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid #f4f4f5;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.n{color:#a1a1aa;width:28px}
+.code{color:#2563eb;font-weight:600}
+.muted{color:#71717a}.faint{color:#a1a1aa}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid}
+.chip:before{content:'';width:6px;height:6px;border-radius:9px;background:currentColor}
+.c-green{color:#15803d;background:#f0fdf4;border-color:#bbf7d0}
+.c-amber{color:#b45309;background:#fffbeb;border-color:#fde68a}
+.c-red{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+.c-blue{color:#1d4db7;background:#eff4ff;border-color:#c2d3f9}
+.c-gray{color:#52525b;background:#f4f4f5;border-color:#e4e4e7}
+.note{display:flex;gap:10px;align-items:center;border-radius:10px;padding:10px 14px;margin-bottom:14px;background:#eff4ff;border:1px solid #c2d3f9;color:#1d4db7}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;color:#71717a}
+.pos{color:#15803d;font-weight:600}.negv{color:#b91c1c;font-weight:600}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:16px 18px}
+.card h2{margin:0 0 12px;font-size:15px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0}dt{color:#71717a}dd{margin:0;font-weight:500}
+.sticky-note{font-size:12px;color:#71717a;margin-top:10px;line-height:1.5}
+.ann{position:absolute;right:24px;width:250px;background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.45;color:#713f12;box-shadow:0 4px 10px rgba(0,0,0,.06)}
+</style></head>
+<body><div class="frame">
+<header class="top"><span class="logo">zora <small style="font-size:11px;font-weight:700;border:2px solid #18181b;padding:0 3px">PRO ERP</small></span>
+<span class="search">&#128269; What do you want to open? <kbd>Ctrl K</kbd></span>
+<span class="topr"><span class="pill">All my branches &#9662;</span><span>Help</span><span>admin@example.com &#9662;</span></span></header>
+<aside class="side"><h3>Core</h3>
+<div class="grp"><span class="ic">&#9707;</span><span><b>Inventory</b><small>6 pages</small></span></div>
+<div class="grp on"><span class="ic">&#9638;</span><span><b>Stock</b><small>4 pages</small></span></div><div class="sub"><div class=""><a href="CoreStockByBranch.html" style="color:inherit">All Branches Stock</a></div><div class=""><a href="CoreStockTransactions.html" style="color:inherit">Stock Transactions</a></div><div class=""><a href="CoreStockTakes.html" style="color:inherit">Stock Take Sheets</a></div><div class="on"><a href="CoreStockAdjustments.html" style="color:inherit">Stock Adjustments</a></div></div>
+<div class="grp"><span class="ic">&#9776;</span><span><b>Purchasing</b><small>2 pages</small></span></div>
+<div class="grp"><span class="ic">&#9786;</span><span><b>Customers &amp; Suppliers</b><small>3 pages</small></span></div>
+<div class="grp"><span class="ic">&#8962;</span><span><b>Warehouses &amp; Locations</b><small>1 page</small></span></div>
+<div class="grp"><span class="ic">&#9881;</span><span><b>Setup</b><small>2 pages</small></span></div>
+</aside>
+<main class="page"><div class="crumbs">Home / Stock / <b>Stock Adjustments</b></div>
+<div class="ph"><div><h1>Stock Adjustments</h1><p>Changes to stock that the warehouse proposed after a count or a check. They change stock only once approved in the WMS.</p></div></div>
+<div class="note">&#9432;&nbsp; Live from the warehouse system (WMS), read only. One RFID tag is one unit; figures refresh within 15 seconds. Stock is changed in the WMS, never here. <a href="#" style="margin-left:auto;font-weight:600">Open in WMS &#8599;</a></div>
+<div class="tabs"><span class="tab on">All <i>2</i></span><span class="tab">Waiting approval <i>2</i></span><span class="tab">Approved <i>0</i></span><span class="tab">Completed <i>0</i></span><span class="tab">Rejected <i>0</i></span></div>
+<div class="box"><div class="boxhead"><span class="q">Search adjustment or item</span><span class="muted">Showing 1–2 of 2</span><span class="tools"><span>&#9776; Filter</span><span>&#8681; Download</span></span></div>
+<div class="filters"><div class="chips"><span class="lbl">Reason</span><span class="cf on">All</span><span class="cf">Missing</span><span class="cf">Damaged</span><span class="cf">Quarantine</span><span class="cf">Found / extra</span><span class="cf">Other</span></div>
+<div class="sel"><span class="inp">Branch: all &#9662;</span><span class="inp">Item: all &#9662;</span><span class="inp">From 01 Nov 2026 &#128197;</span><span class="inp">To 30 Nov 2026 &#128197;</span></div></div>
+<table><thead><tr><th class="n">#</th><th>Adjustment</th><th>Date</th><th>Warehouse</th><th>Item</th><th class="num">Increase</th><th class="num">Decrease</th><th>Reason</th><th>From stock take</th><th>By</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td class="n">1</td><td class="code">&#9662; ADJ-2026-001</td><td>30 Nov 2026</td><td>HQ · WH-001</td><td><b>GF-PAN</b> <span class="muted">· 1 line of 42</span></td><td class="num"></td><td class="num negv">1</td><td><span class="chip c-red">Missing</span></td><td class="code"><a href="CoreStockTakeSheet.html">ST-SAMPLE-002</a></td><td>Store Keeper</td><td><span class="chip c-amber">Waiting approval</span></td></tr>
+<tr style="background:#fafafa"><td></td><td colspan="10" class="muted" style="white-space:normal">Tag E280 6894 0000 0000 0000 0002 (serial 0000002) on R-01-L1 · not found at the count. The other 41 tags were found and are kept as Good.</td></tr>
+<tr><td class="n">2</td><td class="code">&#9656; ADJ-2026-002</td><td>30 Nov 2026</td><td>HQ · WH-001</td><td><b>FL-OUT</b></td><td class="num pos">2</td><td class="num"></td><td><span class="chip c-blue">Found / extra</span></td><td class="faint">Manual</td><td>System Administrator</td><td><span class="chip c-amber">Waiting approval</span></td></tr>
+</tbody></table>
+<div class="foot"><span>Page 1 of 1</span><span>1–2 of 2</span></div></div>
+</main>
+<div class="ann" style="top:330px">One row per adjustment (the WMS lists one row per tag; the ERP adds them up). The arrow opens its lines. Approving, rejecting and completing stay in the WMS: the ERP only shows them.</div>
+</div></body></html>
