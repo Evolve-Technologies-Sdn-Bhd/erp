@@ -13,6 +13,7 @@ import StatusTabs from '@/components/erp/StatusTabs.vue'
 import { useListPage } from '@/composables/useListPage'
 import { useSession } from '@/composables/useSession'
 import { coreItemsApi, coreLookupsApi } from '../api/core'
+import { coreInventoryMenu } from '../inventoryMenu'
 import type { ItemListItem } from '../types'
 import { ITEM_STATUS_GROUP, ITEM_TYPE_OPTIONS } from './items'
 
@@ -29,6 +30,9 @@ const TABS = [
 ]
 
 const groups = ref<string[]>([])
+/** Core's Inventory menu (CORE_INVENTORY_MENU=on): the item groups as one-click filters above the list (a client, 30 Nov 2026). */
+const groupChips = computed(() => coreInventoryMenu() && groups.value.length > 0)
+const pickGroup = (g: string) => list.setFilter('group', g)
 onMounted(async () => {
   groups.value = (await coreLookupsApi.itemForm()).itemGroups
 })
@@ -81,6 +85,12 @@ async function exportCsv() {
 <template>
   <section class="flex min-w-0 flex-col gap-3.5">
     <PageHeader title="List of Items" subtitle="Everything Purchase buys and Sales sells. A code never changes once it is saved." />
+    <div v-if="groupChips" class="overflow-x-auto">
+      <div class="erp-tabs" role="tablist" aria-label="Item group">
+        <button type="button" role="tab" class="erp-tab" :class="{ on: !list.params.value.group }" :aria-selected="!list.params.value.group" @click="pickGroup('')">All groups</button>
+        <button v-for="g in groups" :key="g" type="button" role="tab" class="erp-tab whitespace-nowrap" :class="{ on: list.params.value.group === g }" :aria-selected="list.params.value.group === g" @click="pickGroup(g)">{{ g }}</button>
+      </div>
+    </div>
     <StatusTabs :tabs="TABS" :counts="list.data.value?.statusCounts" :active="list.params.value.status" @select="list.setStatus" />
     <div class="flex items-center justify-between gap-3">
       <div class="flex gap-2">
