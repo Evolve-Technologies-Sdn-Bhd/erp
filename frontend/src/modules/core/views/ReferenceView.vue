@@ -12,6 +12,7 @@ import PageHeader from '@/components/erp/PageHeader.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import StatusTabs from '@/components/erp/StatusTabs.vue'
 import SwitchToggle from '@/components/erp/SwitchToggle.vue'
+import { inventoryOn } from '@/modules/inventory/state'
 import { coreReferenceApi } from '../api/core'
 import type { ReferenceData, ReferenceEntry, ReferenceListKey } from '../types'
 
@@ -21,7 +22,7 @@ const router = useRouter()
 const toast = useToast()
 const confirm = useConfirm()
 
-const LISTS: { key: ReferenceListKey; label: string; one: string }[] = [
+const ALL_LISTS: { key: ReferenceListKey; label: string; one: string }[] = [
   { key: 'item-groups', label: 'Item groups', one: 'item group' },
   { key: 'customer-categories', label: 'Customer categories', one: 'customer category' },
   { key: 'areas', label: 'Areas', one: 'area' },
@@ -29,18 +30,29 @@ const LISTS: { key: ReferenceListKey; label: string; one: string }[] = [
   { key: 'package-categories', label: 'Package categories', one: 'package category' },
 ]
 
+/**
+ * Inventory (INVENTORY_MODULE=on) shows this page as Item Groups, with the two lists items and packages pick from; Core
+ * then keeps the others. Without Inventory, Core shows them all.
+ */
+const ITEM_LISTS: ReferenceListKey[] = ['item-groups', 'package-categories']
+const inInventory = computed(() => route.meta.module === 'inventory')
+const LISTS_REF = computed(() =>
+  inInventory.value ? ALL_LISTS.filter((l) => ITEM_LISTS.includes(l.key)) : inventoryOn() ? ALL_LISTS.filter((l) => !ITEM_LISTS.includes(l.key)) : ALL_LISTS,
+)
+
 const data = ref<ReferenceData | null>(null)
 onMounted(async () => {
   data.value = await coreReferenceApi.list()
 })
 
 /** The tab lives in the URL (?list=areas) so back and refresh keep it. */
-const active = computed<ReferenceListKey>(() => (LISTS.some((l) => l.key === route.query.list) ? (route.query.list as ReferenceListKey) : 'item-groups'))
-const current = computed(() => LISTS.find((l) => l.key === active.value)!)
+const first = computed(() => LISTS_REF.value[0]!.key)
+const active = computed<ReferenceListKey>(() => (LISTS_REF.value.some((l) => l.key === route.query.list) ? (route.query.list as ReferenceListKey) : first.value))
+const current = computed(() => LISTS_REF.value.find((l) => l.key === active.value)!)
 const rows = computed(() => data.value?.lists[active.value] ?? [])
-const counts = computed(() => (data.value ? Object.fromEntries(LISTS.map((l) => [l.key, data.value!.lists[l.key].length])) : null))
+const counts = computed(() => (data.value ? Object.fromEntries(LISTS_REF.value.map((l) => [l.key, data.value!.lists[l.key].length])) : null))
 const isTerms = computed(() => active.value === 'credit-terms')
-const select = (key: string) => router.replace({ query: { ...route.query, list: key === 'item-groups' ? undefined : key } })
+const select = (key: string) => router.replace({ query: { ...route.query, list: key === first.value ? undefined : key } })
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── Add / edit dialog ────────────────────────────────────────────────────────
@@ -97,12 +109,15 @@ function remove() {
   <div v-if="!data" class="erp-card px-6 py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
   <section v-else class="erp-card flex flex-col gap-3 px-6 py-[18px]">
-    <PageHeader title="Reference lists" subtitle="The short lists that items and customers pick from. Today these are typed; once here, they are picked from a list.">
+    <PageHeader
+      :title="inInventory ? 'Item groups' : 'Reference lists'"
+      :subtitle="inInventory ? 'The groups items are sorted into, and the categories packages are shown under. Items and packages pick from these lists.' : 'The short lists that items and customers pick from. Today these are typed; once here, they are picked from a list.'"
+    >
       <template v-if="data.canEdit" #actions>
         <button type="button" class="erp-btn erp-btn-add" @click="edit(null)"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add {{ current.one }}</button>
       </template>
     </PageHeader>
-    <StatusTabs :tabs="LISTS" :counts="counts" :active="active" @select="select" />
+    <StatusTabs :tabs="LISTS_REF" :counts="counts" :active="active" @select="select" />
     <NoticeBanner v-if="active === 'item-groups' && data.lookAlike" kind="warning">{{ data.lookAlike }}</NoticeBanner>
 
     <table data-tour="ref:list" class="erp-table">

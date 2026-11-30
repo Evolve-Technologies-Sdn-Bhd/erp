@@ -153,6 +153,7 @@
   --tile-wms: #0f766e; /* the module colours are the MES ones (constants/menu.ts) */
   --tile-config: #475569;
   --tile-service: #c2410c; /* orange, as the Service mockups (SvcHome.html) */
+  --tile-inventory: #0284c7; /* sky: apart from Core's blue and the WMS's teal */
   /* Each tile's art (MES module cards): the deep corner of its gradient and the glow that blooms through it */
   --tile-core-deep: #1c3fbf;
   --tile-core-glow: #e6866d;
@@ -168,6 +169,8 @@
   --tile-config-glow: #9aa6ff;
   --tile-service-deep: #b83a0b;
   --tile-service-glow: #f5b64c;
+  --tile-inventory-deep: #02639a;
+  --tile-inventory-glow: #f0b45c;
   --tile-home: #475569; /* "All modules" in the switcher: graphite */
   --tile-home-deep: #1e293b;
   --tile-home-glow: #9aa6ff;
@@ -308,6 +311,27 @@
   --mod-grad-from: #ffad72;
   --mod-grad-to: #b83a0b;
   --mod-glow: #f5b64c;
+}
+
+/* Inventory (INVENTORY_MODULE=on): sky, like its launcher tile (--tile-inventory). */
+[data-module='inventory'] {
+  --mod-side: #0284c7;
+  --mod-hover: #0279b6;
+  --mod-active: #026a9f;
+  --mod-pill: #0279b6;
+  --mod-primary: #0284c7;
+  --mod-accent: #026a9f;
+  --mod-line: #0284c7;
+  --mod-light: #f2f8fc;
+  --mod-light-border: #b6daef;
+  --mod-tile-1: #026a9f;
+  --mod-tile-2: #0279b6;
+  --mod-tile-3: #0284c7;
+  --mod-chip-bg: #ddeef8;
+  --mod-chip-text: #026a9f;
+  --mod-grad-from: #6cc8f5;
+  --mod-grad-to: #02639a;
+  --mod-glow: #f0b45c;
 }
 
 /* Configuration: the MES slate (Quality, Dashboard), like its launcher tile (--tile-config) */

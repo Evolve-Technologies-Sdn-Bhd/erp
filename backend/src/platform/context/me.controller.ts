@@ -21,6 +21,12 @@ const MODULES = [
 /** The Service module (phase 5): a tile only where the server runs it (SERVICE_MODULE=on). */
 const SERVICE_TILE = { code: 'service', name: 'Service', tag: 'Installation · jobs', state: 'OPEN', route: '/service' } as const;
 
+/**
+ * The Inventory tile (INVENTORY_MODULE=on): one menu over Core's items, units, item groups, prices, packages and tax, the
+ * WMS stock screens and purchasing. It has no pages or rules of its own, so it opens for whoever may view Core.
+ */
+const INVENTORY_TILE = { code: 'inventory', name: 'Inventory', tag: 'Items · stock', state: 'OPEN', route: '/inventory' } as const;
+
 @Controller('me')
 export class MeController {
   constructor(
@@ -61,11 +67,15 @@ export class MeController {
   modules(@CurrentContext() ctx: RequestContext) {
     const viewKey = new Map(this.catalogue.modules().map((m) => [m.module, m.viewKey]));
     const canView = (code: string) => {
-      const key = viewKey.get(code);
+      const key = viewKey.get(code === 'inventory' ? 'core' : code);
       return !key || this.registry.has(ctx.user.roles, key);
     };
     const wmsConnected = !!this.config.get('WMS', { infer: true });
-    const all = this.config.get('SERVICE_MODULE', { infer: true }) ? [...MODULES, SERVICE_TILE] : MODULES;
+    const all = [
+      ...MODULES,
+      ...(this.config.get('INVENTORY_MODULE', { infer: true }) ? [INVENTORY_TILE] : []),
+      ...(this.config.get('SERVICE_MODULE', { infer: true }) ? [SERVICE_TILE] : []),
+    ];
     const tiles = this.config.get('MES_TILE', { infer: true }) ? all : all.filter((m) => m.code !== 'mes');
     return {
       items: tiles.map((m) => {

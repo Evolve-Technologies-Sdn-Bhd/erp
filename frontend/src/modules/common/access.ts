@@ -9,6 +9,8 @@ const VIEW_KEY: Record<ModuleKey, string> = {
   config: 'config.view',
   wms: 'wms.view',
   service: 'service.view',
+  // Inventory has no pages of its own: Core's, opened under /inventory.
+  inventory: 'core.view',
 }
 
 /** What a page needs to open: its own permission, else its module's view permission; null when anyone may open it. */

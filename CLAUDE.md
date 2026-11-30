@@ -1090,3 +1090,12 @@ Following MES exactly changes four earlier rules: Add takes the module colour in
 - **U5 · Dark mode.**
 
 **Definition of done for every UI step:** frontend `npm run type-check`, `npm run lint` and `npm run test:unit` pass (the tour registry test proves every tour target still exists); the changed screens are checked in screenshots against the MES design; no backend change, so the Purchase, Sales and Core journeys are untouched; a commit with a clear message.
+
+---
+
+# Inventory tile (I1–I2, a client's first comment)
+
+**Status:** I1 built on 30 Nov 2026, on a feature branch. The client drew Core's *Items & Units* and *Prices & Tax* "combined to Inventory", with item groups, stock (all branches stock, stock transactions, stock take sheets, stock adjustments) and purchasing (PO, GRN) under it. The user chose (30 Nov 2026): a tile over the existing pages, no page or rule moved; stock moves stay the WMS's (`WMS_DATA_OWNERSHIP.md`) and the ERP shows them read only; the client's item groups go into their demo data only, never this repo.
+
+- **I1 (built):** `INVENTORY_MODULE=on` (off by default, like `SERVICE_MODULE`) adds an Inventory tile (`/me/modules`; it opens for whoever holds `core.view`, since its pages are Core's). Frontend `modules/inventory/`: the menu (Items & Units with Item Groups, Prices & Tax, Stock where a WMS is connected, Purchasing opening Purchase's orders and goods receipts) and routes serving Core's own views under `/inventory/...` with the sky theme (`--tile-inventory`). While it is on, a link to `/core/items|uoms|price-lists|packages|tax-codes…` opens under `/inventory` (router guard), Core's menu leaves those groups out, and C12 shows item groups and package categories as *Item Groups* under Inventory and the other lists in Core. Off, an `/inventory` link opens the same page in Core. Tours see an Inventory page as the Core page it is (`asCorePage`). No backend rule, table or permission changed. Tests: `test/inventory.e2e-spec.ts`, `test/core.e2e-spec.ts` (no tile by default), `tour.rules.spec.ts`.
+- **I2 (next, mockups first):** read-only screens from the WMS's own endpoints: stock by branch, stock transactions (receivings, shipments, transfers, adjustments in one dated list), stock takes with expected, counted and difference (and an A4 sheet), stock adjustments. GET only, as W01–W05. Open with the client: what "stock transaction" and "stock take sheet" mean to them, and which item group each existing item belongs to.

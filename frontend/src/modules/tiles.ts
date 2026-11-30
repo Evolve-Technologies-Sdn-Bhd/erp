@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { ChartLine, ClipboardCheck, Database, Factory, Sun, Warehouse, Wrench } from '@lucide/vue'
+import { Boxes, ChartLine, ClipboardCheck, Database, Factory, Sun, Warehouse, Wrench } from '@lucide/vue'
 import type { ModuleTile } from '@/api/session'
 import { MODULES } from './registry'
 
@@ -21,6 +21,7 @@ export const TILE_STYLE: Record<ModuleTile['code'], TileStyle> = {
   mes: { icon: Factory, color: 'var(--tile-mes)', deep: 'var(--tile-mes-deep)', glow: 'var(--tile-mes-glow)', description: 'Production orders and shop-floor tracking.' },
   wms: { icon: Warehouse, color: 'var(--tile-wms)', deep: 'var(--tile-wms-deep)', glow: 'var(--tile-wms-glow)', description: 'Warehouse locations, picking and stock moves.' },
   config: { icon: Sun, color: 'var(--tile-config)', deep: 'var(--tile-config-deep)', glow: 'var(--tile-config-glow)', description: 'Users, roles and company settings.' },
+  inventory: { icon: Boxes, color: 'var(--tile-inventory)', deep: 'var(--tile-inventory-deep)', glow: 'var(--tile-inventory-glow)', description: 'Items, item groups, prices, packages, stock and purchasing.' },
   service: { icon: Wrench, color: 'var(--tile-service)', deep: 'var(--tile-service-deep)', glow: 'var(--tile-service-glow)', description: 'Installation, service, warranty and repair jobs.' },
 }
 

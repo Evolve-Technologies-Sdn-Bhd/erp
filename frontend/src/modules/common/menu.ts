@@ -19,6 +19,8 @@ export type MenuGroupKey =
   | 'parties'
   | 'pricing'
   | 'warehouses'
+  | 'stock'
+  | 'purchasing'
   | 'setup'
   | 'organisation'
   | 'access'

@@ -253,7 +253,18 @@ export function peopleFor(people: readonly Person[], role: string, branch?: stri
 
 /* ── Pages ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-export function pageMatches(match: PageMatch, here: Here): boolean {
+/**
+ * Inventory (INVENTORY_MODULE=on) serves Core's pages under /inventory. To a tour they are still Core's, so Core's tours
+ * and guides work either way.
+ */
+export function asCorePage(here: Here): Here {
+  if (here.module !== 'inventory') return here
+  const path = here.path === '/inventory/item-groups' ? '/core/reference' : here.path.replace(/^\/inventory(\/|$)/, '/core$1')
+  return { ...here, module: 'core', path }
+}
+
+export function pageMatches(match: PageMatch, at: Here): boolean {
+  const here = asCorePage(at)
   if (match.path && !new RegExp(match.path).test(here.path)) return false
   if (match.layout && match.layout !== (here.layout ?? 'bare')) return false
   if (match.module && match.module !== here.module) return false

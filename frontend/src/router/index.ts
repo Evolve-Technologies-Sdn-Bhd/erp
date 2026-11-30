@@ -5,6 +5,8 @@ import { coreRoutes } from '@/modules/core/router'
 import { configRoutes } from '@/modules/configuration/router'
 import { serviceRoutes } from '@/modules/service/router'
 import { wmsRoutes } from '@/modules/wms/router'
+import { inventoryRoutes } from '@/modules/inventory/router'
+import { inventoryOn, inventoryPath, loadInventory } from '@/modules/inventory/state'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -21,6 +23,7 @@ const router = createRouter({
     ...configRoutes,
     ...wmsRoutes,
     ...serviceRoutes,
+    ...inventoryRoutes,
     {
       path: '/sign-in',
       name: 'sign-in',
@@ -53,6 +56,22 @@ const router = createRouter({
     },
   ],
   scrollBehavior: () => ({ top: 0 }),
+})
+
+/**
+ * Inventory (INVENTORY_MODULE=on) takes over Core's item, unit, price, package and tax pages: a link to /core/items/…
+ * from anywhere opens /inventory/items/…, so those pages always show the Inventory sidebar. Where it is off, an old
+ * /inventory link opens the same page in Core.
+ */
+router.beforeEach(async (to) => {
+  const moved = inventoryPath(to.path)
+  if (!moved && !to.path.startsWith('/inventory')) return
+  await loadInventory()
+  if (moved && inventoryOn()) return { path: moved, query: to.query, hash: to.hash, replace: true }
+  if (to.path.startsWith('/inventory') && !inventoryOn()) {
+    const back = to.path === '/inventory' ? '/core' : to.path === '/inventory/item-groups' ? '/core/reference' : to.path.replace(/^\/inventory\//, '/core/')
+    return { path: back, query: to.query, hash: to.hash, replace: true }
+  }
 })
 
 router.afterEach((to) => {
