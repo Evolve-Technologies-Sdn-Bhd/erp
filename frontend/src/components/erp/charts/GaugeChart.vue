@@ -64,7 +64,7 @@ const roundUp = (v: number) => {
 }
 const targetFrom = computed(() => ((props.target ?? 0) > 0 ? 'set' : (props.previous ?? 0) > 0 ? 'previous' : 'round'))
 const target = computed(() => ((props.target ?? 0) > 0 ? props.target! : (props.previous ?? 0) > 0 ? props.previous! : roundUp(props.total * 1.25)))
-const targetWord = computed(() => (targetFrom.value === 'previous' ? props.compareText : 'target'))
+const targetWord = computed(() => (targetFrom.value === 'previous' ? props.compareText : targetFrom.value === 'set' ? 'target' : 'the scale'))
 const lit = computed(() => (target.value > 0 && props.total > 0 ? Math.min(N, Math.floor((props.total / target.value) * N + 1e-9)) : 0))
 
 // ── Colour: the reached segments run from deep at the start to light at the tip ──
@@ -218,7 +218,8 @@ const milestoneShown = useCount(
 )
 const stats = computed(() => {
   const w = (label: string) => 22 + label.length * 6.6
-  const targetLabel = targetFrom.value === 'previous' ? props.compareText.replace(/^the /, 'The ') : 'Target'
+  // No target and nothing before: the ring runs to a round figure, which is a scale, not a goal.
+  const targetLabel = targetFrom.value === 'previous' ? props.compareText.replace(/^the /, 'The ') : targetFrom.value === 'set' ? 'Target' : 'Scale'
   return [
     { key: 'now', label: props.nowLabel, x: W.value * 0.27, w: w(props.nowLabel), swatch: props.stops[0]!, shown: totalShown.value },
     { key: 'target', label: targetLabel, x: W.value * 0.73, w: w(targetLabel), swatch: props.ink.base, shown: targetShown.value },

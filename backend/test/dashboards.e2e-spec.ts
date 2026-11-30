@@ -38,7 +38,6 @@ describe('Home dashboards (end to end)', () => {
   }, 300_000);
 
   const card = (b: Board, key: string) => b.cards.find((c) => c.key === key)!;
-  const bars = (c: Card) => (c.data.rows as { label: string; value: string }[]).map((r) => `${r.label} ${r.value}`);
 
   /** A chart's categories with the first series' values: "Aina Rahman 134860.00". */
   const pairs = (c: Card) => (c.data.categories as string[]).map((k, i) => `${k} ${c.data.series[0].data[i]}`);
@@ -156,10 +155,24 @@ describe('Home dashboards (end to end)', () => {
 
   it('shows the Purchase home charts as the Purchase home counted them, and keeps Sales charts from a buyer', async () => {
     const b = await api.get<Board>('purchase/dashboard/board', 'LMY');
-    expect(b.cards.map((c) => c.key)).toEqual(['purchase.recent_orders', 'purchase.buy_soon', 'purchase.committed_by_supplier']);
+    expect(b.cards.map((c) => c.key)).toEqual([
+      'purchase.by_month',
+      'purchase.month_spend',
+      'purchase.committed_by_supplier',
+      'purchase.to_receive',
+      'purchase.invoices_by_status',
+      'purchase.by_branch',
+      'purchase.payables_aging',
+      'purchase.buy_soon',
+      'purchase.waiting_for_me',
+      'purchase.orders_by_status',
+      'purchase.recent_orders',
+    ]);
+    expect(b.cards.every((c) => c.failed === null)).toBe(true);
     const spend = card(b, 'purchase.committed_by_supplier');
     // As PurHome: orders released this month (PO-0002; PO-0001 and PO-0004), the migrated ones left out.
-    expect(bars(spend)).toEqual(['Mesin Jahit Pro 25000.00', 'Kilang Kain Jaya 7040.00']);
+    expect(pairs(spend)).toEqual(['Mesin Jahit Pro 25000.00', 'Kilang Kain Jaya 7040.00']);
+    expect(card(b, 'purchase.month_spend').data.total).toBe('32040.00');
     expect(spend.note).toBe('Released orders only. PO-0003 (RM 46,200.00) counts once approved.');
     const buy = card(b, 'purchase.buy_soon').data.items as { title: string; aside: string }[];
     // As PurHome: the three closest to running out, below reorder level first. TB-DIN-06 (4 of 5) can wait.
@@ -168,16 +181,17 @@ describe('Home dashboards (end to end)', () => {
     // PurHome's third bar is PO-0005, a draft in the seed: released (Purchase handbook, journey C step 2a), it joins.
     const po5 = await api.get<{ id: string; version: number }>(`purchase/orders/${await api.idOf('purchase/orders', 'PO-0005', 'LMY')}`, 'LMY');
     expect((await api.call<{ status: string }>('POST', `purchase/orders/${po5.id}/release`, 'LMY', { version: po5.version })).body.status).toBe('RELEASED');
-    expect(bars(card(await api.get<Board>('purchase/dashboard/board', 'LMY'), 'purchase.committed_by_supplier'))).toEqual([
+    expect(pairs(card(await api.get<Board>('purchase/dashboard/board', 'LMY'), 'purchase.committed_by_supplier'))).toEqual([
       'Mesin Jahit Pro 25000.00',
       'Kilang Kain Jaya 7040.00',
       'Tekstil Utara 1540.00',
     ]);
 
-    const more = await api.call<Board>('PUT', 'purchase/dashboard/board', 'LMY', { cols: 2, cards: ['purchase.payables_aging', 'purchase.orders_by_status'] });
+    const more = await api.call<Board>('PUT', 'purchase/dashboard/board', 'LMY', { items: [place('purchase.payables_aging', 0, 0, 6), place('purchase.orders_by_status', 6, 0, 6, 4, 'donut')] });
+    expect(more.body.items[1]).toEqual(place('purchase.orders_by_status', 6, 0, 6, 4, 'donut'));
     const owed = card(more.body, 'purchase.payables_aging');
-    expect((owed.data.rows as { key: string; value: string }[]).find((r) => r.key === 'current')!.value).toBe('5434.00');
-    expect(bars(card(more.body, 'purchase.orders_by_status')).reduce((s, r) => s + Number(r.split(' ').at(-1)), 0)).toBe(11);
+    expect(pairs(owed)[0]).toBe('Not yet due 5434.00');
+    expect(card(more.body, 'purchase.orders_by_status').data.total).toBe('11');
 
     expect((await api.call('GET', 'sales/dashboard/board', 'LMY')).status).toBe(403);
   });

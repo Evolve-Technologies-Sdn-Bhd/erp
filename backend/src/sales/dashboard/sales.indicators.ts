@@ -6,9 +6,10 @@ import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec, toMoney, toQty, toRmText } from '../../platform/http/decimal';
 import { statusKey } from '../../platform/http/list';
+import { byMonth, chartData as chart, monthBefore, monthDates, sum, Tally } from '../../platform/indicators/chart.rules';
 import { AGING_BUCKETS, agingBucket, lastMonths } from '../../platform/indicators/indicator.rules';
 import { IndicatorRegistry } from '../../platform/indicators/indicator.registry';
-import type { ChartData, GridItem, IndicatorBoard, IndicatorResult, IndicatorUnit } from '../../platform/indicators/indicator.types';
+import type { GridItem, IndicatorBoard, IndicatorResult } from '../../platform/indicators/indicator.types';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { branchesInView } from '../../platform/scope/data-scope';
 import { OUTCOMES, quoteOutcome, type QuoteOutcome } from '../reports/conversion.rules';
@@ -16,7 +17,7 @@ import { SALES_PERMISSIONS as P } from '../sales.permissions';
 import { InvoicePayments } from '../shared/invoice-payments.service';
 import { ReceivablesService } from '../shared/receivables.service';
 import { SAL_ROLE } from '../shared/sales.constants';
-import { byMonth, monthBefore, monthDates, sum, Tally, winRate } from './chart.rules';
+import { winRate } from './chart.rules';
 import { approvalKind, KIND_CHIP, lineValue, shortReason } from './dashboard.rules';
 import { OPEN_ORDER_STATUSES, SalesDashboardService } from './dashboard.service';
 
@@ -25,24 +26,8 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const STATUS_LABEL: Record<(typeof OPEN_ORDER_STATUSES)[number], string> = { DRAFT: 'Draft', PENDING_APPROVAL: 'Pending approval', RELEASED: 'Released', PARTIAL: 'Partial' };
 const TOP = 5;
-
-/** Values as sent: money with two decimals, counts as whole numbers. */
-const out = (unit: IndicatorUnit, v: Money) => (unit === 'money' ? toMoney(v) : v.toString());
 /** "INDOOR" → "Indoor", "FREE GIFT" → "Free gift". */
 const groupLabel = (code: string) => (code ? code.charAt(0).toUpperCase() + code.slice(1).toLowerCase() : 'No group');
-
-/** A chart's data from its categories and series; the total adds every value up. */
-function chart(unit: IndicatorUnit, measure: string, categories: string[], series: { name: string; data: Money[] }[], extra: Partial<ChartData> = {}): ChartData {
-  return {
-    kind: 'chart',
-    unit,
-    measure,
-    categories,
-    series: series.map((s) => ({ name: s.name, data: s.data.map((v) => out(unit, v)) })),
-    total: out(unit, sum(series.flatMap((s) => s.data))),
-    ...extra,
-  };
-}
 
 /** The Sales Manager's board (12 columns, rows of 88px): the month, then who and what, then where the money is. */
 const DEFAULT_GRID: GridItem[] = [
@@ -272,7 +257,8 @@ export class SalesIndicators implements OnModuleInit {
       data: {
         ...chart('money', 'Ordered this month', [], []),
         total: toMoney(now._sum.total),
-        previous: toMoney(prev._sum.total),
+        // Nothing ordered the month before: no change to show, rather than "New".
+        previous: prev._sum.total && !prev._sum.total.isZero() ? toMoney(prev._sum.total) : null,
         compareText: 'the month before',
         better: 'up',
         target: target ? toMoney(target) : null,

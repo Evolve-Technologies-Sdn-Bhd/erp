@@ -2,7 +2,7 @@
  * Small decisions behind the Purchase home cards (PurHome.html).
  */
 import type { Prisma } from '@prisma/client';
-import { dec } from '../../platform/http/decimal';
+import { dec, roundMoney } from '../../platform/http/decimal';
 
 export interface WaitingOrder {
   docNo: string;
@@ -71,3 +71,14 @@ export function supplierLine(o: { supplierName: string; salesOrderNo: string | n
   return `${o.supplierName}${o.salesOrderNo ? ` · for ${o.salesOrderNo}` : ''}${o.isMigrated ? ' · migrated' : ''}`;
 }
 
+
+/**
+ * What is still to come on an order line, as money: the open quantity (ordered − received − cancelled, never below
+ * zero) at the line's price, with its tax, rounded as a line is (Purchase rule 1).
+ */
+export function openValue(l: { orderedQty: Prisma.Decimal; receivedQty: Prisma.Decimal; cancelledQty: Prisma.Decimal; unitPrice: Prisma.Decimal; taxRate: Prisma.Decimal }): Prisma.Decimal {
+  const open = atLeastZero(l.orderedQty.sub(l.receivedQty).sub(l.cancelledQty));
+  const amount = roundMoney(open.mul(l.unitPrice));
+  return amount.add(roundMoney(amount.mul(l.taxRate)));
+}
+const atLeastZero = (v: Prisma.Decimal) => (v.isNegative() ? dec(0) : v);

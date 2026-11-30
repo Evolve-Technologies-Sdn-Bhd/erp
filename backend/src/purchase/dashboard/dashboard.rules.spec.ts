@@ -1,4 +1,5 @@
-import { buySoonNote, nextDueDate, pickBuySoon, stockCover, supplierLine } from './dashboard.rules';
+import { dec } from '../../platform/http/decimal';
+import { buySoonNote, nextDueDate, openValue, pickBuySoon, stockCover, supplierLine } from './dashboard.rules';
 
 describe('nextDueDate — "163 units · next due 30 Sep" on 29 Sep', () => {
   const waiting = [
@@ -59,5 +60,19 @@ describe('pickBuySoon — the Buy soon card on 29 Sep (PurHome)', () => {
   it('names the supplier line on the recent orders card', () => {
     expect(supplierLine({ supplierName: 'Perabot Kayu Timur', salesOrderNo: 'SO-0003', isMigrated: false })).toBe('Perabot Kayu Timur · for SO-0003');
     expect(supplierLine({ supplierName: 'Cat Warna Sdn Bhd', salesOrderNo: null, isMigrated: true })).toBe('Cat Warna Sdn Bhd · migrated');
+  });
+});
+
+describe('openValue — what is still to receive on a line, in money', () => {
+  const line = (ordered: number, received: number, cancelled: number) => ({
+    orderedQty: dec(ordered), receivedQty: dec(received), cancelledQty: dec(cancelled), unitPrice: dec('12.3456'), taxRate: dec('0.08'),
+  });
+  it('prices the open quantity with its tax, rounded as a line is', () => {
+    // 10 − 3 − 2 = 5 open: 5 × 12.3456 = 61.73, tax 4.94
+    expect(openValue(line(10, 3, 2)).toFixed(2)).toBe('66.67');
+  });
+  it('is nothing once the line is received or cancelled, never below zero', () => {
+    expect(openValue(line(10, 10, 0)).toFixed(2)).toBe('0.00');
+    expect(openValue(line(10, 8, 4)).toFixed(2)).toBe('0.00');
   });
 });

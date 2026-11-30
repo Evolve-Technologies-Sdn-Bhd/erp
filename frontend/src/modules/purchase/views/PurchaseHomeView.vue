@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import DashboardBoard from '@/components/erp/DashboardBoard.vue'
+import ChartBoard from '@/components/erp/charts/ChartBoard.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import { useViewBranch } from '@/composables/useViewBranch'
 import { formatDayMonth, formatMoney, formatQty } from '@/utils/format'
@@ -74,7 +74,7 @@ const kpis = computed(() => {
     </RouterLink>
   </div>
 
-  <DashboardBoard path="/purchase/dashboard/board">
+  <ChartBoard path="/purchase/dashboard/board">
     <template #scope>
       <span class="text-xs font-semibold text-erp-subtle">{{ view.showing.value }}</span>
     </template>
@@ -97,5 +97,5 @@ const kpis = computed(() => {
         />
       </div>
     </template>
-  </DashboardBoard>
+  </ChartBoard>
 </template>
