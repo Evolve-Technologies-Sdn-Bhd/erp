@@ -18,14 +18,7 @@ import { usePageCrumb } from '@/composables/usePageCrumb'
 import { useSession } from '@/composables/useSession'
 import { formatDate, formatMoney, formatPrice, formatQty } from '@/utils/format'
 import { coreLookupsApi, corePackagesApi, corePriceListsApi } from '../api/core'
-import type {
-  GiftRule,
-  ItemFormOptions,
-  PackageAction,
-  PackageDetail,
-  PackageInput,
-  SellableItemOption,
-} from '../types'
+import type { GiftRule, ItemFormOptions, PackageAction, PackageDetail, PackageInput, SellableItemOption } from '../types'
 import { PACKAGE_STATUS_GROUP } from './packages'
 
 /** C16 · Package: its items, one price, and a free gift (CorePackageForm.html) */
@@ -82,31 +75,18 @@ const GIFT_RULES: { v: GiftRule; t: string }[] = [
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const isoToDate = (iso: string) => (iso ? new Date(`${iso}T00:00:00`) : null)
-const dateToIso = (value: unknown) =>
-  value instanceof Date ? `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}` : ''
+const dateToIso = (value: unknown) => (value instanceof Date ? `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}` : '')
 
 const lineOut = (l: Line) => ({ itemCode: l.item?.code ?? '', qty: l.qty.trim(), uomCode: l.uomCode })
 const warrantyHint = (l: Line) => (l.itemWarranty ? `Item's ${l.itemWarranty}` : "Item's own")
-const itemOut = (l: Line) => ({
-  ...lineOut(l),
-  warrantyMonths: l.warranty.trim() ? Number(l.warranty.trim()) : null,
-})
-const snapshot = () =>
-  JSON.stringify({ ...form, items: form.items.map(itemOut), gifts: form.gifts.map(lineOut) })
+const itemOut = (l: Line) => ({ ...lineOut(l), warrantyMonths: l.warranty.trim() ? Number(l.warranty.trim()) : null })
+const snapshot = () => JSON.stringify({ ...form, items: form.items.map(itemOut), gifts: form.gifts.map(lineOut) })
 const saved = ref('')
 const dirty = computed(() => snapshot() !== saved.value)
 const can = (a: PackageAction) => Boolean(pkg.value?.allowedActions.includes(a))
 const editable = computed(() => (isNew.value ? session.can('core.price_list.edit') : can('edit')))
 
-const toLine = (l: {
-  itemId: string | null
-  itemCode: string
-  itemName: string
-  qty: string
-  uomCode: string
-  warrantyMonths?: number | null
-  itemWarrantyMonths?: number | null
-}): Line => ({
+const toLine = (l: { itemId: string | null; itemCode: string; itemName: string; qty: string; uomCode: string; warrantyMonths?: number | null; itemWarrantyMonths?: number | null }): Line => ({
   key: nextKey++,
   item: { code: l.itemCode, name: l.itemName, baseUom: l.uomCode, units: [l.uomCode] },
   itemId: l.itemId,
@@ -119,39 +99,15 @@ const toLine = (l: {
 function fill(p: PackageDetail | null) {
   if (p) {
     Object.assign(form, {
-      code: p.code,
-      name: p.name,
-      uomCode: p.uomCode,
-      salesTaxCode: p.salesTaxCode,
-      priceListCode: p.priceListCode,
-      packagePrice: p.packagePrice,
-      giftRule: p.giftRule,
-      runsFrom: p.runsFrom,
-      runsUntil: p.runsUntil ?? '',
-      items: p.items.map(toLine),
-      gifts: p.gifts.map(toLine),
-      category: p.category ?? '',
-      terms: p.terms ?? '',
-      pictureId: p.pictureId,
+      code: p.code, name: p.name, uomCode: p.uomCode, salesTaxCode: p.salesTaxCode, priceListCode: p.priceListCode, packagePrice: p.packagePrice,
+      giftRule: p.giftRule, runsFrom: p.runsFrom, runsUntil: p.runsUntil ?? '', items: p.items.map(toLine), gifts: p.gifts.map(toLine),
+      category: p.category ?? '', terms: p.terms ?? '', pictureId: p.pictureId,
     })
   } else {
     Object.assign(form, {
-      code: '',
-      name: '',
-      uomCode: options.value?.uoms.some((u) => u.code === 'SET')
-        ? 'SET'
-        : (options.value?.uoms[0]?.code ?? ''),
-      salesTaxCode: options.value?.taxCodes.find((t) => t.type === 'SALES_TAX')?.code ?? '',
-      priceListCode: priceLists.value[0]?.code ?? '',
-      packagePrice: '',
-      giftRule: 'NONE',
-      runsFrom: session.today.value,
-      runsUntil: '',
-      items: [],
-      gifts: [],
-      category: '',
-      terms: '',
-      pictureId: null,
+      code: '', name: '', uomCode: options.value?.uoms.some((u) => u.code === 'SET') ? 'SET' : (options.value?.uoms[0]?.code ?? ''), salesTaxCode: options.value?.taxCodes.find((t) => t.type === 'SALES_TAX')?.code ?? '',
+      priceListCode: priceLists.value[0]?.code ?? '', packagePrice: '', giftRule: 'NONE', runsFrom: session.today.value, runsUntil: '', items: [], gifts: [],
+      category: '', terms: '', pictureId: null,
     })
   }
   saved.value = snapshot()
@@ -190,16 +146,7 @@ const categoryOptions = computed(() => {
 
 const searchSellable = async (q: string) => (await coreLookupsApi.sellableItems(q)).items
 const searchGifts = async (q: string) => (await coreLookupsApi.activeItems(q)).items
-const addLine = (list: Line[]) =>
-  list.push({
-    key: nextKey++,
-    item: null,
-    itemId: null,
-    qty: '1',
-    uomCode: '',
-    warranty: '',
-    itemWarranty: null,
-  })
+const addLine = (list: Line[]) => list.push({ key: nextKey++, item: null, itemId: null, qty: '1', uomCode: '', warranty: '', itemWarranty: null })
 function pick(l: Line, item: SellableItemOption | null) {
   l.item = item
   l.itemId = null
@@ -207,10 +154,7 @@ function pick(l: Line, item: SellableItemOption | null) {
   l.uomCode = item?.units[0] ?? ''
 }
 const lineError = (list: 'items' | 'gifts', i: number) =>
-  errors.value[`${list}[${i}].itemCode`] ??
-  errors.value[`${list}[${i}].uomCode`] ??
-  errors.value[`${list}[${i}].qty`] ??
-  errors.value[`${list}[${i}].warrantyMonths`]
+  errors.value[`${list}[${i}].itemCode`] ?? errors.value[`${list}[${i}].uomCode`] ?? errors.value[`${list}[${i}].qty`] ?? errors.value[`${list}[${i}].warrantyMonths`]
 
 function body(): PackageInput {
   return {
@@ -237,11 +181,7 @@ async function save() {
     const result = isNew.value
       ? await corePackagesApi.create({ code: form.code.trim().toUpperCase(), ...body() })
       : await corePackagesApi.update(id.value, { ...body(), version: pkg.value!.version })
-    toast.add({
-      severity: 'success',
-      summary: isNew.value ? `Package ${result.code} created` : 'Package saved',
-      life: 3000,
-    })
+    toast.add({ severity: 'success', summary: isNew.value ? `Package ${result.code} created` : 'Package saved', life: 3000 })
     if (isNew.value) await router.replace(`/core/packages/${result.id}`)
     show(result)
   } catch (error) {
@@ -282,9 +222,7 @@ function remove() {
 }
 
 const subtitle = computed(() =>
-  isNew.value
-    ? 'Several items sold together at one price. The code cannot change after saving.'
-    : 'Sold as one line on a quotation or sales order. The code cannot change after saving.',
+  isNew.value ? 'Several items sold together at one price. The code cannot change after saving.' : 'Sold as one line on a quotation or sales order. The code cannot change after saving.',
 )
 /** The saved numbers for a line, while that line still holds the saved item. They are worked out again on save. */
 const savedLine = (i: number, l: Line) => {
@@ -300,49 +238,17 @@ const savedLine = (i: number, l: Line) => {
     <section class="erp-card px-6 py-[18px]">
       <PageHeader :title="isNew ? 'New package' : `Package ${pkg?.code ?? ''}`" :subtitle="subtitle" document>
         <template #chip>
-          <StatusChip
-            v-if="pkg"
-            :status="pkg.status"
-            :label="pkg.statusLabel"
-            :group="PACKAGE_STATUS_GROUP[pkg.status]"
-          />
+          <StatusChip v-if="pkg" :status="pkg.status" :label="pkg.statusLabel" :group="PACKAGE_STATUS_GROUP[pkg.status]" />
         </template>
         <template #actions>
           <template v-if="isNew">
             <RouterLink to="/core/packages" class="erp-btn erp-btn-secondary">Cancel</RouterLink>
-            <button type="button" class="erp-btn erp-btn-primary" :disabled="saving" @click="save">
-              Save package
-            </button>
+            <button type="button" class="erp-btn erp-btn-primary" :disabled="saving" @click="save">Save package</button>
           </template>
           <template v-else-if="pkg">
-            <button
-              v-if="can('delete')"
-              type="button"
-              class="erp-btn erp-btn-delete"
-              :disabled="saving || dirty"
-              @click="remove"
-            >
-              Delete
-            </button>
-            <button
-              v-if="can('end')"
-              type="button"
-              class="erp-btn erp-btn-secondary"
-              :disabled="saving || dirty"
-              :title="dirty ? 'Save or undo your changes first.' : undefined"
-              @click="endNow"
-            >
-              End now
-            </button>
-            <button
-              v-if="editable"
-              type="button"
-              class="erp-btn erp-btn-primary"
-              :disabled="saving || !dirty"
-              @click="save"
-            >
-              Save package
-            </button>
+            <button v-if="can('delete')" type="button" class="erp-btn erp-btn-delete" :disabled="saving || dirty" @click="remove">Delete</button>
+            <button v-if="can('end')" type="button" class="erp-btn erp-btn-secondary" :disabled="saving || dirty" :title="dirty ? 'Save or undo your changes first.' : undefined" @click="endNow">End now</button>
+            <button v-if="editable" type="button" class="erp-btn erp-btn-primary" :disabled="saving || !dirty" @click="save">Save package</button>
             <RouterLink v-else to="/core/packages" class="erp-btn erp-btn-secondary">Back</RouterLink>
           </template>
         </template>
@@ -356,20 +262,12 @@ const savedLine = (i: number, l: Line) => {
           <h2 class="m-0 text-[15px] font-bold">General</h2>
           <div class="grid grid-cols-4 gap-x-[18px] gap-y-3.5">
             <FormField v-if="isNew" label="Code" for="code" :error="errors.code">
-              <input
-                id="code"
-                v-model="form.code"
-                class="erp-input uppercase placeholder:normal-case"
-                maxlength="30"
-                placeholder="PK-DIN-06"
-              />
+              <input id="code" v-model="form.code" class="erp-input uppercase placeholder:normal-case" maxlength="30" placeholder="PK-DIN-06" />
             </FormField>
             <div v-else class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted">
               <span class="flex justify-between gap-2">
                 <label for="code">Code</label>
-                <span class="inline-flex items-center gap-1.5"
-                  ><Lock :size="12" aria-hidden="true" />Never changes</span
-                >
+                <span class="inline-flex items-center gap-1.5"><Lock :size="12" aria-hidden="true" />Never changes</span>
               </span>
               <div id="code" class="erp-input-ro">{{ form.code }}</div>
             </div>
@@ -378,9 +276,7 @@ const savedLine = (i: number, l: Line) => {
             </FormField>
             <FormField label="Unit" for="uom" :error="errors.uomCode">
               <select id="uom" v-model="form.uomCode" class="erp-input" :disabled="!editable">
-                <option v-for="u in options?.uoms ?? []" :key="u.code" :value="u.code">
-                  {{ u.code }} · {{ u.name }}
-                </option>
+                <option v-for="u in options?.uoms ?? []" :key="u.code" :value="u.code">{{ u.code }} · {{ u.name }}</option>
               </select>
             </FormField>
             <FormField label="Runs from" for="runsFrom" :error="errors.runsFrom">
@@ -410,22 +306,16 @@ const savedLine = (i: number, l: Line) => {
                 @update:model-value="form.runsUntil = dateToIso($event)"
                 @clear-click="form.runsUntil = ''"
               />
-              <div v-else class="erp-input-ro">
-                {{ form.runsUntil ? formatDate(form.runsUntil) : 'No end' }}
-              </div>
+              <div v-else class="erp-input-ro">{{ form.runsUntil ? formatDate(form.runsUntil) : 'No end' }}</div>
             </FormField>
             <FormField label="Sales tax" for="tax" :error="errors.salesTaxCode">
               <select id="tax" v-model="form.salesTaxCode" class="erp-input" :disabled="!editable">
-                <option v-for="t in options?.taxCodes ?? []" :key="t.code" :value="t.code">
-                  {{ t.name }}
-                </option>
+                <option v-for="t in options?.taxCodes ?? []" :key="t.code" :value="t.code">{{ t.name }}</option>
               </select>
             </FormField>
             <FormField label="Items priced from" for="priceList" :error="errors.priceListCode">
               <select id="priceList" v-model="form.priceListCode" class="erp-input" :disabled="!editable">
-                <option v-for="l in priceLists" :key="l.code" :value="l.code">
-                  {{ l.code }} · {{ l.name }}
-                </option>
+                <option v-for="l in priceLists" :key="l.code" :value="l.code">{{ l.code }} · {{ l.name }}</option>
               </select>
             </FormField>
             <FormField label="Category" for="category" :error="errors.category">
@@ -435,167 +325,76 @@ const savedLine = (i: number, l: Line) => {
               </select>
             </FormField>
           </div>
-          <NoticeBanner v-if="pkg?.endedOn" data-tour="pkg:ended" kind="info"
-            >Ended early: {{ formatDate(pkg.endedOn) }} is its last day.</NoticeBanner
-          >
+          <NoticeBanner v-if="pkg?.endedOn" data-tour="pkg:ended" kind="info">Ended early: {{ formatDate(pkg.endedOn) }} is its last day.</NoticeBanner>
         </section>
 
         <!-- Items -->
         <section data-tour="pkg:items" class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
           <h2 class="m-0 text-[15px] font-bold">Items in the package</h2>
-          <p v-if="errors.items" class="m-0 text-xs font-medium text-note-error-text" role="alert">
-            {{ errors.items }}
-          </p>
+          <p v-if="errors.items" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.items }}</p>
           <div class="overflow-x-auto">
-            <table class="erp-table min-w-[900px]">
-              <thead>
+          <table class="erp-table min-w-[900px]">
+            <thead>
+              <tr>
+                <th class="min-w-[220px]">Item</th>
+                <th class="w-[84px] min-w-[84px]">Qty</th>
+                <th class="w-[100px] min-w-[100px]">Unit</th>
+                <th class="w-[110px] min-w-[110px]" title="Empty: the item's own warranty">Warranty (months)</th>
+                <th class="num">List price</th>
+                <th class="num">List value</th>
+                <th class="num">Price in package</th>
+                <th v-if="editable" class="w-[40px]"><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!form.items.length"><td :colspan="editable ? 8 : 7" class="text-erp-muted">No items yet.</td></tr>
+              <template v-for="(l, i) in form.items" :key="l.key">
                 <tr>
-                  <th class="min-w-[220px]">Item</th>
-                  <th class="w-[84px] min-w-[84px]">Qty</th>
-                  <th class="w-[100px] min-w-[100px]">Unit</th>
-                  <th class="w-[110px] min-w-[110px]" title="Empty: the item's own warranty">Warranty (months)</th>
-                  <th class="num">List price</th>
-                  <th class="num">List value</th>
-                  <th class="num">Price in package</th>
-                  <th v-if="editable" class="w-[40px]"><span class="sr-only">Remove</span></th>
+                  <td>
+                    <MasterDataPicker v-if="editable" :model-value="l.item" :search="searchSellable" placeholder="Type an item code or name" :input-id="`pkg-item-${l.key}`" @update:model-value="pick(l, $event)" />
+                    <template v-else>
+                      <RouterLink v-if="l.itemId" :to="`/core/items/${l.itemId}`" class="erp-link font-semibold">{{ l.item?.code }}</RouterLink>
+                      <span v-else class="font-semibold">{{ l.item?.code }}</span>
+                      · {{ l.item?.name }}
+                    </template>
+                  </td>
+                  <td><input v-model="l.qty" class="erp-input text-right" inputmode="decimal" :disabled="!editable" :aria-label="`Quantity of ${l.item?.code ?? 'the item'}`" /></td>
+                  <td>
+                    <select v-model="l.uomCode" class="erp-input" :disabled="!editable || !l.item" :aria-label="`Unit of ${l.item?.code ?? 'the item'}`">
+                      <option v-for="u in l.item?.units ?? []" :key="u" :value="u">{{ u }}</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input v-model="l.warranty" class="erp-input text-right" inputmode="numeric" :placeholder="warrantyHint(l)" :disabled="!editable" :aria-label="`Warranty in months of ${l.item?.code ?? 'the item'} in this package`" />
+                  </td>
+                  <td class="num">{{ savedLine(i, l) ? (savedLine(i, l)!.listPrice ? formatMoney(savedLine(i, l)!.listPrice) : 'No price') : '' }}</td>
+                  <td class="num">{{ savedLine(i, l) ? formatMoney(savedLine(i, l)!.listValue) : '' }}</td>
+                  <td class="num whitespace-nowrap">
+                    <template v-if="savedLine(i, l)?.unitPrice">{{ formatPrice(savedLine(i, l)!.unitPrice) }} each · {{ formatMoney(savedLine(i, l)!.amount) }}</template>
+                  </td>
+                  <td v-if="editable" class="text-right">
+                    <button type="button" class="cursor-pointer border-0 bg-transparent p-1 text-erp-muted hover:text-note-error-text" :aria-label="`Remove ${l.item?.code ?? 'the item'}`" @click="form.items.splice(i, 1)"><X :size="15" /></button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                <tr v-if="!form.items.length">
-                  <td :colspan="editable ? 8 : 7" class="text-erp-muted">No items yet.</td>
+                <tr v-if="lineError('items', i)">
+                  <td :colspan="editable ? 8 : 7" class="pt-0 text-xs font-medium text-note-error-text" role="alert">{{ lineError('items', i) }}</td>
                 </tr>
-                <template v-for="(l, i) in form.items" :key="l.key">
-                  <tr>
-                    <td>
-                      <MasterDataPicker
-                        v-if="editable"
-                        :model-value="l.item"
-                        :search="searchSellable"
-                        placeholder="Type an item code or name"
-                        :input-id="`pkg-item-${l.key}`"
-                        @update:model-value="pick(l, $event)"
-                      />
-                      <template v-else>
-                        <RouterLink
-                          v-if="l.itemId"
-                          :to="`/core/items/${l.itemId}`"
-                          class="erp-link font-semibold"
-                          >{{ l.item?.code }}</RouterLink
-                        >
-                        <span v-else class="font-semibold">{{ l.item?.code }}</span>
-                        · {{ l.item?.name }}
-                      </template>
-                    </td>
-                    <td>
-                      <input
-                        v-model="l.qty"
-                        class="erp-input text-right"
-                        inputmode="decimal"
-                        :disabled="!editable"
-                        :aria-label="`Quantity of ${l.item?.code ?? 'the item'}`"
-                      />
-                    </td>
-                    <td>
-                      <select
-                        v-model="l.uomCode"
-                        class="erp-input"
-                        :disabled="!editable || !l.item"
-                        :aria-label="`Unit of ${l.item?.code ?? 'the item'}`"
-                      >
-                        <option v-for="u in l.item?.units ?? []" :key="u" :value="u">{{ u }}</option>
-                      </select>
-                    </td>
-                    <td>
-                      <input
-                        v-model="l.warranty"
-                        class="erp-input text-right"
-                        inputmode="numeric"
-                        :placeholder="warrantyHint(l)"
-                        :disabled="!editable"
-                        :aria-label="`Warranty in months of ${l.item?.code ?? 'the item'} in this package`"
-                      />
-                    </td>
-                    <td class="num">
-                      {{
-                        savedLine(i, l)
-                          ? savedLine(i, l)!.listPrice
-                            ? formatMoney(savedLine(i, l)!.listPrice)
-                            : 'No price'
-                          : ''
-                      }}
-                    </td>
-                    <td class="num">{{ savedLine(i, l) ? formatMoney(savedLine(i, l)!.listValue) : '' }}</td>
-                    <td class="num whitespace-nowrap">
-                      <template v-if="savedLine(i, l)?.unitPrice"
-                        >{{ formatPrice(savedLine(i, l)!.unitPrice) }} each ·
-                        {{ formatMoney(savedLine(i, l)!.amount) }}</template
-                      >
-                    </td>
-                    <td v-if="editable" class="text-right">
-                      <button
-                        type="button"
-                        class="cursor-pointer border-0 bg-transparent p-1 text-erp-muted hover:text-note-error-text"
-                        :aria-label="`Remove ${l.item?.code ?? 'the item'}`"
-                        @click="form.items.splice(i, 1)"
-                      >
-                        <X :size="15" />
-                      </button>
-                    </td>
-                  </tr>
-                  <tr v-if="lineError('items', i)">
-                    <td
-                      :colspan="editable ? 8 : 7"
-                      class="pt-0 text-xs font-medium text-note-error-text"
-                      role="alert"
-                    >
-                      {{ lineError('items', i) }}
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
+              </template>
+            </tbody>
+          </table>
           </div>
-          <div v-if="editable">
-            <button type="button" class="erp-btn erp-btn-secondary" @click="addLine(form.items)">
-              <Plus :size="14" aria-hidden="true" />Add item
-            </button>
-          </div>
+          <div v-if="editable"><button type="button" class="erp-btn erp-btn-secondary" @click="addLine(form.items)"><Plus :size="14" aria-hidden="true" />Add item</button></div>
           <div class="grid grid-cols-4 gap-x-[18px] gap-y-3.5">
-            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted">
-              <span>Normal value</span>
-              <div class="erp-input-ro">
-                {{ pkg ? `RM ${formatMoney(pkg.normalValue)}` : 'After saving' }}
-              </div>
-            </div>
+            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted"><span>Normal value</span><div class="erp-input-ro">{{ pkg ? `RM ${formatMoney(pkg.normalValue)}` : 'After saving' }}</div></div>
             <FormField label="Package price (before tax)" for="price" :error="errors.packagePrice">
-              <input
-                id="price"
-                v-model="form.packagePrice"
-                class="erp-input text-right"
-                inputmode="decimal"
-                placeholder="2700.00"
-                :disabled="!editable"
-              />
+              <input id="price" v-model="form.packagePrice" class="erp-input text-right" inputmode="decimal" placeholder="2700.00" :disabled="!editable" />
             </FormField>
-            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted">
-              <span>Customer saves</span>
-              <div class="erp-input-ro">{{ pkg?.saves ? `RM ${formatMoney(pkg.saves)}` : '—' }}</div>
-            </div>
-            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted">
-              <span>Price spread</span>
-              <div class="erp-input-ro">By list value</div>
-            </div>
+            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted"><span>Customer saves</span><div class="erp-input-ro">{{ pkg?.saves ? `RM ${formatMoney(pkg.saves)}` : '—' }}</div></div>
+            <div class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted"><span>Price spread</span><div class="erp-input-ro">By list value</div></div>
           </div>
           <NoticeBanner v-if="pkg?.priceWarning" kind="warning">{{ pkg.priceWarning }}</NoticeBanner>
-          <p class="m-0 text-xs text-erp-muted">
-            The package price is spread over its items by their list value, so each item has a real price for
-            delivery, invoice and returns. The numbers update when you save.
-          </p>
-          <p class="m-0 text-xs text-erp-muted">
-            Warranty (months): how long each item is covered when it is sold in this package, from the
-            installation day. Left empty, the item's own warranty in Items applies. Gifts are covered by their
-            item's own warranty.
-          </p>
+          <p class="m-0 text-xs text-erp-muted">The package price is spread over its items by their list value, so each item has a real price for delivery, invoice and returns. The numbers update when you save.</p>
+          <p class="m-0 text-xs text-erp-muted">Warranty (months): how long each item is covered when it is sold in this package, from the installation day. Left empty, the item's own warranty in Items applies. Gifts are covered by their item's own warranty.</p>
         </section>
 
         <!-- Free gift -->
@@ -606,9 +405,7 @@ const savedLine = (i: number, l: Line) => {
               <input v-model="form.giftRule" type="radio" :value="o.v" :disabled="!editable" />{{ o.t }}
             </label>
           </div>
-          <p v-if="errors.gifts" class="m-0 text-xs font-medium text-note-error-text" role="alert">
-            {{ errors.gifts }}
-          </p>
+          <p v-if="errors.gifts" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.gifts }}</p>
           <template v-if="form.giftRule !== 'NONE'">
             <table class="erp-table">
               <thead>
@@ -620,86 +417,38 @@ const savedLine = (i: number, l: Line) => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="!form.gifts.length">
-                  <td :colspan="editable ? 4 : 3" class="text-erp-muted">No gifts yet.</td>
-                </tr>
+                <tr v-if="!form.gifts.length"><td :colspan="editable ? 4 : 3" class="text-erp-muted">No gifts yet.</td></tr>
                 <template v-for="(g, i) in form.gifts" :key="g.key">
                   <tr>
                     <td>
-                      <MasterDataPicker
-                        v-if="editable"
-                        :model-value="g.item"
-                        :search="searchGifts"
-                        placeholder="Type an item code or name"
-                        :input-id="`pkg-gift-${g.key}`"
-                        @update:model-value="pick(g, $event)"
-                      />
-                      <template v-else
-                        ><span class="font-semibold">{{ g.item?.code }}</span> · {{ g.item?.name }}</template
-                      >
+                      <MasterDataPicker v-if="editable" :model-value="g.item" :search="searchGifts" placeholder="Type an item code or name" :input-id="`pkg-gift-${g.key}`" @update:model-value="pick(g, $event)" />
+                      <template v-else><span class="font-semibold">{{ g.item?.code }}</span> · {{ g.item?.name }}</template>
                     </td>
+                    <td><input v-model="g.qty" class="erp-input text-right" inputmode="decimal" :disabled="!editable" :aria-label="`Quantity of ${g.item?.code ?? 'the gift'}`" /></td>
                     <td>
-                      <input
-                        v-model="g.qty"
-                        class="erp-input text-right"
-                        inputmode="decimal"
-                        :disabled="!editable"
-                        :aria-label="`Quantity of ${g.item?.code ?? 'the gift'}`"
-                      />
-                    </td>
-                    <td>
-                      <select
-                        v-model="g.uomCode"
-                        class="erp-input"
-                        :disabled="!editable || !g.item"
-                        :aria-label="`Unit of ${g.item?.code ?? 'the gift'}`"
-                      >
+                      <select v-model="g.uomCode" class="erp-input" :disabled="!editable || !g.item" :aria-label="`Unit of ${g.item?.code ?? 'the gift'}`">
                         <option v-for="u in g.item?.units ?? []" :key="u" :value="u">{{ u }}</option>
                       </select>
                     </td>
                     <td v-if="editable" class="text-right">
-                      <button
-                        type="button"
-                        class="cursor-pointer border-0 bg-transparent p-1 text-erp-muted hover:text-note-error-text"
-                        :aria-label="`Remove ${g.item?.code ?? 'the gift'}`"
-                        @click="form.gifts.splice(i, 1)"
-                      >
-                        <X :size="15" />
-                      </button>
+                      <button type="button" class="cursor-pointer border-0 bg-transparent p-1 text-erp-muted hover:text-note-error-text" :aria-label="`Remove ${g.item?.code ?? 'the gift'}`" @click="form.gifts.splice(i, 1)"><X :size="15" /></button>
                     </td>
                   </tr>
                   <tr v-if="lineError('gifts', i)">
-                    <td
-                      :colspan="editable ? 4 : 3"
-                      class="pt-0 text-xs font-medium text-note-error-text"
-                      role="alert"
-                    >
-                      {{ lineError('gifts', i) }}
-                    </td>
+                    <td :colspan="editable ? 4 : 3" class="pt-0 text-xs font-medium text-note-error-text" role="alert">{{ lineError('gifts', i) }}</td>
                   </tr>
                 </template>
               </tbody>
             </table>
-            <div v-if="editable">
-              <button type="button" class="erp-btn erp-btn-secondary" @click="addLine(form.gifts)">
-                <Plus :size="14" aria-hidden="true" />Add gift
-              </button>
-            </div>
+            <div v-if="editable"><button type="button" class="erp-btn erp-btn-secondary" @click="addLine(form.gifts)"><Plus :size="14" aria-hidden="true" />Add gift</button></div>
           </template>
-          <p class="m-0 text-xs text-erp-muted">
-            A gift is added to the order at RM 0.00 and prints as Free, so its stock still goes out on the
-            delivery order.
-          </p>
+          <p class="m-0 text-xs text-erp-muted">A gift is added to the order at RM 0.00 and prints as Free, so its stock still goes out on the delivery order.</p>
         </section>
 
         <!-- Terms -->
         <section data-tour="pkg:terms" class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
           <h2 class="m-0 text-[15px] font-bold">Terms shown to customers</h2>
-          <FormField
-            label="What the package includes, its warranty and conditions"
-            for="terms"
-            :error="errors.terms"
-          >
+          <FormField label="What the package includes, its warranty and conditions" for="terms" :error="errors.terms">
             <textarea
               id="terms"
               v-model="form.terms"
@@ -710,35 +459,22 @@ const savedLine = (i: number, l: Line) => {
               placeholder="For example: 3 years warranty on the unit, 1 year on parts. Filter change every 6 months, labour charged."
             />
           </FormField>
-          <p class="m-0 text-xs text-erp-muted">
-            Salespeople read this when they pick the package on an order.
-          </p>
+          <p class="m-0 text-xs text-erp-muted">Salespeople read this when they pick the package on an order.</p>
         </section>
       </div>
 
       <div class="flex flex-col gap-4">
         <SideCard title="Picture">
-          <PictureField
-            v-model="form.pictureId"
-            :editable="editable"
-            :alt="form.name || 'the package'"
-            :error="errors.pictureId"
-          />
+          <PictureField v-model="form.pictureId" :editable="editable" :alt="form.name || 'the package'" :error="errors.pictureId" />
         </SideCard>
         <template v-if="pkg">
           <SideCard title="Where it is used">
-            <p class="m-0 text-[13px] text-erp-muted">
-              A package on a sales order can only be ended, not deleted. The package list shows how many
-              orders carry each one.
-            </p>
+            <p class="m-0 text-[13px] text-erp-muted">A package on a sales order can only be ended, not deleted. The package list shows how many orders carry each one.</p>
           </SideCard>
           <ActivityList v-if="pkg.activity.length" :items="pkg.activity" />
         </template>
         <SideCard v-else title="New package">
-          <p class="m-0 text-[13px] text-erp-muted">
-            Once saved, the normal value and each item's price in the package are worked out from the price
-            list you pick.
-          </p>
+          <p class="m-0 text-[13px] text-erp-muted">Once saved, the normal value and each item's price in the package are worked out from the price list you pick.</p>
         </SideCard>
       </div>
     </div>
