@@ -85,12 +85,6 @@ async function exportCsv() {
 <template>
   <section class="flex min-w-0 flex-col gap-3.5">
     <PageHeader title="List of Items" subtitle="Everything Purchase buys and Sales sells. A code never changes once it is saved." />
-    <div v-if="groupChips" class="overflow-x-auto">
-      <div class="erp-tabs" role="tablist" aria-label="Item group">
-        <button type="button" role="tab" class="erp-tab" :class="{ on: !list.params.value.group }" :aria-selected="!list.params.value.group" @click="pickGroup('')">All groups</button>
-        <button v-for="g in groups" :key="g" type="button" role="tab" class="erp-tab whitespace-nowrap" :class="{ on: list.params.value.group === g }" :aria-selected="list.params.value.group === g" @click="pickGroup(g)">{{ g }}</button>
-      </div>
-    </div>
     <StatusTabs :tabs="TABS" :counts="list.data.value?.statusCounts" :active="list.params.value.status" @select="list.setStatus" />
     <div class="flex items-center justify-between gap-3">
       <div class="flex gap-2">
@@ -103,9 +97,14 @@ async function exportCsv() {
     </div>
     <ListBox :count="showing" open-filters>
       <template #filters>
-        <FilterBar>
+        <div v-if="groupChips" class="erp-chip-filters mb-3" role="group" aria-label="Item group">
+          <span class="erp-chip-filters-label">Group</span>
+          <button type="button" class="erp-chip-filter" :class="{ on: !list.params.value.group }" :aria-pressed="!list.params.value.group" @click="pickGroup('')">All</button>
+          <button v-for="g in groups" :key="g" type="button" class="erp-chip-filter" :class="{ on: list.params.value.group === g }" :aria-pressed="list.params.value.group === g" @click="pickGroup(g)">{{ g }}</button>
+        </div>
+        <FilterBar :columns="groupChips ? 3 : 4">
       <input class="erp-input" type="search" placeholder="Search code, name or barcode" aria-label="Search code, name or barcode" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
-      <select class="erp-input" aria-label="Item group" :value="list.params.value.group" @change="list.setFilter('group', ($event.target as HTMLSelectElement).value)">
+      <select v-if="!groupChips" class="erp-input" aria-label="Item group" :value="list.params.value.group" @change="list.setFilter('group', ($event.target as HTMLSelectElement).value)">
         <option value="">Item group: all</option>
         <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
       </select>

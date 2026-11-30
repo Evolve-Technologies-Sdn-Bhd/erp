@@ -78,6 +78,8 @@ Make one `StatusChip` component that maps a document status to these groups. Nev
 
 Every row of tabs (status tabs of a list, the approvals inbox, a document's own tabs) is the MES segmented control: a `#F4F4F5` pill, the chosen tab lifted in white with a soft shadow, each count at 60% after its label. Classes `.erp-tabs`, `.erp-tab`, `.erp-tab-count`; `StatusTabs` uses them.
 
+A list's quick filters (an item group, 30 Nov 2026) are **filter chips**, not a second row of tabs: small outlined pills (26px high, 12px text, grey border on white) that wrap, inside the list's filter panel after a muted label ("Group"); the chosen chip takes the module's chip colours (`--mod-chip-bg`, `--mod-chip-text`) with no border. Classes `.erp-chip-filters`, `.erp-chip-filters-label`, `.erp-chip-filter` (`.on`).
+
 ## Pager
 
 "21–40 of 52" in 12px muted, then the pages as quiet 32px squares (radius 10px); the current page white with a hairline and a soft shadow.

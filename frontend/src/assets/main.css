@@ -372,6 +372,52 @@
     color: var(--erp-text);
     box-shadow: var(--erp-raise-shadow);
   }
+  /* Filter chips: a list's quick filters (an item group …) in the filter panel, small outlined pills that wrap; the
+     chosen one in the module's chip colours */
+  .erp-chip-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .erp-chip-filters-label {
+    margin-right: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--erp-muted);
+  }
+  .erp-chip-filter {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--erp-border);
+    border-radius: 9999px;
+    background: var(--erp-card);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--erp-muted);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms;
+  }
+  .erp-chip-filter:hover {
+    border-color: var(--erp-gray-300);
+    color: var(--erp-text);
+  }
+  .erp-chip-filter.on {
+    border-color: transparent;
+    background: var(--mod-chip-bg);
+    color: var(--mod-chip-text);
+  }
+  .erp-chip-filter:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--mod-primary) 70%, transparent);
+    outline-offset: 1px;
+  }
   .erp-tab:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--mod-primary) 70%, transparent);
     outline-offset: 1px;
