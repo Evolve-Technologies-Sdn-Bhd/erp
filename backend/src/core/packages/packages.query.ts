@@ -92,7 +92,7 @@ export class PackagesQuery {
     const spread = await this.spread(tenantId, p, lines.items, today);
     const names = await this.prisma.mdmItem.findMany({
       where: { tenantId, code: { in: [...lines.items, ...lines.gifts].map((l) => l.itemCode) } },
-      select: { id: true, code: true, name: true },
+      select: { id: true, code: true, name: true, warrantyMonths: true },
     });
     const item = new Map(names.map((i) => [i.code, i]));
     const status = packageStatus(this.dates(p), today);
@@ -122,6 +122,8 @@ export class PackagesQuery {
           itemName: item.get(l.itemCode)?.name ?? l.itemCode,
           qty: l.qty.toFixed(4),
           uomCode: l.uomCode,
+          warrantyMonths: l.warrantyMonths,
+          itemWarrantyMonths: item.get(l.itemCode)?.warrantyMonths ?? null,
           listPrice: spread.missing.includes(l.itemCode) ? null : s.listValue.div(l.qty).toDecimalPlaces(2).toFixed(2),
           listValue: s.listValue.toFixed(2),
           unitPrice: spread.missing.length ? null : s.unitPrice.toFixed(4),

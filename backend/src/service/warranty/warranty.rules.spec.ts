@@ -1,4 +1,4 @@
-import { assessErrors, claimRefusal, coveredUntil, partErrors, phoneDigits, suggestedAssessment, warrantiesFrom, warrantyState } from './warranty.rules';
+import { assessErrors, claimRefusal, coveredUntil, partErrors, phoneDigits, suggestedAssessment, warrantiesFrom, warrantyMonthsFor, warrantyState } from './warranty.rules';
 
 const item = (itemCode: string, qty: string, warrantyMonths: number | null) => ({ itemCode, itemName: itemCode, qty, uomCode: 'PCS', serialNo: null, warrantyMonths });
 
@@ -14,6 +14,23 @@ describe('the warranty register', () => {
     expect(warrantiesFrom({ doneOn: '2026-10-01', needsPayment: true, fullyPaid: false }, [item('A', '1', 12)])[0]!.status).toBe('PENDING');
     expect(warrantiesFrom({ doneOn: '2026-10-01', needsPayment: false, fullyPaid: false }, [item('A', '1', 12)])[0]!.status).toBe('ACTIVE');
     expect(warrantiesFrom({ doneOn: '2026-10-01', needsPayment: false, fullyPaid: false }, [item('A', '1', 0)])).toEqual([]);
+  });
+
+  it('gives an item sold in a package the months that package sets, else its own (30 Nov 2026)', () => {
+    const itemMonths = new Map<string, number | null>([['WT-AC-1W', 6], ['FL-28', null]]);
+    const packageMonths = new Map<string, number | null>([['PKG-A|WT-AC-1W', 12], ['PKG-A|FL-28', null], ['PKG-B|FL-28', 3]]);
+    expect(warrantyMonthsFor({ itemCode: 'WT-AC-1W', packageCode: 'PKG-A' }, itemMonths, packageMonths)).toBe(12);
+    expect(warrantyMonthsFor({ itemCode: 'WT-AC-1W', packageCode: null }, itemMonths, packageMonths)).toBe(6);
+    // The package leaves it empty: the item's own; neither: none.
+    expect(warrantyMonthsFor({ itemCode: 'FL-28', packageCode: 'PKG-A' }, itemMonths, packageMonths)).toBeNull();
+    expect(warrantyMonthsFor({ itemCode: 'FL-28', packageCode: 'PKG-B' }, itemMonths, packageMonths)).toBe(3);
+    // A package that no longer lists the item: the item's own.
+    expect(warrantyMonthsFor({ itemCode: 'WT-AC-1W', packageCode: 'PKG-B' }, itemMonths, packageMonths)).toBe(6);
+  });
+
+  it('registers an item sold with two warranties once, with the longer one', () => {
+    const rows = warrantiesFrom({ doneOn: '2026-10-01', needsPayment: false, fullyPaid: false }, [item('A', '1', 24), item('A', '1', 12)]);
+    expect(rows).toEqual([expect.objectContaining({ itemCode: 'A', qty: '2', warrantyMonths: 24, endOn: '2028-09-30' })]);
   });
 
   it('shows expired the day after the last day covered, and void whatever the date', () => {

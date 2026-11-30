@@ -48,6 +48,13 @@ class ItemFieldsDto {
   @MaxLength(150)
   name!: string;
 
+  /** A longer description beside the name (30 Nov 2026). Empty: none. Not sent: kept as it is. */
+  @IsOptional()
+  @Transform(blankToNull)
+  @IsString()
+  @MaxLength(2000, { message: 'The description is at most 2,000 characters.' })
+  description?: string | null;
+
   @IsString()
   @IsNotEmpty({ message: 'Pick the item group.' })
   @MaxLength(50)

@@ -20,7 +20,7 @@ import { ReturnsService } from '../returns/returns.service';
 import { exchangeRefusal } from '../returns/returns.rules';
 import { JobStockService } from '../stock/job-stock.service';
 import { WarrantyService } from '../warranty/warranty.service';
-import { ASSESSMENT_LABEL, assessErrors, claimRefusal, partErrors, WARRANTY_STATE_LABEL, type Assessment } from '../warranty/warranty.rules';
+import { ASSESSMENT_LABEL, assessErrors, claimRefusal, partErrors, WARRANTY_STATE_LABEL, warrantyMonthsFor, type Assessment } from '../warranty/warranty.rules';
 import type { AssessJobDto, WarrantyJobDto } from '../warranty/warranty.dto';
 import { returnErrors } from '../returns/returns.rules';
 import { reminderJobNote, remindersFrom } from '../reminders/reminder.rules';
@@ -100,7 +100,7 @@ export class JobsService {
       this.masterData.findCustomer(ctx.tenantId, order.customerCode),
       order.lines.length ? this.masterData.findItems(ctx.tenantId, [...new Set(order.lines.map((l) => l.itemCode))]) : Promise.resolve([]),
     ]);
-    const lines = order.lines.map((l) => ({ itemCode: l.itemCode, itemName: items.find((i) => i.code === l.itemCode)?.name ?? l.itemCode, qty: l.qty, uomCode: l.uomCode }));
+    const lines = order.lines.map((l) => ({ itemCode: l.itemCode, itemName: items.find((i) => i.code === l.itemCode)?.name ?? l.itemCode, qty: l.qty, uomCode: l.uomCode, packageCode: l.packageCode }));
     // The category the salesperson picked (phase 5): an active slot group. Its job types decide the job: an installation
     // when it takes installations, else its first (a filter change makes a service job). Unknown: an installation, as before.
     const group = order.category ? await tx.svcSlotGroup.findFirst({ where: { tenantId: ctx.tenantId, code: order.category, isActive: true } }) : null;
@@ -310,6 +310,10 @@ export class JobsService {
     // Service reminders (F6): a complete visit starts one for each item with a service interval in Core.
     const items = dto.result === 'COMPLETE' && job.items.length ? await this.masterData.findItems(ctx.tenantId, [...new Set(job.items.map((i) => i.itemCode))]) : [];
     const intervals = new Map(items.map((i) => [i.code, i.serviceIntervalMonths]));
+    // A package may give its items their own warranty (30 Nov 2026): read the packages the job's items were sold in.
+    const packageCodes = dto.result === 'COMPLETE' ? [...new Set(job.items.map((i) => i.packageCode).filter((c): c is string => !!c))] : [];
+    const packages = await Promise.all(packageCodes.map((c) => this.masterData.findPackage(ctx.tenantId, c)));
+    const packageMonths = new Map(packages.flatMap((p) => (p ? p.items.map((i) => [`${p.code}|${i.itemCode}`, i.warrantyMonths ?? null] as const) : [])));
     // Parts the warehouse added are not what the customer bought: no warranty, no reminder.
     const bought = { ...job, items: job.items.filter((i) => !i.extra) };
     const { pickAndSign } = await this.jobStock.setting(ctx.tenantId);
@@ -366,7 +370,8 @@ export class JobsService {
       }
       // The warranty register (phase 5): a complete installation registers its units from the visit day.
       if (dto.result === 'COMPLETE' && job.jobType === 'INSTALLATION') {
-        const registered = await this.warranties.register(tx, ctx, bought, job.jobDate ? isoDay(job.jobDate) : this.clock.today(), new Map(items.map((i) => [i.code, i.warrantyMonths])));
+        const itemMonths = new Map(items.map((i) => [i.code, i.warrantyMonths]));
+        const registered = await this.warranties.register(tx, ctx, bought, job.jobDate ? isoDay(job.jobDate) : this.clock.today(), (l) => warrantyMonthsFor(l, itemMonths, packageMonths));
         if (registered) await this.log(tx, ctx, job.id, job.docNo, 'warranty_registered', `Warranty registered: ${registered}`);
       }
       if (dto.result === 'COMPLETE') await this.startReminders(tx, ctx, bought, intervals);
@@ -393,7 +398,7 @@ export class JobsService {
         contactName: job.contactName, phone: job.phone, siteAddress: job.siteAddress, postcode: job.postcode, state: job.state, area: job.area, source: 'MANUAL',
         salesOrderId: undefined, salesOrderNo: job.salesOrderNo ?? undefined, preferredDate: null,
         note: `Follow-up of ${job.docNo}: ${job.resultReason ?? 'finish the work'}`, followUpOfId: job.id, followUpOfNo: job.docNo, siteType: job.siteType,
-      }, job.items.filter((i) => !i.extra).map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: i.qty.toString(), uomCode: i.uomCode })), `Follow-up of ${job.docNo}, added by ${ctx.user.name}`);
+      }, job.items.filter((i) => !i.extra).map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: i.qty.toString(), uomCode: i.uomCode, packageCode: i.packageCode })), `Follow-up of ${job.docNo}, added by ${ctx.user.name}`);
       await this.log(tx, ctx, job.id, job.docNo, 'follow_up', `Follow-up job ${next.docNo} added by ${ctx.user.name}`);
       return next;
     });
@@ -488,7 +493,7 @@ export class JobsService {
         items: {
           deleteMany: { extra: false }, // parts the warehouse added stay
           create: order.lines.map((l, i) => ({
-            tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: items.find((x) => x.code === l.itemCode)?.name ?? l.itemCode, qty: dec(l.qty), uomCode: l.uomCode,
+            tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: items.find((x) => x.code === l.itemCode)?.name ?? l.itemCode, qty: dec(l.qty), uomCode: l.uomCode, packageCode: l.packageCode,
           })),
         },
         version: { increment: 1 }, updatedBy: ctx.user.code,
@@ -581,7 +586,7 @@ export class JobsService {
       siteType?: string | null; warrantyId?: string | null; categoryCode?: string | null;
       agentCode?: string | null; agentName?: string | null; warehouseCode?: string | null;
     },
-    lines: { itemCode: string; itemName: string; qty: string; uomCode: string }[],
+    lines: { itemCode: string; itemName: string; qty: string; uomCode: string; packageCode?: string | null }[],
     message: string,
   ): Promise<{ id: string; docNo: string }> {
     await this.ensureSequences(tx, ctx.tenantId);
@@ -595,7 +600,7 @@ export class JobsService {
         preferredDate: j.preferredDate ? day(j.preferredDate) : null, afterStock: j.afterStock ?? false, note: j.note,
         followUpOfId: j.followUpOfId ?? null, followUpOfNo: j.followUpOfNo ?? null, reminderId: j.reminderId ?? null, siteType: j.siteType ?? null, warrantyId: j.warrantyId ?? null, categoryCode: j.categoryCode ?? null,
         createdBy: ctx.user.code, updatedBy: ctx.user.code,
-        items: { create: lines.map((l, i) => ({ tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: l.itemName, qty: dec(l.qty), uomCode: l.uomCode })) },
+        items: { create: lines.map((l, i) => ({ tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: l.itemName, qty: dec(l.qty), uomCode: l.uomCode, packageCode: l.packageCode ?? null })) },
       },
     });
     await this.log(tx, ctx, job.id, docNo, 'created', message);

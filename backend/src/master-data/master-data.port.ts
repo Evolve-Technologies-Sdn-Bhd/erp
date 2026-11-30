@@ -78,6 +78,8 @@ export interface MdPackageLine {
   itemCode: string;
   qty: string;
   uomCode: string;
+  /** Package items (30 Nov 2026): the warranty in months when sold in this package; null or left out: the item's own. */
+  warrantyMonths?: number | null;
 }
 
 /** Several items sold together at one price, with free gifts (Core C15, C16; phase 5). */

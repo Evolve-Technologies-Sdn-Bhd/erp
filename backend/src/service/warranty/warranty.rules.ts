@@ -28,7 +28,23 @@ export function warrantyState(w: { status: string; endOn: string }, today: strin
   return w.status === 'PENDING' ? 'PENDING' : 'ACTIVE';
 }
 
-/** The units a complete installation registers: each item once, with its quantities added up. */
+/**
+ * The warranty of one installed item (30 Nov 2026): the months its package gives that item, when it was sold in a package
+ * that sets them; else the item's own months in Core; else none.
+ */
+export function warrantyMonthsFor(
+  line: { itemCode: string; packageCode: string | null },
+  itemMonths: Map<string, number | null>,
+  packageMonths: Map<string, number | null>,
+): number | null {
+  const fromPackage = line.packageCode ? packageMonths.get(`${line.packageCode}|${line.itemCode}`) : null;
+  return fromPackage ?? itemMonths.get(line.itemCode) ?? null;
+}
+
+/**
+ * The units a complete installation registers: each item once, with its quantities added up. An item sold both in a
+ * package and on its own with different warranties is registered once, with the longer one.
+ */
 export function warrantiesFrom(
   visit: { doneOn: string; needsPayment: boolean; fullyPaid: boolean },
   items: { itemCode: string; itemName: string; qty: string; uomCode: string; serialNo: string | null; warrantyMonths: number | null }[],
@@ -37,9 +53,10 @@ export function warrantiesFrom(
   for (const i of items) {
     if (!i.warrantyMonths || i.warrantyMonths < 1) continue;
     const before = out.get(i.itemCode);
+    const months = Math.max(before?.warrantyMonths ?? 0, i.warrantyMonths);
     out.set(i.itemCode, {
       itemCode: i.itemCode, itemName: i.itemName, uomCode: i.uomCode, qty: dec(before?.qty ?? 0).add(dec(i.qty)).toString(), serialNo: before?.serialNo ?? i.serialNo,
-      warrantyMonths: i.warrantyMonths, startOn: visit.doneOn, endOn: coveredUntil(visit.doneOn, i.warrantyMonths),
+      warrantyMonths: months, startOn: visit.doneOn, endOn: coveredUntil(visit.doneOn, months),
       status: visit.needsPayment && !visit.fullyPaid ? 'PENDING' : 'ACTIVE',
     });
   }

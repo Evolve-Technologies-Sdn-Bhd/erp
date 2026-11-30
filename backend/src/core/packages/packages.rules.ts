@@ -34,6 +34,8 @@ export interface PackageLine {
   itemCode: string;
   qty: Prisma.Decimal;
   uomCode: string;
+  /** Items only (30 Nov 2026): the warranty in months when sold in this package; null: the item's own. */
+  warrantyMonths?: number | null;
 }
 
 /** What the form knows about an item that can go into a package or be given away. */
@@ -90,5 +92,5 @@ export function priceWarning(spread: SpreadResult): string | null {
 
 /** Lines as text for the audit trail and the event: "1 × TB-DIN-06 PCS, 6 × CH-DIN-01 PCS". */
 export function linesText(lines: PackageLine[]): string {
-  return lines.map((l) => `${l.qty.toString()} × ${l.itemCode} ${l.uomCode}`).join(', ') || '—';
+  return lines.map((l) => `${l.qty.toString()} × ${l.itemCode} ${l.uomCode}${l.warrantyMonths ? ` (${l.warrantyMonths} months warranty)` : ''}`).join(', ') || '—';
 }

@@ -13,8 +13,17 @@ describe('readReleasedOrder', () => {
     expect(readReleasedOrder(released)).toEqual({
       soNo: 'SO-0009', revision: 1, agentCode: null, agentName: null, warehouseCode: null, branchCode: 'HQ', customerCode: 'C-0078', customerName: 'Klinik Sihat Jaya', contactName: 'Dr. Nurul Huda',
       deliveryAddress: 'No. 12, Jalan Sihat 3, 40000 Shah Alam', postcode: null, state: null, preferredDate: '2026-10-01', afterStock: false, siteType: null, category: null, contactPhone: null,
-      lines: [{ itemCode: 'TB-DIN-06', uomCode: 'PCS', qty: '1.0000' }, { itemCode: 'CH-DIN-01', uomCode: 'PCS', qty: '6.0000' }],
+      lines: [{ itemCode: 'TB-DIN-06', uomCode: 'PCS', qty: '1.0000', packageCode: null }, { itemCode: 'CH-DIN-01', uomCode: 'PCS', qty: '6.0000', packageCode: null }],
     });
+  });
+
+  it('keeps the package a package item was sold in, for its warranty; a gift keeps none', () => {
+    const lines = [
+      { lineNo: 1, itemCode: 'TB-DIN-06', uomCode: 'PCS', qty: '1.0000', lineKind: 'PACKAGE', packageCode: 'DINING-SET' },
+      { lineNo: 2, itemCode: 'FL-28', uomCode: 'PCS', qty: '1.0000', lineKind: 'GIFT', packageCode: 'DINING-SET' },
+      { lineNo: 3, itemCode: 'CH-DIN-01', uomCode: 'PCS', qty: '2.0000', lineKind: 'ITEM', packageCode: null },
+    ];
+    expect(readReleasedOrder({ ...released, lines })?.lines.map((l) => l.packageCode)).toEqual(['DINING-SET', null, null]);
   });
 
   it('reads the install site the salesperson picked, and ignores one it does not know', () => {

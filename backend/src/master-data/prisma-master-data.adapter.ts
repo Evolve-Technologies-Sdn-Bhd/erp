@@ -347,7 +347,7 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       this.prisma.mdmPackageItem.findMany({ where: { tenantId, packageCode: { in: codes } }, orderBy: order }),
       this.prisma.mdmPackageGift.findMany({ where: { tenantId, packageCode: { in: codes } }, orderBy: order }),
     ]);
-    const line = (l: { itemCode: string; qty: Prisma.Decimal; uomCode: string }) => ({ itemCode: l.itemCode, qty: l.qty.toFixed(4), uomCode: l.uomCode });
+    const line = (l: { itemCode: string; qty: Prisma.Decimal; uomCode: string; warrantyMonths?: number | null }) => ({ itemCode: l.itemCode, qty: l.qty.toFixed(4), uomCode: l.uomCode, warrantyMonths: l.warrantyMonths ?? null });
     return rows.map((r) => ({
       code: r.code,
       name: r.name,

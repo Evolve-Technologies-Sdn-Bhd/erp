@@ -160,6 +160,7 @@ export class ItemsQuery {
       typeLabel: TYPE_LABEL[item.type as ItemType],
       baseUom: item.baseUom,
       barcode: item.barcode,
+      description: item.description,
       einvoiceClassification: item.einvoiceClassification,
       isPurchasable: item.isPurchasable,
       isBuyToOrder: item.isBuyToOrder,

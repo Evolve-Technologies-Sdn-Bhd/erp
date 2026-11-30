@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { GIFT_RULES, PACKAGE_CODE, type GiftRule } from '../packages.rules';
 
 const MONEY = /^\d{1,14}(\.\d{1,2})?$/;
@@ -24,6 +24,14 @@ export class PackageLineDto {
   @IsNotEmpty({ message: 'Pick the unit.' })
   @MaxLength(10)
   uomCode!: string;
+
+  /** Package items only (30 Nov 2026): the warranty in months when sold in this package. Empty: the item's own warranty. */
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null || value === undefined ? null : Number(value)))
+  @IsInt({ message: 'Warranty is a whole number of months.' })
+  @Min(1, { message: 'Warranty is 1 to 240 months.' })
+  @Max(240, { message: 'Warranty is 1 to 240 months.' })
+  warrantyMonths?: number | null;
 }
 
 /** What the package form (C16) saves. */

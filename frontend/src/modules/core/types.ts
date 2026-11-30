@@ -98,6 +98,8 @@ export interface Conversion {
 /** What the item form saves. */
 export interface ItemInput {
   name: string
+  /** A longer description beside the name (30 Nov 2026). */
+  description: string | null
   itemGroup: string
   type: ItemType
   baseUom: string
@@ -581,6 +583,8 @@ export interface PackageLineInput {
   itemCode: string
   qty: string
   uomCode: string
+  /** Package items (30 Nov 2026): the warranty in months when sold in this package; null: the item's own. */
+  warrantyMonths?: number | null
 }
 
 export interface PackageInput {
@@ -604,7 +608,7 @@ export interface PackageDetail extends PackageFields {
   normalValue: string
   saves: string | null
   priceWarning: string | null
-  items: { itemId: string | null; itemCode: string; itemName: string; qty: string; uomCode: string; listPrice: string | null; listValue: string; unitPrice: string | null; amount: string | null }[]
+  items: { itemId: string | null; itemCode: string; itemName: string; qty: string; uomCode: string; warrantyMonths: number | null; itemWarrantyMonths: number | null; listPrice: string | null; listValue: string; unitPrice: string | null; amount: string | null }[]
   gifts: { itemId: string | null; itemCode: string; itemName: string; qty: string; uomCode: string }[]
   activity: CoreActivity[]
   allowedActions: PackageAction[]

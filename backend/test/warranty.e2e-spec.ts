@@ -128,4 +128,37 @@ describe('Service: the warranty register and claims (end to end)', () => {
     expect((await api.call<Warranty>('POST', `service/warranties/${w.id}/void`, 'ADM', { version: w.version, reason: 'Moved to another site' })).body.state).toBe('VOID');
     expect(await api.call('POST', `service/warranties/${w.id}/job`, 'ADM', { problem: 'x' })).toMatchObject({ status: 409, body: { code: 'WARRANTY_VOID' } });
   });
+
+  it('gives an item sold in a package the months the package sets, and keeps an item description (30 Nov 2026)', async () => {
+    // An item's description is its own field beside the name, logged like any other.
+    const id = (await api.prisma.mdmItem.findFirstOrThrow({ where: { code: 'CH-DIN-01' } })).id;
+    const ITEM = ['name', 'itemGroup', 'type', 'baseUom', 'barcode', 'einvoiceClassification', 'isPurchasable', 'isBuyToOrder', 'purchaseUom', 'purchaseTaxCode', 'preferredSupplierCode', 'reorderLevel', 'packSize', 'isSellable', 'salesUom', 'salesTaxCode', 'standardCost', 'serviceIntervalMonths', 'warrantyMonths'];
+    const before = await api.get<Record<string, unknown> & { version: number; conversions: { fromUom: string; toUom: string; factor: string }[] }>(`core/items/${id}`);
+    expect(before.description).toBeNull();
+    const described = await api.call<{ description: string; activity: { message: string }[] }>('PATCH', `core/items/${id}`, 'ADM', {
+      ...Object.fromEntries(ITEM.map((k) => [k, before[k]])), conversions: before.conversions.map(({ fromUom, toUom, factor }) => ({ fromUom, toUom, factor })), description: 'Solid oak dining chair', version: before.version,
+    });
+    expect(described.body.description).toBe('Solid oak dining chair');
+    expect(described.body.activity[0]!.message).toBe('Changed description (blank) → Solid oak dining chair');
+
+    // The package gives TB-DIN-06 24 months (its own is 12); CH-DIN-01 has none in the package and none of its own.
+    const pkg = {
+      code: 'PK-WTY', name: 'Dining set with long warranty', uomCode: 'SET', salesTaxCode: 'SST10', priceListCode: 'STD-2026', packagePrice: '1900.00', giftRule: 'NONE', runsFrom: '2026-09-01',
+      items: [{ itemCode: 'TB-DIN-06', qty: '1', uomCode: 'PCS', warrantyMonths: 24 }, { itemCode: 'CH-DIN-01', qty: '2', uomCode: 'PCS', warrantyMonths: null }], gifts: [],
+    };
+    expect(await api.call('POST', 'core/packages', 'ADM', { ...pkg, items: [{ ...pkg.items[0], warrantyMonths: 0 }, pkg.items[1]] })).toMatchObject({ status: 400 });
+    const made = await api.call<{ items: { itemCode: string; warrantyMonths: number | null; itemWarrantyMonths: number | null }[]; activity: { message: string }[] }>('POST', 'core/packages', 'ADM', pkg);
+    expect(made.status).toBe(201);
+    expect(made.body.items.map((i) => [i.itemCode, i.warrantyMonths, i.itemWarrantyMonths])).toEqual([['TB-DIN-06', 24, 12], ['CH-DIN-01', null, null]]);
+
+    const o = await api.call<Order>('POST', 'sales/orders', 'AR', { customerCode: 'C-0102', installOption: 'INSTALLATION', installDate: '2026-10-02', lines: [{ packageCode: 'PK-WTY', qty: '1' }] });
+    expect(o.status).toBe(201);
+    const released = await api.call<Order>('POST', `sales/orders/${o.body.id}/release`, 'AR', { version: o.body.version });
+    expect(released.body.status).toBe('RELEASED');
+    const row = await api.until('the package job', async () => (await api.get<{ items: Job[] }>(`service/jobs?q=${released.body.docNo}`)).items.find((j) => j.salesOrderNo === released.body.docNo));
+    expect((await api.prisma.svcJobItem.findMany({ where: { jobId: row.id }, orderBy: { lineNo: 'asc' } })).map((i) => i.packageCode)).toEqual(['PK-WTY', 'PK-WTY']);
+    const done = await bookAndRecord(row.id, 'hafiz', 'STANDARD', '2026-10-02', 600, {});
+    expect(done.body.activity.some((a) => a.message === 'Warranty registered: TB-DIN-06 until 2028-10-01 once fully paid')).toBe(true);
+    expect(await api.prisma.svcWarranty.findMany({ where: { jobId: row.id }, select: { itemCode: true, warrantyMonths: true } })).toEqual([{ itemCode: 'TB-DIN-06', warrantyMonths: 24 }]);
+  });
 });

@@ -20,6 +20,7 @@ export const ITEM_CODE = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
 /** Field labels for the before-and-after audit, in the order the form shows them. */
 export const ITEM_LABELS: Record<string, string> = {
   name: 'Name',
+  description: 'Description',
   itemGroup: 'Item group',
   type: 'Type',
   baseUom: 'Base unit',
@@ -134,6 +135,7 @@ export function statusActions(status: ItemStatus): ItemAction[] {
 export interface ItemRecord {
   code: string;
   name: string;
+  description: string | null;
   itemGroup: string;
   type: string;
   baseUom: string;

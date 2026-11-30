@@ -48,6 +48,7 @@ let nextKey = 1
 const form = reactive({
   code: '',
   name: '',
+  description: '',
   itemGroup: '',
   type: 'STOCK' as ItemType,
   baseUom: '',
@@ -84,6 +85,7 @@ function fill(i: ItemDetail | null) {
     Object.assign(form, {
       code: i.code,
       name: i.name,
+      description: i.description ?? '',
       itemGroup: i.itemGroup,
       type: i.type,
       baseUom: i.baseUom,
@@ -108,7 +110,7 @@ function fill(i: ItemDetail | null) {
     })
   } else {
     Object.assign(form, {
-      code: '', name: '', itemGroup: '', type: 'STOCK', baseUom: '', barcode: '', einvoiceClassification: '', isPurchasable: true, isBuyToOrder: false,
+      code: '', name: '', description: '', itemGroup: '', type: 'STOCK', baseUom: '', barcode: '', einvoiceClassification: '', isPurchasable: true, isBuyToOrder: false,
       purchaseUom: '', purchaseTaxCode: '', preferredSupplier: null, reorderLevel: '', packSize: '1', isSellable: false, salesUom: '', salesTaxCode: '',
       standardCost: '', serviceIntervalMonths: '', warrantyMonths: '', hasTag: true, pictureId: null, conversions: [],
     })
@@ -158,6 +160,7 @@ function addConversion() {
 function body(): ItemInput {
   return {
     name: form.name.trim(),
+    description: form.description.trim() || null,
     itemGroup: form.itemGroup,
     type: form.type,
     baseUom: form.baseUom,
@@ -302,6 +305,9 @@ const showStatus = (a: ItemAction) => !isNew.value && editable.value && (can(a) 
             </div>
             <FormField label="Name" for="name" :error="errors.name" class="col-span-2">
               <input id="name" v-model="form.name" class="erp-input" maxlength="150" :disabled="!editable" />
+            </FormField>
+            <FormField label="Description" for="description" :error="errors.description" class="col-span-3">
+              <textarea id="description" v-model="form.description" class="erp-input" rows="3" maxlength="2000" :disabled="!editable" placeholder="What the item is, in more words than the name. Optional." />
             </FormField>
             <FormField label="Item group" for="itemGroup" :error="errors.itemGroup">
               <select id="itemGroup" v-model="form.itemGroup" class="erp-input" :disabled="!editable">

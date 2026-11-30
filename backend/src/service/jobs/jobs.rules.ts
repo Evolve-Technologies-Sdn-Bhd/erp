@@ -85,7 +85,8 @@ export interface ReleasedOrder {
   category: string | null;
   /** The phone for this order, when the salesperson gave one other than the customer's (phase 5). */
   contactPhone: string | null;
-  lines: { itemCode: string; uomCode: string; qty: string }[];
+  /** packageCode: the package a package item was sold in (30 Nov 2026), for the package's warranty months; null otherwise, gifts too. */
+  lines: { itemCode: string; uomCode: string; qty: string; packageCode: string | null }[];
 }
 
 export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
@@ -113,9 +114,14 @@ export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
     category: typeof inst.category === 'string' && inst.category ? inst.category : null,
     contactPhone: typeof p.contactPhone === 'string' && p.contactPhone ? p.contactPhone : null,
     lines: lines
-      .map((l) => l as { itemCode?: unknown; uomCode?: unknown; qty?: unknown })
+      .map((l) => l as { itemCode?: unknown; uomCode?: unknown; qty?: unknown; lineKind?: unknown; packageCode?: unknown })
       .filter((l) => typeof l.itemCode === 'string' && typeof l.qty === 'string')
-      .map((l) => ({ itemCode: l.itemCode as string, uomCode: typeof l.uomCode === 'string' ? l.uomCode : '', qty: l.qty as string })),
+      .map((l) => ({
+        itemCode: l.itemCode as string,
+        uomCode: typeof l.uomCode === 'string' ? l.uomCode : '',
+        qty: l.qty as string,
+        packageCode: l.lineKind === 'PACKAGE' && typeof l.packageCode === 'string' && l.packageCode ? l.packageCode : null,
+      })),
   };
 }
 

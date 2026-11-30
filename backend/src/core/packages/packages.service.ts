@@ -42,8 +42,8 @@ export class PackagesService {
     ]);
     if (taken) throw ValidationFailedError.field('code', `${dto.code} is already the code of ${taken.name}.`);
     if (deleted) throw ValidationFailedError.field('code', `${dto.code} belonged to a package that was deleted. Codes are never used again.`);
-    const items = this.lines(dto.items);
-    const gifts = this.lines(dto.gifts);
+    const items = this.lines(dto.items, true);
+    const gifts = this.lines(dto.gifts, false);
     const extras = this.extras(dto, null);
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, null, null, dto.pictureId ?? null);
     const errors = await this.check(ctx, dto, items, gifts, extras.category, null);
@@ -79,8 +79,8 @@ export class PackagesService {
     if (before.version !== dto.version) throw new StaleVersionError();
     if (packageStatus(this.query.dates(before), this.clock.today()) === 'ENDED') throw new BusinessRuleError('PACKAGE_ENDED', `${before.code} has ended, so it is kept as it was.`);
     const old = await this.query.lines(tenantId, [before.code]);
-    const items = this.lines(dto.items);
-    const gifts = this.lines(dto.gifts);
+    const items = this.lines(dto.items, true);
+    const gifts = this.lines(dto.gifts, false);
     const extras = this.extras(dto, before);
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, before.id, before.pictureId, dto.pictureId);
     const changes = [...diffRecord(this.auditOf(before, old.items, old.gifts), this.audit(dto, items, gifts, extras), LABELS), ...(picture.change ? [picture.change] : [])];
@@ -163,8 +163,9 @@ export class PackagesService {
     return { deleted: true, code: p.code };
   }
 
-  private lines(rows: PackageLineDto[]): PackageLine[] {
-    return rows.map((r) => ({ itemCode: r.itemCode, qty: dec(r.qty), uomCode: r.uomCode }));
+  /** Gifts carry no warranty of their own: a gift is covered by its item's warranty, if it has one. */
+  private lines(rows: PackageLineDto[], withWarranty: boolean): PackageLine[] {
+    return rows.map((r) => ({ itemCode: r.itemCode, qty: dec(r.qty), uomCode: r.uomCode, ...(withWarranty && { warrantyMonths: r.warrantyMonths ?? null }) }));
   }
 
   private data(dto: CreatePackageDto | UpdatePackageDto) {
@@ -176,7 +177,7 @@ export class PackagesService {
 
   private async writeLines(tx: Tx, tenantId: string, packageCode: string, items: PackageLine[], gifts: PackageLine[]) {
     const row = (l: PackageLine, i: number) => ({ tenantId, packageCode, itemCode: l.itemCode, qty: l.qty, uomCode: l.uomCode, sortOrder: i + 1 });
-    if (items.length) await tx.mdmPackageItem.createMany({ data: items.map(row) });
+    if (items.length) await tx.mdmPackageItem.createMany({ data: items.map((l, i) => ({ ...row(l, i), warrantyMonths: l.warrantyMonths ?? null })) });
     if (gifts.length) await tx.mdmPackageGift.createMany({ data: gifts.map(row) });
   }
 

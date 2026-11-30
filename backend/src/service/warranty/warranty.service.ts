@@ -74,10 +74,11 @@ export class WarrantyService {
   }
 
   /** A complete installation registers its items, in the visit's transaction. */
-  async register(tx: Tx, ctx: RequestContext, job: JobWithItems, doneOn: string, months: Map<string, number | null>): Promise<string | null> {
+  /** months: each item's warranty, from its package or its own (warrantyMonthsFor). */
+  async register(tx: Tx, ctx: RequestContext, job: JobWithItems, doneOn: string, months: (line: { itemCode: string; packageCode: string | null }) => number | null): Promise<string | null> {
     const rows = warrantiesFrom(
       { doneOn, needsPayment: job.salesOrderId !== null, fullyPaid: job.orderPayment === 'FULLY_PAID' },
-      job.items.map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: i.qty.toString(), uomCode: i.uomCode, serialNo: i.serialNo, warrantyMonths: months.get(i.itemCode) ?? null })),
+      job.items.map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: i.qty.toString(), uomCode: i.uomCode, serialNo: i.serialNo, warrantyMonths: months(i) })),
     );
     if (!rows.length) return null;
     await tx.svcWarranty.createMany({

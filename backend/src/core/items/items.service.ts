@@ -36,6 +36,7 @@ const DONE_WORD: Record<StatusAction, string> = { block: 'blocked', activate: 'a
 const record = (row: MdmItem): ItemRecord => ({
   code: row.code,
   name: row.name,
+  description: row.description,
   itemGroup: row.itemGroup,
   type: row.type,
   baseUom: row.baseUom,
@@ -240,6 +241,7 @@ export class ItemsService {
     const purchaseTaxCode = dto.purchaseTaxCode || dto.salesTaxCode || '';
     return {
       name: dto.name,
+      ...(dto.description !== undefined && { description: dto.description }),
       itemGroup: dto.itemGroup,
       type: dto.type,
       baseUom: dto.baseUom,
