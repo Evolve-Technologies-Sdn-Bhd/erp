@@ -139,7 +139,7 @@ async function resetDemoData(tenantId: string): Promise<void> {
     prisma.mdmCreditTerm.deleteMany({ where: madeInCore }),
     // Phase 5: package categories, and pictures (their files went with the upload folder above).
     prisma.mdmPackageCategory.deleteMany({ where }),
-    prisma.mdmItem.updateMany({ where, data: { pictureId: null, serviceIntervalMonths: null, warrantyMonths: null } }),
+    prisma.mdmItem.updateMany({ where, data: { pictureId: null, serviceIntervalMonths: null, warrantyMonths: null, description: null } }),
   ]);
 }
 
