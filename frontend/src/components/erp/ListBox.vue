@@ -400,7 +400,8 @@ function download(format: 'csv' | 'xlsx') {
   background: var(--erp-head-bg);
 }
 /* A page's own filter row (FilterBar) keeps its columns across the panel */
-.erp-box-filters > :deep([data-tour='filters']) {
+.erp-box-filters > :deep([data-tour='filters']),
+.erp-box-filters > :deep(.erp-chip-filters) {
   grid-column: 1 / -1;
 }
 .erp-box-filter-actions {

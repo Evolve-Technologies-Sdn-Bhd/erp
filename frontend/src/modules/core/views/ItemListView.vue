@@ -97,7 +97,7 @@ async function exportCsv() {
     </div>
     <ListBox :count="showing" open-filters>
       <template #filters>
-        <div v-if="groupChips" class="erp-chip-filters mb-3" role="group" aria-label="Item group">
+        <div v-if="groupChips" class="erp-chip-filters" role="group" aria-label="Item group">
           <span class="erp-chip-filters-label">Group</span>
           <button type="button" class="erp-chip-filter" :class="{ on: !list.params.value.group }" :aria-pressed="!list.params.value.group" @click="pickGroup('')">All</button>
           <button v-for="g in groups" :key="g" type="button" class="erp-chip-filter" :class="{ on: list.params.value.group === g }" :aria-pressed="list.params.value.group === g" @click="pickGroup(g)">{{ g }}</button>
