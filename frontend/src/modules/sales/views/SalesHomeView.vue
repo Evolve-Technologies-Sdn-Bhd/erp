@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import DashboardBoard from '@/components/erp/DashboardBoard.vue'
+import ChartBoard from '@/components/erp/charts/ChartBoard.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import { useViewBranch } from '@/composables/useViewBranch'
 import { formatMoney } from '@/utils/format'
@@ -65,7 +65,7 @@ const kpis = computed(() => {
     </RouterLink>
   </div>
 
-  <DashboardBoard path="/sales/dashboard/board">
+  <ChartBoard path="/sales/dashboard/board">
     <template #scope>
       <span class="text-xs font-semibold text-erp-subtle">{{ view.showing.value }}</span>
     </template>
@@ -88,5 +88,5 @@ const kpis = computed(() => {
         <KpiCard label="Customers over limit" :value="data?.kpis.customersOverdue.count ?? ''" :sub="kpis?.overdue" :loading="loading" />
       </div>
     </template>
-  </DashboardBoard>
+  </ChartBoard>
 </template>

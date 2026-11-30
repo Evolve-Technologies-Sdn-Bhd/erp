@@ -1,0 +1,138 @@
+/* Dashboard charts and the grid board (U4, after the Zora MES design). */
+
+/* The tooltip beside a chart: a small card with a coloured bar beside each value (MES .mes-tip). */
+.ch-tip {
+  min-width: 9.5rem;
+  border-radius: 12px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-card);
+  padding: 8px 12px 9px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--erp-subtle);
+  box-shadow:
+    0 10px 28px -10px rgb(15 23 42 / 0.22),
+    0 2px 6px -2px rgb(15 23 42 / 0.08);
+}
+.ch-tip-head {
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--erp-muted);
+}
+.ch-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+.ch-tip-bar {
+  height: 15px;
+  width: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+}
+.ch-tip-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--erp-text);
+}
+.ch-tip-lab {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--erp-muted);
+}
+.ch-tip-foot {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px dashed var(--erp-border);
+  padding-top: 7px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--erp-text);
+}
+.ch-scrubber:focus-visible {
+  outline: 2px solid var(--erp-text);
+  outline-offset: 2px;
+}
+
+/* grid-layout-plus ships no CSS: its core rules, flattened (as MES main.css), themed by the module. */
+.vgl-layout {
+  --vgl-placeholder-bg: var(--mod-primary);
+  --vgl-placeholder-opacity: 14%;
+  --vgl-placeholder-z-index: 2;
+  --vgl-item-resizing-z-index: 3;
+  --vgl-item-resizing-opacity: 70%;
+  --vgl-item-dragging-z-index: 3;
+  --vgl-item-dragging-opacity: 100%;
+  position: relative;
+  box-sizing: border-box;
+  transition: height 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.vgl-item {
+  position: absolute;
+  box-sizing: border-box;
+  transition: 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-property: left, top, right, transform;
+}
+.vgl-item--placeholder {
+  z-index: var(--vgl-placeholder-z-index, 2);
+  user-select: none;
+  background-color: var(--vgl-placeholder-bg);
+  opacity: var(--vgl-placeholder-opacity);
+  transition-duration: 100ms;
+  border-radius: 1.25rem;
+}
+.vgl-item--no-touch {
+  touch-action: none;
+}
+.vgl-item--transform {
+  right: auto;
+  left: 0;
+  transition-property: transform;
+}
+.vgl-item--resizing {
+  z-index: var(--vgl-item-resizing-z-index, 3);
+  user-select: none;
+  opacity: var(--vgl-item-resizing-opacity);
+}
+.vgl-item--dragging {
+  z-index: var(--vgl-item-dragging-z-index, 3);
+  user-select: none;
+  opacity: var(--vgl-item-dragging-opacity);
+  transition: none;
+}
+.vgl-item__resizer {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.vgl-item:hover .vgl-item__resizer {
+  opacity: 0.9;
+}
+/* A themed corner grip instead of the raw border L. */
+.vgl-item__resizer::before {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  content: '';
+  border-right: 2.5px solid var(--mod-primary);
+  border-bottom: 2.5px solid var(--mod-primary);
+  border-bottom-right-radius: 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vgl-layout,
+  .vgl-item {
+    transition: none;
+  }
+}

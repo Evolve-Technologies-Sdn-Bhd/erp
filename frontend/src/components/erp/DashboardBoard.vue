@@ -100,6 +100,7 @@ const KIND: Record<IndicatorKind, { label: string; icon: typeof Table2 }> = {
   list: { label: 'List', icon: List },
   bars: { label: 'Bar chart', icon: BarChart3 },
   columns: { label: 'By month', icon: CalendarRange },
+  chart: { label: 'Chart', icon: BarChart3 },
 }
 </script>
 

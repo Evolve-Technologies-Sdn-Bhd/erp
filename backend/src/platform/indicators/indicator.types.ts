@@ -5,8 +5,18 @@ import type { RequestContext } from '../context/request-context';
  * declares its own and calculates them itself; the platform keeps the list and each person's layout. No business rules.
  */
 
-/** What a card draws. */
-export type IndicatorKind = 'table' | 'list' | 'bars' | 'columns';
+/** What a card draws. A chart is drawn the way the person picks from its views (bar, donut …). */
+export type IndicatorKind = 'table' | 'list' | 'bars' | 'columns' | 'chart';
+
+/** How a chart can be drawn (the MES design's chart types). */
+export const CHART_VIEWS = ['bar', 'hbar', 'line', 'area', 'donut', 'gauge', 'number', 'table'] as const;
+export type ChartView = (typeof CHART_VIEWS)[number];
+
+/** One series of a chart: a value per category, money and quantities as strings. */
+export interface ChartSeries {
+  name: string;
+  data: string[];
+}
 
 /** How bar and column values read: money (RM), a count, or a quantity. */
 export type IndicatorUnit = 'money' | 'count' | 'qty';
@@ -44,7 +54,39 @@ export type IndicatorData =
       unit: IndicatorUnit;
       rows: { key: string; label: string; value: string; sub?: string; tone?: 'primary' | 'muted' | 'warning' | 'danger'; to?: string }[];
     }
-  | { kind: 'columns'; unit: IndicatorUnit; points: { month: string; value: string }[] };
+  | { kind: 'columns'; unit: IndicatorUnit; points: { month: string; value: string }[] }
+  | ChartData;
+
+/**
+ * Numbers by category, drawn as the person picks (bar, line, donut …). Categories are months ("2026-09", with
+ * `dateAxis`) or names. The screen formats every value; the totals come from the server as they are.
+ */
+export interface ChartData {
+  kind: 'chart';
+  unit: IndicatorUnit;
+  /** What is counted: "Ordered", "Quotations". */
+  measure: string;
+  /** Which way is good news, for the change against the period before. */
+  better?: 'up' | 'down';
+  categories: string[];
+  series: ChartSeries[];
+  /** Every series added up, over every category. */
+  total: string;
+  /** The same total for the period before, for the change ("▲ 12%"). */
+  previous?: string | null;
+  /** A goal for the total (a gauge); with none, a gauge measures against `previous`. */
+  target?: string | null;
+  /** "the month before", what `previous` covers, said after the change. */
+  compareText?: string;
+  /** Categories are months, oldest first. */
+  dateAxis?: boolean;
+  /** Several series add up (stacked columns), rather than standing side by side. */
+  stacked?: boolean;
+  /** A dashed average line over the columns. */
+  average?: boolean;
+  /** A page for each category, in the same order. */
+  links?: (string | null)[];
+}
 
 /** What a card's calculation gives back. */
 export interface IndicatorResult {
@@ -63,6 +105,10 @@ export interface IndicatorDef {
   kind: IndicatorKind;
   /** A table that takes the height of two cards. */
   wide?: boolean;
+  /** A chart's views, the first the one it starts with. */
+  views?: ChartView[];
+  /** The card's size on a grid board of 12 columns, rows of 88px: w 3–12, h 2–8. */
+  size?: { w: number; h: number };
   /** Shown only to someone who holds it (RPT-036). */
   permission: string;
   link?: IndicatorLink;
@@ -76,6 +122,16 @@ export interface IndicatorDef {
 export interface IndicatorBoard {
   /** "sales", the board's key in the URL and in sys_user_dashboard */
   key: string;
-  defaults: { cols: 2 | 3; cards: string[] };
+  defaults: { cols: 2 | 3; cards: string[]; grid?: GridItem[] };
   indicators: IndicatorDef[];
+}
+
+/** Where a card sits on a grid board, and the view the person picked for a chart. */
+export interface GridItem {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  view?: ChartView;
 }

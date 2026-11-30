@@ -26,7 +26,7 @@
   --erp-gray-900: #16161a;
 
   /* Surfaces and text */
-  --erp-bg: #f4f4f6; /* the page: a step below the white cards */
+  --erp-bg: #f9f9fa; /* the page: a step below the white cards */
   --erp-inset: #f7f7f9; /* rows sunk into a card (home charts) */
   --erp-card: #ffffff;
   --erp-border: var(--erp-gray-200); /* cards and panels */
@@ -118,6 +118,11 @@
   --chip-done-border: #abefc6;
   --chip-done-text: #067647;
   --chip-done-dot: #17b26a;
+  /* Dashboard charts (MES design): the change against the period before, good and bad news */
+  --chart-good: #15803d;
+  --chart-good-bg: #e8f7ee;
+  --chart-bad: #c62828;
+  --chart-bad-bg: #fdecec;
   --chip-cancelled-bg: #fef3f2;
   --chip-cancelled-border: #fecdca;
   --chip-cancelled-text: #b42318;
@@ -393,6 +398,10 @@ html.dark {
   --chip-done-border: rgb(23 178 106 / 0.34);
   --chip-done-text: #75e0a7;
   --chip-done-dot: #47cd89;
+  --chart-good: #4ade80;
+  --chart-good-bg: rgb(34 197 94 / 0.14);
+  --chart-bad: #f87171;
+  --chart-bad-bg: rgb(239 68 68 / 0.15);
   --chip-cancelled-bg: rgb(240 68 56 / 0.14);
   --chip-cancelled-border: rgb(240 68 56 / 0.36);
   --chip-cancelled-text: #fda29b;

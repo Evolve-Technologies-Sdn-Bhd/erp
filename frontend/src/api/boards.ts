@@ -2,7 +2,9 @@ import { api } from './http'
 
 /** Home dashboards (SRS RPT-035 to RPT-039): a person's charts on a module home. Same shape for every module. */
 
-export type IndicatorKind = 'table' | 'list' | 'bars' | 'columns'
+export type IndicatorKind = 'table' | 'list' | 'bars' | 'columns' | 'chart'
+/** How a chart can be drawn (the MES design's chart types). */
+export type ChartView = 'bar' | 'hbar' | 'line' | 'area' | 'donut' | 'gauge' | 'number' | 'table'
 export type IndicatorUnit = 'money' | 'count' | 'qty'
 export type ChipGroup = 'draft' | 'pending' | 'released' | 'partial' | 'done' | 'cancelled'
 
@@ -30,11 +32,45 @@ export type IndicatorData =
       rows: { key: string; label: string; value: string; sub?: string; tone?: 'primary' | 'muted' | 'warning' | 'danger'; to?: string }[]
     }
   | { kind: 'columns'; unit: IndicatorUnit; points: { month: string; value: string }[] }
+  | ChartData
+
+/** Numbers by category, drawn as the person picks. Values are strings; the screen formats them. */
+export interface ChartData {
+  kind: 'chart'
+  unit: IndicatorUnit
+  measure: string
+  better?: 'up' | 'down'
+  /** Months ("2026-09", with dateAxis) or names */
+  categories: string[]
+  series: { name: string; data: string[] }[]
+  total: string
+  previous?: string | null
+  target?: string | null
+  /** "the month before" */
+  compareText?: string
+  dateAxis?: boolean
+  stacked?: boolean
+  average?: boolean
+  links?: (string | null)[]
+}
+
+/** Where a card sits on a grid board of 12 columns, and the view picked for a chart. */
+export interface GridItem {
+  key: string
+  x: number
+  y: number
+  w: number
+  h: number
+  view?: ChartView
+}
 
 export interface BoardCard {
   key: string
   title: string
+  description: string
   kind: IndicatorKind
+  /** A chart's views, the first the one it starts with */
+  views: ChartView[]
   /** A table that takes the height of two cards */
   wide: boolean
   link: { label: string; to: string } | null
@@ -53,7 +89,9 @@ export interface Board {
   /** No saved layout: the module's default charts */
   isDefault: boolean
   cards: BoardCard[]
-  catalogue: { key: string; title: string; description: string; kind: IndicatorKind; onBoard: boolean }[]
+  /** Every card's place on the grid */
+  items: GridItem[]
+  catalogue: { key: string; title: string; description: string; kind: IndicatorKind; views: ChartView[]; size: { w: number; h: number }; onBoard: boolean }[]
   maxCards: number
 }
 
@@ -63,6 +101,8 @@ export function boardsApi(path: string, query: () => Record<string, string> = ()
   return {
     get: () => api<Board>(path, { query: query() }),
     save: (cols: 2 | 3, cards: string[]) => api<Board>(path, { method: 'PUT', body: { cols, cards }, query: query() }),
+    /** A grid board: every card's place and view. */
+    saveGrid: (items: GridItem[]) => api<Board>(path, { method: 'PUT', body: { items }, query: query() }),
     reset: () => api<Board>(path, { method: 'DELETE', query: query() }),
   }
 }

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RequestContext } from '../context/request-context';
-import type { ScopeFacts } from './scope.rules';
+import { viewBranchOf, type ScopeFacts } from './scope.rules';
 
 /**
  * Who is asking, for the length of one HTTP request (SDD 10.3.1). The request middleware opens it; the auth guard has
@@ -36,4 +36,13 @@ export function scopedContext(): { context: RequestContext; store: ScopeStore } 
 export function asSystem<T>(fn: () => Promise<T>): Promise<T> {
   // Awaited inside: a Prisma query only runs when awaited, and it must run while the system store is current.
   return storage.run({ system: true }, async () => await fn());
+}
+
+/**
+ * The branches a home's figures cover for this request: the top bar's (or the list's) one branch when the person works
+ * in it, else every branch of theirs. For figures read outside the scoped tables, such as targets set per branch.
+ */
+export function branchesInView(ctx: RequestContext): string[] {
+  const view = viewBranchOf(storage.getStore()?.request);
+  return view && ctx.user.branchCodes.includes(view) ? [view] : ctx.user.branchCodes;
 }
