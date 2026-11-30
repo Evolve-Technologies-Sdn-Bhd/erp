@@ -11,14 +11,14 @@ describe('what the phone app shows (phase 5)', () => {
   it('needs the name customers see with a QR, and a label and phone for each contact', () => {
     expect(appContentErrors({ ...EMPTY_APP_CONTENT, duitNowFileId: 'f1' }).map((e) => e.field)).toEqual(['duitNowName']);
     expect(appContentErrors({ ...EMPTY_APP_CONTENT, contacts: [{ label: ' ', phone: '12' }] }).map((e) => e.field)).toEqual(['contacts[0].label', 'contacts[0].phone']);
-    expect(appContentErrors({ duitNowFileId: 'f1', duitNowName: 'Intact Water Sdn Bhd', contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: null })).toEqual([]);
+    expect(appContentErrors({ duitNowFileId: 'f1', duitNowName: 'Example Water Sdn Bhd', contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: null })).toEqual([]);
   });
 
   it('logs what changed', () => {
-    const after = { duitNowFileId: 'f1', duitNowName: 'Intact Water Sdn Bhd', contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: 'Mon–Sat, 9 AM – 6 PM' };
+    const after = { duitNowFileId: 'f1', duitNowName: 'Example Water Sdn Bhd', contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: 'Mon–Sat, 9 AM – 6 PM' };
     expect(appContentChanges(EMPTY_APP_CONTENT, after)).toEqual([
       'DuitNow QR added',
-      'DuitNow name: none → Intact Water Sdn Bhd',
+      'DuitNow name: none → Example Water Sdn Bhd',
       'Contacts: none → Sales Admin 03-5524 1180',
       'Office hours: none → Mon–Sat, 9 AM – 6 PM',
     ]);

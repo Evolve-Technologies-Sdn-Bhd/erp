@@ -21,17 +21,17 @@ describe('isTimeToMakeJob', () => {
 describe('remindersFrom', () => {
   it('starts one reminder per item with a service interval', () => {
     const r = remindersFrom({ doneOn: '2026-09-29' }, [
-      { itemCode: 'OCBK', itemName: 'Water filter, black', qty: '1', uomCode: 'UNIT', intervalMonths: null },
-      { itemCode: '28FP', itemName: 'Filter cartridge', qty: '2', uomCode: 'PCS', intervalMonths: 3 },
-      { itemCode: '28FP', itemName: 'Filter cartridge', qty: '1', uomCode: 'PCS', intervalMonths: 3 },
+      { itemCode: 'DS-BK', itemName: 'Water filter, black', qty: '1', uomCode: 'UNIT', intervalMonths: null },
+      { itemCode: 'GF-PAN', itemName: 'Filter cartridge', qty: '2', uomCode: 'PCS', intervalMonths: 3 },
+      { itemCode: 'GF-PAN', itemName: 'Filter cartridge', qty: '1', uomCode: 'PCS', intervalMonths: 3 },
     ]);
-    expect(r).toEqual([{ itemCode: '28FP', itemName: 'Filter cartridge', qty: '2', uomCode: 'PCS', intervalMonths: 3, lastDoneOn: '2026-09-29', dueOn: '2026-12-29' }]);
+    expect(r).toEqual([{ itemCode: 'GF-PAN', itemName: 'Filter cartridge', qty: '2', uomCode: 'PCS', intervalMonths: 3, lastDoneOn: '2026-09-29', dueOn: '2026-12-29' }]);
   });
 });
 
 describe('reminderJobNote', () => {
   it('tells the technician what is due and since when', () => {
-    expect(reminderJobNote({ itemCode: '28FP', itemName: 'Filter cartridge', intervalMonths: 3, lastDoneOn: '2026-09-29', fromJobNo: 'JB-0001' }))
-      .toBe('Service due for Filter cartridge (28FP), every 3 months; last done 2026-09-29 on JB-0001.');
+    expect(reminderJobNote({ itemCode: 'GF-PAN', itemName: 'Filter cartridge', intervalMonths: 3, lastDoneOn: '2026-09-29', fromJobNo: 'JB-0001' }))
+      .toBe('Service due for Filter cartridge (GF-PAN), every 3 months; last done 2026-09-29 on JB-0001.');
   });
 });

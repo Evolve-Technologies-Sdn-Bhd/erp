@@ -68,7 +68,7 @@ async function save() {
         </div>
         <div class="flex flex-col gap-3">
           <FormField label="Name customers see when they scan" :error="errors.duitNowName" for="pa-name">
-            <input id="pa-name" v-model="form.duitNowName" class="erp-input" maxlength="100" placeholder="e.g. Intact Water Sdn Bhd" :disabled="!editable" :aria-invalid="Boolean(errors.duitNowName)" />
+            <input id="pa-name" v-model="form.duitNowName" class="erp-input" maxlength="100" placeholder="e.g. Example Water Sdn Bhd" :disabled="!editable" :aria-invalid="Boolean(errors.duitNowName)" />
           </FormField>
           <p class="m-0 text-xs text-erp-muted">Upload the QR from the bank (PNG or JPG). Salespeople and installers show it on the payment screens; the customer checks the name in their banking app before paying. Without a QR the phones show none.</p>
         </div>

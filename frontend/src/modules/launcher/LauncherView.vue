@@ -199,7 +199,7 @@ const quick = computed(() => QUICK.filter((q) => builtTiles.value.some((t) => t.
           <section aria-labelledby="launcher-modules" class="flex flex-col gap-3">
             <h2 id="launcher-modules" class="erp-display m-0 text-xl font-semibold tracking-[-0.02em]">Modules</h2>
             <!-- One small card per module, in one row where the screen allows (MES launchpad) -->
-            <ul data-tour="launcher:tiles" class="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+            <ul data-tour="launcher:tiles" class="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
               <li v-for="tile in sortedTiles" :key="tile.code">
                 <div
                   v-if="isBuilt(tile)"
