@@ -52,6 +52,8 @@ export interface ChartData {
   stacked?: boolean
   average?: boolean
   links?: (string | null)[]
+  /** What each category means: its colour is then fixed (out of stock red, in stock green …) */
+  tones?: ('good' | 'warning' | 'bad' | 'muted')[]
 }
 
 /** Where a card sits on a grid board of 12 columns, and the view picked for a chart. */

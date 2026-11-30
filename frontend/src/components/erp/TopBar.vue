@@ -38,7 +38,7 @@ onBeforeUnmount(() => clearInterval(timer))
   <header class="erp-topbar flex h-16 shrink-0 items-center gap-3 px-3 sm:px-4">
     <!-- Left: the menu on a phone, the brand -->
     <div class="flex shrink-0 items-center gap-2">
-      <button v-if="module" type="button" class="tb-btn lg:hidden" aria-label="Open menu" @click="shell.mobileOpen = !shell.mobileOpen">
+      <button v-if="module" type="button" class="tb-btn tb-menu" aria-label="Open menu" @click="shell.mobileOpen = !shell.mobileOpen">
         <Menu :size="18" aria-hidden="true" />
       </button>
       <RouterLink to="/" class="flex items-center gap-2.5 rounded-full text-erp-text no-underline" title="All modules" aria-label="Zora Pro ERP, all modules">
@@ -101,6 +101,13 @@ onBeforeUnmount(() => clearInterval(timer))
   transition:
     background-color 150ms,
     color 150ms;
+}
+/* The menu button opens the sidebar on a phone; on a wide screen the sidebar is always there. (Tailwind's lg:hidden
+   loses to .tb-btn, which is not in a layer.) */
+@media (min-width: 1024px) {
+  .tb-menu {
+    display: none;
+  }
 }
 .tb-btn:hover {
   background: var(--erp-gray-200);

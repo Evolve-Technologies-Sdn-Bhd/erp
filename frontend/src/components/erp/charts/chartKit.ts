@@ -81,6 +81,12 @@ export function categorical(n: number, dark: boolean): string[] {
   return Array.from({ length: n }, (_, i) => p[i % p.length]!)
 }
 
+/** Colours with a meaning, for parts of a whole: good news green, attention amber, bad news red, the rest grey. */
+export const TONE_COLOR = {
+  light: { good: '#1baf7a', warning: '#eda100', bad: '#e34948', muted: '#a1a1aa' },
+  dark: { good: '#199e70', warning: '#c98500', bad: '#e66767', muted: '#63636b' },
+} as const
+
 /** "Other" (what is past the top few) is always grey, so it never reads as a group. */
 export const OTHER = 'Other'
 

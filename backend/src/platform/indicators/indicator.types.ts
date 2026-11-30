@@ -86,7 +86,12 @@ export interface ChartData {
   average?: boolean;
   /** A page for each category, in the same order. */
   links?: (string | null)[];
+  /** What each category means, for parts of a whole: its colour is then fixed (out of stock red, in stock green …). */
+  tones?: ChartTone[];
 }
+
+/** A colour with a meaning, for a part of a whole. */
+export type ChartTone = 'good' | 'warning' | 'bad' | 'muted';
 
 /** What a card's calculation gives back. */
 export interface IndicatorResult {

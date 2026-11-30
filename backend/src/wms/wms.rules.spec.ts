@@ -7,6 +7,8 @@ import {
   inventoryRows,
   inventorySummary,
   locationRows,
+  movementByMonth,
+  tagsByState,
   pageOf,
   receivingRow,
   shippingRow,
@@ -162,5 +164,25 @@ describe('WMS view rules', () => {
 
   it('cuts a list into pages', () => {
     expect(pageOf([1, 2, 3, 4, 5], 2, 2)).toEqual({ items: [3, 4], total: 5, page: 2, pageSize: 2 });
+  });
+});
+
+describe('home charts', () => {
+  it("counts units in and out by month from each tag's own dates", () => {
+    const tags = [
+      { inboundDate: '2026-10-03T08:00:00Z', outboundDate: '2026-11-02T09:00:00Z' },
+      { inboundDate: '2026-11-15T08:00:00Z', outboundDate: null },
+      { inboundDate: '2026-05-31T08:00:00Z', outboundDate: null },
+      { inboundDate: null, outboundDate: null },
+    ];
+    expect(movementByMonth(tags, ['2026-10', '2026-11'])).toEqual({ in: [1, 1], out: [0, 1] });
+  });
+
+  it("counts units by tag status in the lookup's order, keeping statuses it does not know", () => {
+    expect(tagsByState([{ status: 'OUTBOUND' }, { status: 'INBOUND' }, { status: 'INBOUND' }, { status: 'WEIRD' }])).toEqual([
+      { label: 'In warehouse', units: 2 },
+      { label: 'Shipped', units: 1 },
+      { label: 'WEIRD', units: 1 },
+    ]);
   });
 });

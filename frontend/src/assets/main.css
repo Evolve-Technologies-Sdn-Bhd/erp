@@ -1438,7 +1438,8 @@
 /* ── Module homes (U4): the group tiles as MES gradient cards, a shade of the module each; ink buttons on dashboards ── */
 div:has(> .erp-home-tile) {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  /* The tiles share the row, as on the launcher, so a home's top never leaves an empty band */
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   gap: 12px;
 }
 .erp-home-tile {

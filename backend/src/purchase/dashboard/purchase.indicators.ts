@@ -21,6 +21,8 @@ type Money = Prisma.Decimal;
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const TOP = 5;
+/** The aging buckets' colours on a donut: not yet due grey, overdue amber, long overdue red. */
+const AGING_TONE = { muted: 'muted', warning: 'warning', danger: 'bad' } as const;
 
 /** Statuses that count as committed spend: released to the supplier. */
 const COMMITTED = ['RELEASED', 'PARTIAL', 'DONE'] as const;
@@ -377,7 +379,7 @@ export class PurchaseIndicators implements OnModuleInit {
       sums.set(key, sums.get(key)!.add(i.total));
     }
     return {
-      data: chart('money', 'Owed', AGING_BUCKETS.map((b) => b.label), [{ name: 'Owed', data: AGING_BUCKETS.map((b) => sums.get(b.key)!) }], { better: 'down' }),
+      data: chart('money', 'Owed', AGING_BUCKETS.map((b) => b.label), [{ name: 'Owed', data: AGING_BUCKETS.map((b) => sums.get(b.key)!) }], { better: 'down', tones: AGING_BUCKETS.map((b) => AGING_TONE[b.tone]) }),
       note: `${toRmText(sum(invoices.map((i) => i.total)))} on ${plural(invoices.length, 'approved invoice', 'approved invoices')}, before debit notes and returns. Payments come with Finance.`,
     };
   }

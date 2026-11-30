@@ -26,6 +26,8 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const STATUS_LABEL: Record<(typeof OPEN_ORDER_STATUSES)[number], string> = { DRAFT: 'Draft', PENDING_APPROVAL: 'Pending approval', RELEASED: 'Released', PARTIAL: 'Partial' };
 const TOP = 5;
+/** The aging buckets' colours on a donut: not yet due grey, overdue amber, long overdue red. */
+const AGING_TONE = { muted: 'muted', warning: 'warning', danger: 'bad' } as const;
 /** "INDOOR" → "Indoor", "FREE GIFT" → "Free gift". */
 const groupLabel = (code: string) => (code ? code.charAt(0).toUpperCase() + code.slice(1).toLowerCase() : 'No group');
 
@@ -402,7 +404,7 @@ export class SalesIndicators implements OnModuleInit {
       sums.set(key, sums.get(key)!.add(x.balance));
     }
     return {
-      data: chart('money', 'Balance due', AGING_BUCKETS.map((b) => b.label), [{ name: 'Balance due', data: AGING_BUCKETS.map((b) => sums.get(b.key)!) }], { better: 'down' }),
+      data: chart('money', 'Balance due', AGING_BUCKETS.map((b) => b.label), [{ name: 'Balance due', data: AGING_BUCKETS.map((b) => sums.get(b.key)!) }], { better: 'down', tones: AGING_BUCKETS.map((b) => AGING_TONE[b.tone]) }),
       note: `Balance due ${toRmText(sum(open.map((x) => x.balance)))} on ${plural(open.length, 'invoice', 'invoices')}, after deposits, credits and payments.`,
     };
   }

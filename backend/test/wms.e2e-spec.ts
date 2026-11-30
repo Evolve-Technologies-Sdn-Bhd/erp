@@ -186,14 +186,27 @@ describe('WMS read-only view (end to end, fake WMS)', () => {
     });
 
     const board = await api.get<any>('wms/dashboard/board', 'ADM');
-    expect(board.cards.map((c: any) => c.key)).toEqual(['wms.recent_receiving', 'wms.needs_attention', 'wms.units_by_warehouse']);
+    expect(board.cards.map((c: any) => c.key)).toEqual([
+      'wms.movement',
+      'wms.stock_health',
+      'wms.units_by_warehouse',
+      'wms.units_by_group',
+      'wms.tags_by_status',
+      'wms.needs_attention',
+      'wms.waiting_to_ship',
+      'wms.top_items',
+      'wms.recent_receiving',
+    ]);
+    expect(board.cards.every((c: any) => c.failed === null)).toBe(true);
     const card = (b: any, key: string) => b.cards.find((c: any) => c.key === key);
-    expect(card(board, 'wms.units_by_warehouse').data.rows).toEqual([expect.objectContaining({ key: 'WH-A', value: '2.0000' }), expect.objectContaining({ key: 'WH-B', value: '2.0000' })]);
+    expect(card(board, 'wms.units_by_warehouse').data).toMatchObject({ kind: 'chart', categories: ['WH-A', 'WH-B'], series: [{ data: ['2', '2'] }], total: '4' });
     expect(card(board, 'wms.needs_attention').data.items[0].title).toContain('WMS-EMPTY');
 
     const before = seen.length;
-    const saved = await api.call('PUT', 'wms/dashboard/board', 'ADM', { cols: 3, cards: ['wms.top_items', 'wms.waiting_to_ship'] });
+    const items = [{ key: 'wms.top_items', x: 0, y: 0, w: 6, h: 4, view: 'donut' }, { key: 'wms.waiting_to_ship', x: 6, y: 0, w: 6, h: 4 }];
+    const saved = await api.call('PUT', 'wms/dashboard/board', 'ADM', { items });
     expect(saved.status).toBe(200);
+    expect((saved.body as any).items).toEqual(items);
     expect((saved.body as any).cards.map((c: any) => c.key)).toEqual(['wms.top_items', 'wms.waiting_to_ship']);
     expect(seen.slice(before).every((r) => r.method === 'GET')).toBe(true);
     expect((await api.call('DELETE', 'wms/dashboard/board', 'ADM')).status).toBe(200);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ExternalLink } from '@lucide/vue'
-import DashboardBoard from '@/components/erp/DashboardBoard.vue'
+import ChartBoard from '@/components/erp/charts/ChartBoard.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
 import NoticeBanner from '@/components/erp/NoticeBanner.vue'
 import { wmsApi } from '../api/wms'
@@ -47,7 +47,7 @@ const updated = computed(() => (data.value?.source.stale ? 'These are the last f
 <template>
   <!-- A tile per screen -->
   <div class="flex items-start justify-between gap-4">
-    <div data-tour="home:tiles" class="flex flex-wrap gap-4">
+    <div data-tour="home:tiles" class="min-w-0 flex-1">
       <RouterLink
         v-for="(item, i) in TILES"
         :key="item.key"
@@ -67,7 +67,7 @@ const updated = computed(() => (data.value?.source.stale ? 'These are the last f
   <NoticeBanner v-if="failed || data?.source.stale" kind="warning">The WMS cannot be reached right now. {{ updated }}</NoticeBanner>
   <NoticeBanner v-else data-tour="wms:read-only" kind="info"><strong>Read only.</strong> This comes from the WMS. Changes are made there, by scan or on its website.</NoticeBanner>
 
-  <DashboardBoard path="/wms/dashboard/board">
+  <ChartBoard path="/wms/dashboard/board">
     <template #kpis>
       <div v-if="failed" class="erp-card flex items-center justify-between px-5 py-4 text-[13px]">
         <span>The cards could not be loaded.</span>
@@ -80,5 +80,5 @@ const updated = computed(() => (data.value?.source.stale ? 'These are the last f
         <KpiCard label="Waiting to ship" :value="data?.kpis.toShip.count ?? ''" :sub="subs?.ship" to="/wms/shipping?status=pending" :loading="loading" />
       </div>
     </template>
-  </DashboardBoard>
+  </ChartBoard>
 </template>

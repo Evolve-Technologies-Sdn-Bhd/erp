@@ -72,6 +72,11 @@ export class WmsQuery {
     return this.wms.get<WmsTagRow[]>('epc');
   }
 
+  /** Every tag as the WMS lists it, for the home's charts of units in, out and by status. */
+  async allTags(): Promise<WmsTagRow[]> {
+    return (await this.tags()).data;
+  }
+
   async inventory(ctx: RequestContext, q: Paging) {
     const [products, tags, warehouses, categories] = await Promise.all([
       this.wms.get<WmsProduct[]>('product'),

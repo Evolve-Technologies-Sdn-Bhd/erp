@@ -326,3 +326,31 @@ export function statusCounts(rows: { statusKey: string }[], keys: string[]): Sta
   for (const key of keys) counts[key] = rows.filter((r) => r.statusKey === key).length;
   return counts;
 }
+
+// ---- W00 home charts -----------------------------------------------------------------------------------------------
+
+/** Units scanned in and shipped out in each month given ("2026-09" …): one tag is one unit, by its own dates. */
+export function movementByMonth(tags: Pick<WmsTagRow, 'inboundDate' | 'outboundDate'>[], months: string[]): { in: number[]; out: number[] } {
+  const at = new Map(months.map((m, i) => [m, i]));
+  const inbound = months.map(() => 0);
+  const outbound = months.map(() => 0);
+  for (const t of tags) {
+    const i = t.inboundDate ? at.get(t.inboundDate.slice(0, 7)) : undefined;
+    if (i !== undefined) inbound[i]! += 1;
+    const o = t.outboundDate ? at.get(t.outboundDate.slice(0, 7)) : undefined;
+    if (o !== undefined) outbound[o]! += 1;
+  }
+  return { in: inbound, out: outbound };
+}
+
+/** Units by where their tag stands (in the warehouse, reserved, shipped …), in the EPC lookup's order; none left out. */
+export function tagsByState(tags: Pick<WmsTagRow, 'status'>[]): { label: string; units: number }[] {
+  const counts = new Map<string, number>();
+  for (const t of tags) counts.set(t.status, (counts.get(t.status) ?? 0) + 1);
+  const known = Object.keys(EPC_STATE).filter((k) => counts.has(k)).map((k) => ({ label: EPC_STATE[k]!.label, units: counts.get(k)! }));
+  const other = [...counts].filter(([k]) => !EPC_STATE[k]).map(([k, n]) => ({ label: k, units: n }));
+  return [...known, ...other];
+}
+
+/** Items by how their stock stands, in the order that needs action first. */
+export const STOCK_STATE_ORDER: StockState[] = ['OUT', 'LOW', 'NOT_IN_ERP', 'IN_STOCK'];

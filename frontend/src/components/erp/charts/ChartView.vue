@@ -6,7 +6,7 @@ import type { ChartData, ChartView } from '@/api/boards'
 import { useTheme } from '@/composables/useTheme'
 import BarList from './BarList.vue'
 import CartesianChart from './CartesianChart.vue'
-import { OTHER, categorical, inkOf, moduleColor, themeStops } from './chartKit'
+import { OTHER, TONE_COLOR, categorical, inkOf, moduleColor, themeStops } from './chartKit'
 import DonutChart from './DonutChart.vue'
 import { changeOf, fmtBare, fmtValue, monthLabel } from './format'
 import GaugeChart from './GaugeChart.vue'
@@ -55,7 +55,9 @@ const defs = computed<SeriesDef[]>(() => {
 })
 const partColors = computed(() => {
   const shades = categorical(props.data.categories.length, dark.value)
-  return props.data.categories.map((c, i) => (c === OTHER ? ink.value.other : shades[i]!))
+  const tones = props.data.tones
+  const meaning = TONE_COLOR[dark.value ? 'dark' : 'light']
+  return props.data.categories.map((c, i) => (tones?.[i] ? meaning[tones[i]!] : c === OTHER ? ink.value.other : shades[i]!))
 })
 const isEmpty = computed(() => {
   if (props.view === 'gauge' || props.view === 'number') return false
