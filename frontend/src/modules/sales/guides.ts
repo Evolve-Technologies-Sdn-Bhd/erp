@@ -163,7 +163,7 @@ const HOUSEHOLD_ORDER: Tour = {
       wait: { kind: 'appear', selector: '[data-tour="so:line"]' },
       waiting: 'Waiting for the package on the order.',
       title: 'Put it on the order',
-      text: 'Click Add package.',
+      text: 'Click Add to order.',
     },
     {
       target: 'so:lines',

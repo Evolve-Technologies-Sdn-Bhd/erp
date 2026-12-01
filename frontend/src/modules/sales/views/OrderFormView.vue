@@ -1541,6 +1541,7 @@ const viewRows = computed<ViewRow[]>(() => {
       v-model:visible="packagePickerOpen"
       :context="`${order?.docNo ?? 'New order'}${form.customer ? ` · ${form.customer.name}` : ''}`"
       :doc-date="form.docDate || today"
+      :terms-label="fieldForm ? 'Description' : 'Terms'"
       @add="addPackage"
     />
   </template>

@@ -19,6 +19,7 @@ import { useSession } from '@/composables/useSession'
 import { formatDate, formatMoney, formatPrice, formatQty } from '@/utils/format'
 import { coreLookupsApi, corePackagesApi, corePriceListsApi } from '../api/core'
 import type { GiftRule, ItemFormOptions, PackageAction, PackageDetail, PackageInput, SellableItemOption } from '../types'
+import { coreInventoryMenu } from '../inventoryMenu'
 import { PACKAGE_STATUS_GROUP } from './packages'
 
 /** C16 · Package: its items, one price, and a free gift (CorePackageForm.html) */
@@ -445,10 +446,10 @@ const savedLine = (i: number, l: Line) => {
           <p class="m-0 text-xs text-erp-muted">A gift is added to the order at RM 0.00 and prints as Free, so its stock still goes out on the delivery order.</p>
         </section>
 
-        <!-- Terms -->
+        <!-- Terms (called Description where Core is the Inventory menu, 1 Dec 2026: a client's wording) -->
         <section data-tour="pkg:terms" class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
-          <h2 class="m-0 text-[15px] font-bold">Terms shown to customers</h2>
-          <FormField label="What the package includes, its warranty and conditions" for="terms" :error="errors.terms">
+          <h2 class="m-0 text-[15px] font-bold">{{ coreInventoryMenu() ? 'Description' : 'Terms shown to customers' }}</h2>
+          <FormField :label="coreInventoryMenu() ? 'What the package includes, its warranty and conditions, shown to customers' : 'What the package includes, its warranty and conditions'" for="terms" :error="errors.terms">
             <textarea
               id="terms"
               v-model="form.terms"

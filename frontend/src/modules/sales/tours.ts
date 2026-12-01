@@ -279,7 +279,7 @@ const HOUSEHOLD_ORDER: Tour = {
       page: { path: '^/sales/orders/new$' },
       wait: { kind: 'appear', selector: '[data-tour="package-picker"]' },
       title: 'Add a package',
-      text: 'Click Add package. In the window, pick a category and a package: its picture, what it includes and its warranty show. Pick the free gift, then click Add package.',
+      text: 'Click Add package. In the window, pick a category and a package: its picture, what it includes and its warranty show. Pick the free gift, then click Add to order.',
       why: 'The price always comes from the system, never from a poster.',
     },
     {
@@ -287,8 +287,8 @@ const HOUSEHOLD_ORDER: Tour = {
       page: { path: '^/sales/orders/new$' },
       wait: { kind: 'appear', selector: '[data-tour="so:line"]' },
       waiting: 'Waiting for the package on the order.',
-      title: 'Pick a package, then Add package',
-      text: 'Pick a category and a package, choose the free gift, keep Sets at 1 and click Add package.',
+      title: 'Pick a package, then Add to order',
+      text: 'Pick a category and a package, choose the free gift, keep Sets at 1 and click Add to order. Press + on more cards to add several at once.',
     },
     {
       target: 'so:lines',
