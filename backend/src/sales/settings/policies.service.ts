@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { RequestContext } from '../../platform/context/request-context';
 import { ConfigurationError, ValidationFailedError } from '../../platform/http/errors';
+import { ClockService } from '../../platform/clock/clock.service';
+import { formatProblem, periodKeyFor } from '../../platform/numbering/numbering.rules';
 import { NumberingService } from '../../platform/numbering/numbering.service';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import type { AddOrderTypeDto, SaveCreditControlDto, SaveDocumentTypesDto, SaveSalesFlowDto } from './dto/settings.dto';
@@ -49,6 +51,7 @@ export class SalesPoliciesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly numbering: NumberingService,
+    private readonly clock: ClockService,
   ) {}
 
   private async setting(tenantId: string) {
@@ -208,11 +211,29 @@ export class SalesPoliciesService {
     const before = await this.prisma.sysNumberSequence.findMany({ where: { tenantId: ctx.tenantId, module: 'sales' } });
     const unknown = dto.sequences.find((s) => !before.some((b) => b.docType === s.docType));
     if (unknown) throw ValidationFailedError.field('sequences', `${unknown.docType} is not a Sales document.`);
-    const changes = numberingChanges(before, dto.sequences);
+    const shown = (b: (typeof before)[number]) => b.format ?? `${b.prefix}{${'#'.repeat(b.digits)}}`;
+    const problems = dto.sequences.flatMap((s) => {
+      const b = before.find((x) => x.docType === s.docType)!;
+      const problem = formatProblem(s.format ?? shown(b), s.resetEvery);
+      return problem && (s.format !== undefined && s.format !== shown(b) || s.resetEvery !== b.resetEvery) ? [{ field: `format.${s.docType}`, message: `${b.name}: ${problem}` }] : [];
+    });
+    if (problems.length) throw new ValidationFailedError(problems);
+    const changes = numberingChanges(before.map((b) => ({ ...b, format: shown(b) })), dto.sequences);
     if (changes.length) {
+      const period = periodKeyFor('MONTH', this.clock.today());
       await this.prisma.$transaction(async (tx) => {
         for (const s of dto.sequences) {
-          await tx.sysNumberSequence.update({ where: { tenantId_docType: { tenantId: ctx.tenantId, docType: s.docType } }, data: { resetEvery: s.resetEvery, perBranch: s.perBranch } });
+          const b = before.find((x) => x.docType === s.docType)!;
+          await tx.sysNumberSequence.update({
+            where: { tenantId_docType: { tenantId: ctx.tenantId, docType: s.docType } },
+            data: {
+              resetEvery: s.resetEvery,
+              perBranch: s.perBranch,
+              ...(s.format !== undefined && s.format !== shown(b) && { format: s.format }),
+              // Turned to monthly: carry on counting this month, so numbers already given this month never come again.
+              ...(s.resetEvery === 'MONTH' && b.resetEvery !== 'MONTH' && { periodKey: period }),
+            },
+          });
         }
         await this.logChanges(tx, ctx, 'DOCUMENT_TYPES', changes);
       });

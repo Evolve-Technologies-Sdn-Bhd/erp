@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { APPROVER_ROLES, CREDIT_ACTIONS, CREDIT_DOCS, EXCLUSION_REASONS } from '../settings.rules';
 
@@ -75,6 +75,13 @@ export class SequenceDto {
 
   @IsBoolean()
   perBranch!: boolean;
+
+  /** The numbering format, e.g. TI{BR}{YYMM}{####} (1 Dec 2026). Not sent: kept as it is. Checked in formatProblem. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @IsString()
+  @MaxLength(40)
+  format?: string;
 }
 
 export class SaveDocumentTypesDto {

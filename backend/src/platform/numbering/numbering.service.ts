@@ -14,7 +14,7 @@ interface SequenceRow {
   periodKey: string | null;
 }
 
-/** Where a number is being given: the document date decides the month, the branch fills {BR}. */
+/** Where a number is being given: the document date decides the month, the branch's document prefix fills {BR}. */
 export interface NumberingOptions {
   date?: string;
   branchCode?: string | null;
@@ -50,7 +50,7 @@ export class NumberingService {
     const date = options.date ?? this.clock.today();
     const step = nextInSequence({ nextValue: Number(seq.nextValue), resetEvery: seq.resetEvery, periodKey: seq.periodKey }, date);
     await tx.sysNumberSequence.update({ where: { id: seq.id }, data: { nextValue: step.storeNext, periodKey: step.storePeriod } });
-    return this.format(seq, step.value, date, options.branchCode);
+    return this.format(seq, step.value, date, await this.branchPrefix(tx, tenantId, seq.format, options.branchCode));
   }
 
   /** The number the next save will get, for display only (Document types screen). Does not reserve it. */
@@ -59,7 +59,18 @@ export class NumberingService {
     if (!seq) return null;
     const date = options.date ?? this.clock.today();
     const value = periodKeyFor(seq.resetEvery, date) !== null && seq.periodKey !== periodKeyFor(seq.resetEvery, date) ? 1 : seq.nextValue;
-    return this.format(seq, value, date, options.branchCode ?? 'BR');
+    const branch = options.branchCode ?? (await this.prisma.sysBranch.findFirst({ where: { tenantId, parentId: null }, orderBy: { code: 'asc' }, select: { code: true } }))?.code;
+    return this.format(seq, value, date, (await this.branchPrefix(this.prisma, tenantId, seq.format, branch)) ?? 'BR');
+  }
+
+  /**
+   * What {BR} stands for (1 Dec 2026): the branch's document prefix (Configuration › Branches), else its code. Only
+   * looked up when the format uses {BR}.
+   */
+  private async branchPrefix(db: Pick<Tx, 'sysBranch'>, tenantId: string, format: string | null, branchCode?: string | null): Promise<string | null | undefined> {
+    if (!format?.includes('{BR}') || !branchCode) return branchCode;
+    const branch = await db.sysBranch.findFirst({ where: { tenantId, code: branchCode }, select: { docPrefix: true } });
+    return branch?.docPrefix || branchCode;
   }
 
   private format(seq: Pick<SequenceRow, 'prefix' | 'digits' | 'format'>, value: number, date: string, branchCode?: string | null): string {

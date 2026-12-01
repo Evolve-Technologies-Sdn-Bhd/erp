@@ -77,16 +77,17 @@ export function creditChanges(
   return out;
 }
 
-/** "Enquiry: restart Never → Every month", "Delivery order: separate per branch Yes → No". */
+/** "Enquiry: restart Never → Every month", "Delivery order: separate per branch Yes → No", "Invoice: format INV-{####} → TI{BR}{YYMM}{####}". */
 export function numberingChanges(
-  before: { docType: string; name: string; resetEvery: string; perBranch: boolean }[],
-  after: { docType: string; resetEvery: string; perBranch: boolean }[],
+  before: { docType: string; name: string; resetEvery: string; perBranch: boolean; format?: string }[],
+  after: { docType: string; resetEvery: string; perBranch: boolean; format?: string }[],
 ): string[] {
   const restart = (v: string) => (v === 'MONTH' ? 'Every month' : 'Never');
   const out: string[] = [];
   for (const a of after) {
     const b = before.find((x) => x.docType === a.docType);
     if (!b) continue;
+    if (a.format !== undefined && b.format !== undefined && a.format !== b.format) out.push(`${b.name}: format ${b.format} → ${a.format}`);
     if (b.resetEvery !== a.resetEvery) out.push(`${b.name}: restart ${restart(b.resetEvery)} → ${restart(a.resetEvery)}`);
     if (b.perBranch !== a.perBranch) out.push(`${b.name}: separate per branch ${b.perBranch ? 'Yes' : 'No'} → ${a.perBranch ? 'Yes' : 'No'}`);
   }

@@ -17,27 +17,33 @@ const toast = useToast()
 const { can } = useSession()
 
 const data = ref<DocumentTypesData | null>(null)
-const rows = ref<{ docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean }[]>([])
+const rows = ref<{ docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string }[]>([])
+const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 const canManage = computed(() => can('sales.settings.manage'))
 
+const shape = (s: { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string }) => ({ docType: s.docType, resetEvery: s.resetEvery, perBranch: s.perBranch, format: s.format })
 function reset() {
-  rows.value = (data.value?.sequences ?? []).map((s) => ({ docType: s.docType, resetEvery: s.resetEvery, perBranch: s.perBranch }))
+  rows.value = (data.value?.sequences ?? []).map(shape)
+  errors.value = {}
 }
 onMounted(async () => {
   data.value = await salesSettingsApi.documentTypes()
   reset()
 })
-const dirty = computed(() => JSON.stringify(rows.value) !== JSON.stringify((data.value?.sequences ?? []).map((s) => ({ docType: s.docType, resetEvery: s.resetEvery, perBranch: s.perBranch }))))
+const dirty = computed(() => JSON.stringify(rows.value.map((r) => ({ ...r, format: r.format.trim().toUpperCase() }))) !== JSON.stringify((data.value?.sequences ?? []).map(shape)))
 const rowOf = (docType: string) => rows.value.find((r) => r.docType === docType)!
 
 async function save() {
   saving.value = true
+  errors.value = {}
   try {
     const result = await salesSettingsApi.saveDocumentTypes(rows.value)
     data.value = result
     reset()
     toast.add({ severity: 'success', summary: result.saved?.length ? 'Numbering saved' : 'Nothing changed', detail: result.saved?.join(' · '), life: 4500 })
+  } catch (error) {
+    if (error instanceof ApiError) errors.value = error.fieldErrors
   } finally {
     saving.value = false
   }
@@ -86,7 +92,18 @@ async function addType() {
         <tbody>
           <tr v-for="s in data.sequences" :key="s.docType">
             <td class="font-bold">{{ s.name }}</td>
-            <td class="font-mono text-xs">{{ s.format }}</td>
+            <td class="w-[230px]">
+              <input
+                v-if="canManage"
+                v-model="rowOf(s.docType).format"
+                class="erp-input font-mono text-xs uppercase"
+                maxlength="40"
+                :aria-label="`${s.name}, format`"
+                :aria-invalid="Boolean(errors[`format.${s.docType}`])"
+              />
+              <span v-else class="font-mono text-xs">{{ s.format }}</span>
+              <p v-if="errors[`format.${s.docType}`]" class="m-0 mt-1 text-xs text-note-error-text" role="alert">{{ errors[`format.${s.docType}`] }}</p>
+            </td>
             <td class="font-mono text-xs">{{ s.nextNumber ?? '—' }}</td>
             <td class="w-[170px]">
               <select v-model="rowOf(s.docType).resetEvery" class="erp-input" :disabled="!canManage" :aria-label="`${s.name}, restart`">
@@ -129,10 +146,10 @@ async function addType() {
         <div class="flex flex-col gap-1 text-[13px]">
           <div class="flex justify-between"><code>{YYMM}</code><span class="text-erp-subtle">year and month, e.g. 2609</span></div>
           <div class="flex justify-between"><code>{YYYY}</code><span class="text-erp-subtle">full year, e.g. 2026</span></div>
-          <div class="flex justify-between"><code>{BR}</code><span class="text-erp-subtle">branch code, e.g. PG</span></div>
+          <div class="flex justify-between"><code>{BR}</code><span class="text-erp-subtle">the branch's document prefix, e.g. JH</span></div>
           <div class="flex justify-between"><code>{####}</code><span class="text-erp-subtle">running number, 4 digits</span></div>
         </div>
-        <p class="m-0 text-xs text-erp-muted">Changing a format affects new documents only. Existing numbers never change.</p>
+        <p class="m-0 text-xs text-erp-muted">Changing a format affects new documents only. Existing numbers never change, and the running number carries on. Each branch's document prefix is set in Configuration › Branches. Next number shows the main branch.</p>
         <template v-if="data.history.length">
           <span class="mt-2 text-xs font-semibold tracking-wide text-erp-muted uppercase">Recent changes</span>
           <div v-for="h in data.history.slice(0, 5)" :key="h.id" class="text-xs text-erp-subtle">{{ h.message }} · {{ h.userName }}</div>
