@@ -202,7 +202,7 @@ const tenantName = computed(() => session.state.tenantName || 'the company')
             </select>
           </FormField>
           <FormField label="Document prefix" for="docPrefix" :error="errors.docPrefix">
-            <input id="docPrefix" v-model="form.docPrefix" class="erp-input uppercase" maxlength="10" :placeholder="form.code || 'Same as the code'" :disabled="!editable" />
+            <input id="docPrefix" v-model="form.docPrefix" class="erp-input uppercase" maxlength="10" :placeholder="form.code || 'Same as the code'" :disabled="!editable" title="Fills {BR} in document numbers. Branches in one area may share it." />
           </FormField>
           <FormField label="Address" for="address" :error="errors.address" class="col-span-3">
             <textarea id="address" v-model="form.address" class="erp-input min-h-[58px] resize-y" rows="2" maxlength="500" :disabled="!editable" />

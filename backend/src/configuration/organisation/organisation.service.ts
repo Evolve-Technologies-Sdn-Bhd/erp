@@ -248,7 +248,11 @@ export class OrganisationService {
     };
   }
 
-  /** The picked company is there (and active when it changes), the parent fits (rule 6), and the prefix is free. */
+  /**
+   * The picked company is there (and active when it changes) and the parent fits (rule 6). Branches may share a document
+   * prefix (1 Dec 2026: branches in one area number alike): each document type has one running number for the company,
+   * so numbers never repeat.
+   */
   private async check(ctx: RequestContext, before: SysBranch | null, dto: BranchFields & { code?: string }, errors: FieldError[]) {
     const tenantId = ctx.tenantId;
     const [company, branches] = await Promise.all([
@@ -258,9 +262,6 @@ export class OrganisationService {
     if (!company || (!company.isActive && company.id !== before?.legalEntityId)) errors.push({ field: 'legalEntityId', message: 'Pick an active company.' });
     const parentProblem = company ? parentError(before?.id ?? null, dto.parentId ?? null, company.id, branches) : null;
     if (parentProblem) errors.push({ field: 'parentId', message: parentProblem });
-    const prefix = dto.docPrefix ?? before?.code ?? dto.code;
-    const clash = branches.find((b) => b.id !== before?.id && (b.docPrefix ?? b.code) === prefix);
-    if (prefix && clash) errors.push({ field: 'docPrefix', message: `${prefix} is already the document prefix of ${clash.name}.` });
     return { company: company ?? { code: '', legalName: '', isActive: false }, parent: branches.find((b) => b.id === dto.parentId) ?? null };
   }
 }

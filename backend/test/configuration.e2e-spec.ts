@@ -224,14 +224,12 @@ describe('Configuration (end to end)', () => {
       await api.prisma.sysUserBranch.deleteMany({ where: { tenantId: TENANT_ID, branchId: hq.id, user: { code: { in: ['LWJ', 'TWL'] } } } });
     });
 
-    it('adds a branch under HQ, refusing a taken code or prefix and a loop', async () => {
+    it('adds a branch under HQ, refusing a taken code and a loop', async () => {
       const kl = { code: 'KL', name: 'Kuala Lumpur showroom', legalEntityId: clb.id, parentId: await branchId('HQ'), docPrefix: null, address: null, phone: null, email: null, myinvoisBranchName: null };
       const taken = await api.call('POST', 'config/branches', 'ADM', { ...kl, code: 'PNG', docPrefix: 'PNG' });
       expect(taken.status).toBe(400);
-      expect(taken.body.errors).toEqual([
-        { field: 'code', message: 'PNG is already a branch code.' },
-        { field: 'docPrefix', message: 'PNG is already the document prefix of Penang Branch.' },
-      ]);
+      // A shared document prefix is allowed (1 Dec 2026): only the code is refused.
+      expect(taken.body.errors).toEqual([{ field: 'code', message: 'PNG is already a branch code.' }]);
       const created = await api.call('POST', 'config/branches', 'ADM', kl);
       expect(created.status).toBe(201);
       expect(created.body).toMatchObject({ code: 'KL', docPrefix: 'KL', isActive: true, refusals: { deactivate: null } });
