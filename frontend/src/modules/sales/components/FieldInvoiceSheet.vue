@@ -103,9 +103,9 @@ const totals = computed(() => {
     <div class="min-w-0 leading-snug">
       <div class="text-[15px] font-bold uppercase">{{ company?.legalName ?? inv.print.companyName }}</div>
       <div v-if="company?.registrationNo">({{ company.registrationNo }})</div>
-      <div v-for="(l, n) in lines(company?.address)" :key="n" class="uppercase">{{ l }}</div>
-      <div v-if="company?.phone">Tel: {{ company.phone }}</div>
-      <div v-if="company?.email">email: {{ company.email }}</div>
+      <div v-for="(l, n) in lines(company?.branchAddress || company?.address)" :key="n" class="uppercase">{{ l }}</div>
+      <div v-if="company?.branchPhone || company?.phone">Tel: {{ company.branchPhone || company.phone }}</div>
+      <div v-if="company?.branchEmail || company?.email">email: {{ company.branchEmail || company.email }}</div>
       <div v-if="company?.salesTaxNo">SST no: {{ company.salesTaxNo }}</div>
       <div v-if="!company" class="text-erp-muted">Company details come from Configuration › Company.</div>
     </div>

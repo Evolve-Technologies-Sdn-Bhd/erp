@@ -4,8 +4,7 @@ import { ConfigurationError, ValidationFailedError } from '../../platform/http/e
 import { ClockService } from '../../platform/clock/clock.service';
 import { formatProblem, periodKeyFor } from '../../platform/numbering/numbering.rules';
 import { NumberingService } from '../../platform/numbering/numbering.service';
-import { INVOICE_LAYOUTS } from '../invoices/invoice.rules';
-import { SAL_DOC_TYPE } from '../shared/sales.constants';
+import { PRINT_LAYOUTS } from '../shared/print-layout.rules';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import type { AddOrderTypeDto, SaveCreditControlDto, SaveDocumentTypesDto, SaveSalesFlowDto } from './dto/settings.dto';
 import { daysChange, flowChanges, FLOW_SWITCHES, rangeChange, type FlowSwitches } from './sales-flow.rules';
@@ -203,7 +202,7 @@ export class SalesPoliciesService {
         resetEvery: s.resetEvery,
         perBranch: s.perBranch,
         printTemplate: s.printTemplate,
-        printTemplates: s.docType === SAL_DOC_TYPE.INVOICE ? INVOICE_LAYOUTS.map((l) => l.name) : null,
+        printTemplates: PRINT_LAYOUTS[s.docType]?.map((l) => l.name) ?? null,
       }))),
       orderTypes: orderTypes.map((t) => ({ code: t.code, name: t.name, meaning: t.meaning, isDefault: t.isDefault, isActive: t.isActive })),
       history,
@@ -223,7 +222,7 @@ export class SalesPoliciesService {
     for (const s of dto.sequences) {
       const b = before.find((x) => x.docType === s.docType)!;
       if (s.printTemplate === undefined || s.printTemplate === b.printTemplate) continue;
-      if (s.docType !== SAL_DOC_TYPE.INVOICE || !INVOICE_LAYOUTS.some((l) => l.name === s.printTemplate)) problems.push({ field: `printTemplate.${s.docType}`, message: `${b.name}: pick a print template from the list.` });
+      if (!PRINT_LAYOUTS[s.docType]?.some((l) => l.name === s.printTemplate)) problems.push({ field: `printTemplate.${s.docType}`, message: `${b.name}: pick a print template from the list.` });
     }
     if (problems.length) throw new ValidationFailedError(problems);
     const changes = numberingChanges(before.map((b) => ({ ...b, format: shown(b) })), dto.sequences);

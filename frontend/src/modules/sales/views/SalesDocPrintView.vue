@@ -9,7 +9,8 @@ import { useSession } from '@/composables/useSession'
 import { useViewBranch } from '@/composables/useViewBranch'
 import { formatDate, formatMoney, formatPrice, formatQty } from '@/utils/format'
 import { salesDeliveriesApi, salesOrdersApi, salesProformasApi, salesQuotationsApi } from '../api/sales'
-import type { DeliveryDetail, OrderDetail, ProformaDetail, QuotationDetail } from '../types'
+import FieldOrderSheet from '../components/FieldOrderSheet.vue'
+import type { DeliveryDetail, InvoiceLayout, OrderDetail, ProformaDetail, QuotationDetail } from '../types'
 
 /**
  * Print preview of a quotation (S09), sales order (S11), delivery order (S16) or proforma (S22) on A4, laid out like
@@ -43,14 +44,22 @@ const BACK: Record<Kind, { path: string; label: string }> = {
 
 const doc = ref<Doc | null>(null)
 const options = ref({ signature: true, discount: true })
+/** Sales order only (1 Dec 2026): the layout Document Types opens with, and the title it prints under. */
+const layout = ref<InvoiceLayout>('STANDARD')
+const orderTitle = ref<'order' | 'proforma'>('order')
 
 onMounted(async () => {
   const id = String(route.params.id)
   if (kind === 'quotation') doc.value = { kind, d: await salesQuotationsApi.get(id) }
   else if (kind === 'delivery') doc.value = { kind, d: await salesDeliveriesApi.get(id) }
   else if (kind === 'proforma') doc.value = { kind, d: await salesProformasApi.get(id) }
-  else doc.value = { kind, d: await salesOrdersApi.get(id) }
+  else {
+    const d = await salesOrdersApi.get(id)
+    doc.value = { kind, d }
+    layout.value = d.print.layout
+  }
 })
+const fieldOrder = computed(() => (doc.value?.kind === 'order' && layout.value === 'FIELD' ? doc.value.d : null))
 
 const split = (text: string | null | undefined) => (text ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const days = (n: number) => `${n} days`
@@ -321,12 +330,30 @@ async function email() {
     @email="email"
   >
     <template #options>
+      <template v-if="doc?.kind === 'order'">
+        <label class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+          Layout
+          <select v-model="layout" class="erp-input text-[13px] text-erp-text">
+            <option v-for="l in doc.d.print.layouts" :key="l.key" :value="l.key">{{ l.name }}</option>
+          </select>
+        </label>
+        <label v-if="layout === 'FIELD'" class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+          Title
+          <select v-model="orderTitle" class="erp-input text-[13px] text-erp-text">
+            <option value="order">Sales order</option>
+            <option value="proforma">Proforma invoice</option>
+          </select>
+        </label>
+        <p v-if="layout === 'FIELD' && orderTitle === 'proforma'" class="m-0 text-xs text-erp-muted">
+          The same order, titled Proforma invoice for the customer to pay, with a note that their signature is not required. It is not a Proforma document.
+        </p>
+      </template>
       <span class="font-bold">Include</span>
       <div class="flex flex-col">
         <div class="flex items-center justify-between border-b border-erp-row py-2">
           <span>Signature lines</span><SwitchToggle v-model="options.signature" label="Signature lines" />
         </div>
-        <div v-if="anyDiscount" class="flex items-center justify-between border-b border-erp-row py-2">
+        <div v-if="anyDiscount || fieldOrder" class="flex items-center justify-between border-b border-erp-row py-2">
           <span>Discount column</span><SwitchToggle v-model="options.discount" label="Discount column" />
         </div>
       </div>
@@ -337,8 +364,9 @@ async function email() {
       <p class="m-0 mt-auto text-xs text-erp-muted">Layouts are set up in Operation Policies › Document Types.</p>
     </template>
 
+    <FieldOrderSheet v-if="fieldOrder" :order="fieldOrder" :proforma="orderTitle === 'proforma'" :options="options" />
     <PrintSheet
-      v-if="doc"
+      v-else-if="doc"
       :company="state.tenantName || 'Zora Pro ERP'"
       :title="title"
       :doc-no="docNo"

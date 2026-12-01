@@ -28,7 +28,7 @@ const shape = (s: DocumentTypesData['sequences'][number]): Row => ({
   resetEvery: s.resetEvery,
   perBranch: s.perBranch,
   format: s.format,
-  // Only the invoice picks its printout (Tax invoice or Field sales).
+  // The invoice and the sales order pick their printout (standard or Field sales).
   ...(s.printTemplates && { printTemplate: s.printTemplate ?? s.printTemplates[0] }),
 })
 function reset() {
@@ -162,6 +162,7 @@ async function addType() {
         <div class="flex flex-col gap-1 text-[13px]">
           <div class="flex justify-between"><code>{YYMM}</code><span class="text-erp-subtle">year and month, e.g. 2609</span></div>
           <div class="flex justify-between"><code>{YYYY}</code><span class="text-erp-subtle">full year, e.g. 2026</span></div>
+          <div class="flex justify-between"><code>{MM}</code><span class="text-erp-subtle">month, e.g. 09</span></div>
           <div class="flex justify-between"><code>{BR}</code><span class="text-erp-subtle">the branch's document prefix, e.g. JH</span></div>
           <div class="flex justify-between"><code>{####}</code><span class="text-erp-subtle">running number, 4 digits</span></div>
         </div>

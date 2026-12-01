@@ -157,9 +157,14 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
   async findCompanyOfBranch(tenantId: string, branchCode: string): Promise<MdCompany | null> {
     const branch = await this.prisma.sysBranch.findFirst({
       where: { tenantId, code: branchCode },
-      select: { legalEntity: { select: { legalName: true, registrationNo: true, tin: true, salesTaxNo: true, serviceTaxNo: true, address: true, phone: true, email: true, bankName: true, bankAccountNo: true, paymentNote: true } } },
+      select: {
+        address: true,
+        phone: true,
+        email: true,
+        legalEntity: { select: { legalName: true, registrationNo: true, tin: true, salesTaxNo: true, serviceTaxNo: true, address: true, phone: true, email: true, bankName: true, bankAccountNo: true, paymentNote: true } },
+      },
     });
-    return branch?.legalEntity ?? null;
+    return branch ? { ...branch.legalEntity, branchAddress: branch.address, branchPhone: branch.phone, branchEmail: branch.email } : null;
   }
 
   async listSuppliers(tenantId: string, codes?: string[]): Promise<MdSupplier[]> {

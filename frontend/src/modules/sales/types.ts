@@ -149,6 +149,8 @@ export interface OrderLine {
   /** ITEM, PACKAGE (an item of a package) or GIFT (phase 5). */
   lineKind: 'ITEM' | 'PACKAGE' | 'GIFT'
   package: OrderLinePackage | null
+  /** The item's description from Core (1 Dec 2026), for the field sales printout; not sent on quotations. */
+  description?: string | null
 }
 
 /** A voucher on a sales order (phase 5): typed number, amount off before tax, the tax it lowers. */
@@ -330,6 +332,8 @@ export interface OrderDetail {
   credit: { result: string | null; snapshot: CreditSnapshot | null; live: boolean; needsApproval: boolean; blocked: boolean; approverRole: string | null }
   /** Official receipts (phase 5): null while the company does not use them. */
   payments: OrderPayments | null
+  /** For the printout (1 Dec 2026): the layout Document Types opens with, the company and the branch's prefix. */
+  print: { layout: InvoiceLayout; layouts: { key: InvoiceLayout; name: string }[]; company: InvoiceCompany | null; customerPhone: string | null; branchPrefix: string }
   /** The price range (phase 5): lines priced outside it need the Sales Manager before release. */
   price: {
     rangeOn: boolean
@@ -927,6 +931,10 @@ export interface InvoiceCompany {
   bankName: string | null
   bankAccountNo: string | null
   paymentNote: string | null
+  /** The branch's own address and contacts, printed in place of the company's when set. */
+  branchAddress: string | null
+  branchPhone: string | null
+  branchEmail: string | null
 }
 
 export interface InvoiceDetail {

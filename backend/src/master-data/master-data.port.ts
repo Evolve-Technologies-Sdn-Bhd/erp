@@ -46,6 +46,10 @@ export interface MdCompany {
   bankName: string | null;
   bankAccountNo: string | null;
   paymentNote: string | null;
+  /** The branch's own address and contacts, printed in place of the company's when set. */
+  branchAddress: string | null;
+  branchPhone: string | null;
+  branchEmail: string | null;
 }
 
 export interface MdSupplier {

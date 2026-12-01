@@ -24,6 +24,7 @@ import { PriceRules } from '../shared/price-rules.service';
 import { ReceiptsQuery } from '../receipts/receipts.query';
 import { INSTALL_OPTION_LABEL, installationText, PAYMENT_METHOD_LABEL, PAYMENT_MODE_LABEL, SITE_TYPE_LABEL, type InstallOption, type SiteType } from './installation.rules';
 import { FIELD_PAYMENT_LABEL } from './field-order.rules';
+import { PRINT_LAYOUTS, printLayout } from '../shared/print-layout.rules';
 
 type SalesTypeRow = { code: string; name: string; color: string; isActive: boolean };
 /** A Sales Type as the screens show it; a code the company no longer keeps still shows by its code. */
@@ -306,6 +307,11 @@ export class OrdersQuery {
       this.masterData.findCustomer(ctx.tenantId, order.customerCode),
     ]);
     const taxName = (code: string) => taxes.find((t) => t.code === code)?.name ?? code;
+    // For the printout (1 Dec 2026): the company of the branch and which layout opens.
+    const [company, sequence] = await Promise.all([
+      this.masterData.findCompanyOfBranch(ctx.tenantId, order.branchCode),
+      this.prisma.sysNumberSequence.findUnique({ where: { tenantId_docType: { tenantId: ctx.tenantId, docType: 'SO' } }, select: { printTemplate: true } }),
+    ]);
     const latest = approvals[0] ?? null;
     const decidedStep = latest?.steps.find((s) => s.decidedAt);
     const waitingStep = latest?.status === 'PENDING' ? latest.steps.find((s) => s.status === 'WAITING') : null;
@@ -474,6 +480,8 @@ export class OrdersQuery {
         purchase: buyToOrderStatus(l),
         lineKind: l.lineKind,
         package: l.packageCode ? { group: l.packageGroup, code: l.packageCode, name: l.packageName, qty: l.packageQty ? toQty(l.packageQty) : null, price: l.packagePrice ? toMoney(l.packagePrice) : null, uomCode: l.packageUomCode, terms: l.packageTerms } : null,
+        /** The item's description from Core, for the field sales printout. */
+        description: items.find((i) => i.code === l.itemCode)?.description ?? null,
       })),
       vouchers: order.vouchers.map((v) => ({
         voucherNo: v.voucherNo, description: v.description, amount: toMoney(v.amount), taxCode: v.taxCode, taxName: taxName(v.taxCode), taxAmount: toMoney(v.taxAmount),
@@ -521,6 +529,13 @@ export class OrdersQuery {
       },
       /** Official receipts (phase 5): null while the company does not use them. */
       payments: await this.receipts.forOrder(ctx, order),
+      print: {
+        layout: printLayout('SO', sequence?.printTemplate),
+        layouts: PRINT_LAYOUTS.SO,
+        company,
+        customerPhone: order.contactPhone || customer?.phone || null,
+        branchPrefix: branches.find((b) => b.code === order.branchCode)?.docPrefix ?? order.branchCode,
+      },
       releasedAt: order.releasedAt?.toISOString() ?? null,
       releasedByName: order.releasedByName,
       links,

@@ -1,3 +1,4 @@
+import { PRINT_LAYOUTS, printLayout } from '../shared/print-layout.rules';
 import type { Prisma } from '@prisma/client';
 import { dec, type DecimalInput } from '../../platform/http/decimal';
 
@@ -144,18 +145,6 @@ function trimQty(v: DecimalInput): string {
   return dec(v).toDecimalPlaces(4).toString();
 }
 
-/**
- * The invoice printouts (1 Dec 2026), named as Document Types (S30) shows them: the standard tax invoice, and the
- * field sales one after a client's template (company and bank details, a package as one line with its items under
- * it, each item's description, the number as a barcode).
- */
-export const INVOICE_LAYOUTS = [
-  { key: 'STANDARD', name: 'Tax invoice' },
-  { key: 'FIELD', name: 'Field sales' },
-] as const;
-export type InvoiceLayout = (typeof INVOICE_LAYOUTS)[number]['key'];
-
-/** The layout a print template name stands for; any other name prints the standard one. */
-export function invoiceLayout(printTemplate: string | null | undefined): InvoiceLayout {
-  return INVOICE_LAYOUTS.find((l) => l.name === printTemplate)?.key ?? 'STANDARD';
-}
+/** The invoice printouts (1 Dec 2026): see print-layout.rules.ts. */
+export const INVOICE_LAYOUTS = PRINT_LAYOUTS.INV!;
+export const invoiceLayout = (printTemplate: string | null | undefined) => printLayout('INV', printTemplate);
