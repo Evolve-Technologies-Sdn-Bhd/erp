@@ -864,23 +864,25 @@ const viewRows = computed<ViewRow[]>(() => {
           {{ order.revisions.inRevision ? 'Approved' : 'Credit approved' }} by {{ order.approval.decidedBy }}<template v-if="order.approval.comment"> · “{{ order.approval.comment }}”</template>. You can release the order.
         </NoticeBanner>
 
-        <!-- Header fields (SalesOrderForm.html order) -->
-        <section data-tour="so:header" class="erp-card grid gap-x-4 gap-y-3 px-5 py-[18px]" :class="fieldForm ? 'grid-cols-[1fr_1.4fr_1fr_1fr]' : 'grid-cols-[1.4fr_1fr_1fr_1fr]'">
+        <!-- Header fields (SalesOrderForm.html order), in cards like the other forms: order, delivery and billing, payment, installation -->
+        <section data-tour="so:header" class="erp-card flex flex-col gap-3.5 px-5 py-[18px]">
+          <h2 class="m-0 text-[15px] font-bold">Order</h2>
           <!-- Sales Type (1 Dec 2026): asked once the company keeps any; needed to release -->
-          <div v-if="showSalesType" class="col-span-4 flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+          <div v-if="showSalesType" class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
             <span>Sales type <span class="text-note-error-text">*</span></span>
-            <div v-if="editable" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Sales type">
+            <div v-if="editable" class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Sales type">
               <button
                 v-for="t in typeOptions"
                 :key="t.code"
                 type="button"
                 role="radio"
                 class="erp-type-pick"
+                :data-color="t.color"
                 :class="{ on: form.salesTypeCode === t.code }"
                 :aria-checked="form.salesTypeCode === t.code"
                 @click="form.salesTypeCode = form.salesTypeCode === t.code ? '' : t.code"
               >
-                <span class="erp-type-chip" :data-color="t.color">{{ t.name }}</span>
+                {{ t.name }}
               </button>
             </div>
             <div v-else>
@@ -889,10 +891,9 @@ const viewRows = computed<ViewRow[]>(() => {
             </div>
             <span v-if="errors.salesTypeCode" class="text-note-error-text" role="alert">{{ errors.salesTypeCode }}</span>
           </div>
-          <FormField v-if="fieldForm" label="Order date" for="so-date-fixed">
-            <div id="so-date-fixed" class="erp-input-ro">{{ formatDate(form.docDate) }}</div>
-          </FormField>
+          <div class="grid grid-cols-4 gap-x-4 gap-y-3">
           <FormField
+            class="col-span-2"
             data-tour="so:customer"
             :data-filled="form.customer ? 'true' : 'false'"
             :label="form.customer ? `Customer · ${form.customer.code}` : 'Customer · from Master Data'"
@@ -920,19 +921,14 @@ const viewRows = computed<ViewRow[]>(() => {
             <input v-if="editable" id="so-phone" v-model="form.contactPhone" class="erp-input" maxlength="30" placeholder="Empty: the customer's" />
             <div v-else class="erp-input-ro">{{ form.contactPhone || '—' }}</div>
           </FormField>
+          <FormField v-if="fieldForm" label="Order date" for="so-date-fixed">
+            <div id="so-date-fixed" class="erp-input-ro">{{ formatDate(form.docDate) }}</div>
+          </FormField>
           <FormField v-if="!fieldForm" label="Order date" for="so-date">
             <DatePicker v-if="editable" input-id="so-date" :model-value="isoToDate(form.docDate)" date-format="d M yy" show-icon fluid class="erp-date" @update:model-value="form.docDate = dateToIso($event)" />
             <div v-else class="erp-input-ro">{{ formatDate(form.docDate) }}</div>
           </FormField>
-          <FormField v-if="fieldForm" label="Delivery area" :error="errors.deliveryArea" for="so-area">
-            <select v-if="editable" id="so-area" v-model="form.deliveryArea" class="erp-input">
-              <option value="">Not given</option>
-              <option v-if="form.deliveryArea && !areas.includes(form.deliveryArea)" :value="form.deliveryArea">{{ form.deliveryArea }}</option>
-              <option v-for="a in areas" :key="a" :value="a">{{ a }}</option>
-            </select>
-            <div v-else class="erp-input-ro">{{ form.deliveryArea || '—' }}</div>
-          </FormField>
-          <FormField v-else label="Delivery wanted by" for="so-wanted">
+          <FormField v-if="!fieldForm" label="Delivery wanted by" for="so-wanted">
             <DatePicker
               v-if="editable"
               input-id="so-wanted"
@@ -947,12 +943,6 @@ const viewRows = computed<ViewRow[]>(() => {
             />
             <div v-else class="erp-input-ro">{{ formatDate(form.deliveryWantedBy) || '—' }}</div>
           </FormField>
-
-          <FormField label="Branch"><div class="erp-input-ro">{{ order?.branch.name ?? '—' }}</div></FormField>
-          <FormField label="Sales agent"><div class="erp-input-ro">{{ order?.agent.name ?? user?.name }}</div></FormField>
-          <FormField label="Currency · tax mode"><div class="erp-input-ro">{{ order?.currency ?? 'MYR' }} · Exclusive</div></FormField>
-          <FormField label="Credit term"><div class="erp-input-ro">{{ form.customer ? `${order?.creditTermDays ?? form.customer.creditTermDays} days` : '—' }}</div></FormField>
-
           <FormField label="Customer PO ref" for="so-poref">
             <input v-if="editable" id="so-poref" v-model="form.customerPoRef" class="erp-input" maxlength="50" />
             <div v-else class="erp-input-ro">{{ form.customerPoRef || '—' }}</div>
@@ -961,18 +951,59 @@ const viewRows = computed<ViewRow[]>(() => {
             <input v-if="editable" id="so-project" v-model="form.project" class="erp-input" maxlength="100" />
             <div v-else class="erp-input-ro">{{ form.project || '—' }}</div>
           </FormField>
+          </div>
+          <!-- What the order takes from the customer and the person keying it: read only -->
+          <dl class="m-0 grid grid-cols-4 gap-x-4 rounded-[10px] border border-erp-border bg-erp-head px-3.5 py-2.5 text-[13px]">
+            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Branch</dt><dd class="m-0 truncate font-medium">{{ order?.branch.name ?? '—' }}</dd></div>
+            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Sales agent</dt><dd class="m-0 truncate font-medium">{{ order?.agent.name ?? user?.name }}</dd></div>
+            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Currency · tax mode</dt><dd class="m-0 truncate font-medium">{{ order?.currency ?? 'MYR' }} · Exclusive</dd></div>
+            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Credit term</dt><dd class="m-0 truncate font-medium">{{ form.customer ? `${order?.creditTermDays ?? form.customer.creditTermDays} days` : '—' }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="erp-card flex flex-col gap-3.5 px-5 py-[18px]">
+          <h2 class="m-0 text-[15px] font-bold">Delivery and billing</h2>
+          <div class="grid grid-cols-4 gap-x-4 gap-y-3">
           <FormField label="Delivery address" class="col-span-2" for="so-address">
             <input v-if="editable" id="so-address" v-model="form.deliveryAddress" class="erp-input" maxlength="300" />
             <div v-else class="erp-input-ro">{{ form.deliveryAddress || '—' }}</div>
+          </FormField>
+            <template v-if="askInstallation">
+            <FormField data-tour="so:postcode" label="Postcode" :error="errors.deliveryPostcode" for="so-postcode">
+              <input v-if="editable" id="so-postcode" v-model="form.deliveryPostcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="e.g. 40150" />
+              <div v-else class="erp-input-ro">{{ form.deliveryPostcode || '—' }}</div>
+            </FormField>
+            <FormField data-tour="so:state" label="State" :error="errors.deliveryState" for="so-state">
+              <select v-if="editable" id="so-state" v-model="form.deliveryState" class="erp-input">
+                <option value="">—</option>
+                <option v-for="s in MY_STATES" :key="s" :value="s">{{ s }}</option>
+              </select>
+              <div v-else class="erp-input-ro">{{ form.deliveryState || '—' }}</div>
+            </FormField>
+            </template>
+          <FormField v-if="fieldForm" label="Delivery area" :error="errors.deliveryArea" for="so-area">
+            <select v-if="editable" id="so-area" v-model="form.deliveryArea" class="erp-input">
+              <option value="">Not given</option>
+              <option v-if="form.deliveryArea && !areas.includes(form.deliveryArea)" :value="form.deliveryArea">{{ form.deliveryArea }}</option>
+              <option v-for="a in areas" :key="a" :value="a">{{ a }}</option>
+            </select>
+            <div v-else class="erp-input-ro">{{ form.deliveryArea || '—' }}</div>
           </FormField>
           <FormField label="Billing name" for="so-bill-name">
             <input v-if="editable" id="so-bill-name" v-model="form.billingName" class="erp-input" maxlength="150" placeholder="Empty: the customer's" />
             <div v-else class="erp-input-ro">{{ form.billingName || '—' }}</div>
           </FormField>
-          <FormField label="Billing address" for="so-bill-address">
+          <FormField label="Billing address" :class="fieldForm ? 'col-span-2' : 'col-span-3'" for="so-bill-address">
             <input v-if="editable" id="so-bill-address" v-model="form.billingAddress" class="erp-input" maxlength="300" placeholder="Empty: the customer's" />
             <div v-else class="erp-input-ro">{{ form.billingAddress || '—' }}</div>
           </FormField>
+          </div>
+          <p v-if="askInstallation" class="m-0 text-xs text-erp-muted">The office needs the postcode and state before booking the installer.</p>
+        </section>
+
+        <section class="erp-card flex flex-col gap-3.5 px-5 py-[18px]">
+          <h2 class="m-0 text-[15px] font-bold">Payment</h2>
+          <div class="grid grid-cols-4 gap-x-4 gap-y-3">
           <FormField :label="fieldForm ? 'Payment status' : 'Payment'" for="so-pay-mode">
             <select v-if="editable" id="so-pay-mode" v-model="form.paymentMode" class="erp-input">
               <option value="">Not said</option>
@@ -987,20 +1018,15 @@ const viewRows = computed<ViewRow[]>(() => {
             </select>
             <div v-else class="erp-input-ro">{{ order?.paymentMethodLabel ?? '—' }}</div>
           </FormField>
+            <p class="col-span-2 m-0 self-end pb-2 text-xs text-erp-muted">
+              {{ fieldForm ? 'What the customer says when ordering. Verified official receipts decide what is paid.' : 'How the customer will pay. Official receipts decide what is paid.' }}
+            </p>
+          </div>
+        </section>
 
-          <template v-if="askInstallation">
-            <FormField data-tour="so:postcode" label="Postcode" :error="errors.deliveryPostcode" for="so-postcode">
-              <input v-if="editable" id="so-postcode" v-model="form.deliveryPostcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="e.g. 40150" />
-              <div v-else class="erp-input-ro">{{ form.deliveryPostcode || '—' }}</div>
-            </FormField>
-            <FormField data-tour="so:state" label="State" :error="errors.deliveryState" for="so-state">
-              <select v-if="editable" id="so-state" v-model="form.deliveryState" class="erp-input">
-                <option value="">—</option>
-                <option v-for="s in MY_STATES" :key="s" :value="s">{{ s }}</option>
-              </select>
-              <div v-else class="erp-input-ro">{{ form.deliveryState || '—' }}</div>
-            </FormField>
-            <p class="col-span-2 m-0 self-end pb-2 text-xs text-erp-muted">The office needs the postcode and state before booking the installer.</p>
+        <section v-if="askInstallation" class="erp-card flex flex-col gap-3.5 px-5 py-[18px]">
+          <h2 class="m-0 text-[15px] font-bold">Installation</h2>
+          <div class="grid grid-cols-4 gap-x-4 gap-y-3">
             <FormField data-tour="so:installation" label="Installation" for="so-install">
               <select v-if="editable" id="so-install" v-model="form.installOption" class="erp-input">
                 <option v-for="o in INSTALL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -1057,11 +1083,11 @@ const viewRows = computed<ViewRow[]>(() => {
               />
               <div v-else class="erp-input-ro">{{ order?.installDate2 ? formatDate(order.installDate2) : '—' }}</div>
             </FormField>
-            <p class="m-0 self-end pb-2 text-xs" :class="[fieldForm ? 'col-span-1' : 'col-span-2', editable && order?.installation.dateNeeded && !form.installDate && form.installOption === 'INSTALLATION' ? 'text-attention' : 'text-erp-muted']">
+            <p class="m-0 self-end pb-2 text-xs" :class="['col-span-2', editable && order?.installation.dateNeeded && !form.installDate && form.installOption === 'INSTALLATION' ? 'text-attention' : 'text-erp-muted']">
               <template v-if="order?.installBooking">Installer booked: {{ order.installBooking }}.</template>
               <template v-else>{{ editable ? installHint : order?.installation.option === 'INSTALLATION' ? 'The office books the installer and slot.' : '' }}</template>
             </p>
-          </template>
+          </div>
         </section>
 
         <!-- Lines -->

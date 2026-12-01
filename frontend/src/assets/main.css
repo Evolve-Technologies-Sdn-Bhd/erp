@@ -372,45 +372,68 @@
     color: var(--erp-text);
     box-shadow: var(--erp-raise-shadow);
   }
-  /* Sales Types (1 Dec 2026): a company's own order tags, a solid chip in the type's colour */
-  .erp-type-chip {
-    display: inline-flex;
-    align-items: center;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    background: var(--type-color, var(--type-slate));
-    font-size: 12px;
-    font-weight: 600;
-    color: #fff;
-    white-space: nowrap;
-  }
-  .erp-type-chip[data-color='blue'] { --type-color: var(--type-blue); }
-  .erp-type-chip[data-color='green'] { --type-color: var(--type-green); }
-  .erp-type-chip[data-color='orange'] { --type-color: var(--type-orange); }
-  .erp-type-chip[data-color='purple'] { --type-color: var(--type-purple); }
-  .erp-type-chip[data-color='teal'] { --type-color: var(--type-teal); }
-  .erp-type-chip[data-color='pink'] { --type-color: var(--type-pink); }
-  .erp-type-chip[data-color='amber'] { --type-color: var(--type-amber); }
-  .erp-type-chip[data-color='red'] { --type-color: var(--type-red); }
-  .erp-type-chip[data-color='slate'] { --type-color: var(--type-slate); }
-  /* A pickable type: outlined until chosen */
+  /* Sales Types (1 Dec 2026): a company's own order tags, drawn like a status chip (a light tint of the type's colour,
+     a hairline border, the text and a dot), so they sit with the rest of the theme */
+  .erp-type-chip,
   .erp-type-pick {
+    --type-color: var(--type-slate);
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
-    padding: 0 10px 0 6px;
-    border: 1px solid var(--erp-border);
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--type-color) 28%, var(--erp-card));
     border-radius: 9999px;
-    background: var(--erp-card);
+    background: color-mix(in srgb, var(--type-color) 9%, var(--erp-card));
     font: inherit;
     font-size: 12px;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--type-color) 78%, var(--erp-text));
+    white-space: nowrap;
+  }
+  .erp-type-chip::before,
+  .erp-type-pick::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--type-color);
+  }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='blue'] { --type-color: var(--type-blue); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='green'] { --type-color: var(--type-green); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='orange'] { --type-color: var(--type-orange); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='purple'] { --type-color: var(--type-purple); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='teal'] { --type-color: var(--type-teal); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='pink'] { --type-color: var(--type-pink); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='amber'] { --type-color: var(--type-amber); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='red'] { --type-color: var(--type-red); }
+  :is(.erp-type-chip, .erp-type-pick)[data-color='slate'] { --type-color: var(--type-slate); }
+  /* A type to pick: quiet like a filter chip until chosen, then in its own tint with a ring */
+  .erp-type-pick {
+    height: 28px;
+    padding: 0 11px;
+    border-color: var(--erp-border);
+    background: var(--erp-card);
+    color: var(--erp-text-soft);
     cursor: pointer;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      box-shadow 150ms;
+  }
+  .erp-type-pick:hover {
+    border-color: color-mix(in srgb, var(--type-color) 40%, var(--erp-card));
   }
   .erp-type-pick.on {
-    border-color: var(--mod-primary);
-    box-shadow: 0 0 0 1px var(--mod-primary);
+    border-color: var(--type-color);
+    background: color-mix(in srgb, var(--type-color) 10%, var(--erp-card));
+    color: color-mix(in srgb, var(--type-color) 80%, var(--erp-text));
+    box-shadow: 0 0 0 1px var(--type-color);
+  }
+  .erp-type-pick:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--type-color) 70%, transparent);
+    outline-offset: 1px;
   }
 
   /* Filter chips: a list's quick filters (an item group …) in the filter panel, small outlined pills that wrap; the

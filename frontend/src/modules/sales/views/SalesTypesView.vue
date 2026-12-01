@@ -125,7 +125,7 @@ function remove() {
         <input v-else id="st-code" v-model="form.code" class="erp-input uppercase" maxlength="20" placeholder="Made from the name" />
       </FormField>
       <div class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
-        <span>Colour</span>
+        <span class="flex items-center justify-between">Colour <span v-if="form.name.trim()" class="erp-type-chip" :data-color="form.color">{{ form.name.trim() }}</span></span>
         <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Colour">
           <button
             v-for="c in data?.colors ?? []"
@@ -133,11 +133,12 @@ function remove() {
             type="button"
             role="radio"
             class="erp-type-pick"
+            :data-color="c"
             :class="{ on: form.color === c }"
             :aria-checked="form.color === c"
             @click="form.color = c"
           >
-            <span class="erp-type-chip" :data-color="c">{{ form.name.trim() || COLOR_NAMES[c] }}</span>
+            {{ COLOR_NAMES[c] }}
           </button>
         </div>
         <span v-if="errors.color" class="text-note-error-text" role="alert">{{ errors.color }}</span>
