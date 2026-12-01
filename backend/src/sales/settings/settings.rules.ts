@@ -79,8 +79,8 @@ export function creditChanges(
 
 /** "Enquiry: restart Never → Every month", "Delivery order: separate per branch Yes → No", "Invoice: format INV-{####} → TI{BR}{YYMM}{####}". */
 export function numberingChanges(
-  before: { docType: string; name: string; resetEvery: string; perBranch: boolean; format?: string }[],
-  after: { docType: string; resetEvery: string; perBranch: boolean; format?: string }[],
+  before: { docType: string; name: string; resetEvery: string; perBranch: boolean; format?: string; printTemplate?: string | null }[],
+  after: { docType: string; resetEvery: string; perBranch: boolean; format?: string; printTemplate?: string }[],
 ): string[] {
   const restart = (v: string) => (v === 'MONTH' ? 'Every month' : 'Never');
   const out: string[] = [];
@@ -88,6 +88,7 @@ export function numberingChanges(
     const b = before.find((x) => x.docType === a.docType);
     if (!b) continue;
     if (a.format !== undefined && b.format !== undefined && a.format !== b.format) out.push(`${b.name}: format ${b.format} → ${a.format}`);
+    if (a.printTemplate !== undefined && a.printTemplate !== (b.printTemplate ?? undefined)) out.push(`${b.name}: print template ${b.printTemplate ?? 'Standard'} → ${a.printTemplate}`);
     if (b.resetEvery !== a.resetEvery) out.push(`${b.name}: restart ${restart(b.resetEvery)} → ${restart(a.resetEvery)}`);
     if (b.perBranch !== a.perBranch) out.push(`${b.name}: separate per branch ${b.perBranch ? 'Yes' : 'No'} → ${a.perBranch ? 'Yes' : 'No'}`);
   }

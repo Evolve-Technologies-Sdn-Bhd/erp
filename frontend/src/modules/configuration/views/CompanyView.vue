@@ -32,7 +32,7 @@ const isNew = computed(() => route.query.new === '1')
 const can = (a: CompanyAction) => Boolean(company.value?.allowedActions.includes(a))
 const editable = computed(() => (isNew.value ? session.can('config.organisation.edit') : can('edit')))
 
-const form = reactive({ code: '', legalName: '', registrationNo: '', tin: '', salesTaxNo: '', serviceTaxNo: '', myinvoisName: '', address: '', phone: '', email: '' })
+const form = reactive({ code: '', legalName: '', registrationNo: '', tin: '', salesTaxNo: '', serviceTaxNo: '', myinvoisName: '', address: '', phone: '', email: '', bankName: '', bankAccountNo: '', paymentNote: '' })
 const saved = ref('')
 const snapshot = () => JSON.stringify(form)
 const dirty = computed(() => snapshot() !== saved.value)
@@ -50,6 +50,9 @@ function fill(c: CompanyDetail | null) {
     address: t(c?.address),
     phone: t(c?.phone),
     email: t(c?.email),
+    bankName: t(c?.bankName),
+    bankAccountNo: t(c?.bankAccountNo),
+    paymentNote: t(c?.paymentNote),
   })
   saved.value = snapshot()
   errors.value = {}
@@ -86,6 +89,9 @@ const body = (): CompanyInput => ({
   address: blankToNull(form.address),
   phone: blankToNull(form.phone),
   email: blankToNull(form.email),
+  bankName: blankToNull(form.bankName),
+  bankAccountNo: blankToNull(form.bankAccountNo),
+  paymentNote: blankToNull(form.paymentNote),
 })
 
 async function save() {
@@ -213,6 +219,32 @@ const addBranch = () => router.push({ path: '/config/branches', query: { new: '1
               <div id="timeZone" class="erp-input-ro">{{ company?.timeZone ?? 'Asia/Kuala_Lumpur' }}</div>
             </FormField>
           </div>
+        </section>
+
+        <!-- 1 Dec 2026: printed on invoices, where customers pay and how to reference it -->
+        <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
+          <h2 class="m-0 text-[15px] font-bold">Bank details on invoices</h2>
+          <div class="grid grid-cols-3 gap-x-[18px] gap-y-3.5">
+            <FormField label="Bank" for="bankName" :error="errors.bankName">
+              <input id="bankName" v-model="form.bankName" class="erp-input" maxlength="80" placeholder="Maybank" :disabled="!editable" />
+            </FormField>
+            <FormField label="Account no" for="bankAccountNo" :error="errors.bankAccountNo">
+              <input id="bankAccountNo" v-model="form.bankAccountNo" class="erp-input" maxlength="40" :disabled="!editable" />
+            </FormField>
+            <div />
+            <FormField label="Payment wording" for="paymentNote" :error="errors.paymentNote" class="col-span-3">
+              <textarea
+                id="paymentNote"
+                v-model="form.paymentNote"
+                class="erp-input min-h-[58px] resize-y"
+                rows="3"
+                maxlength="1000"
+                placeholder="Recipient reference: customer name. Payment details: invoice number or phone number."
+                :disabled="!editable"
+              />
+            </FormField>
+          </div>
+          <p class="m-0 text-xs text-erp-muted">Printed under the totals of every invoice, with the company's legal name as the account holder.</p>
         </section>
 
         <section v-if="company && !isNew" class="erp-card flex flex-col gap-3 px-[18px] py-4">

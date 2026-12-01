@@ -79,6 +79,9 @@ export interface CompanyInput {
   address: string | null
   phone: string | null
   email: string | null
+  bankName: string | null
+  bankAccountNo: string | null
+  paymentNote: string | null
 }
 
 export interface CompanyDetail extends CompanyInput {

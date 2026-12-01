@@ -907,6 +907,26 @@ export interface InvoiceLine {
   belowListPct: string | null
   canInvoiceQty: string | null
   orderLine: { orderedQty: string; deliveredQty: string; invoicedQty: string } | null
+  /** The item's longer description from Core, printed on the field sales layout. */
+  description: string | null
+  /** The package this item or gift came in, as the order kept it; null for an ordinary line. */
+  package: { group: number; kind: 'PACKAGE' | 'GIFT'; code: string; name: string; uomCode: string; price: string | null; perSet: string | null } | null
+}
+
+export type InvoiceLayout = 'STANDARD' | 'FIELD'
+
+export interface InvoiceCompany {
+  legalName: string
+  registrationNo: string | null
+  tin: string | null
+  salesTaxNo: string | null
+  serviceTaxNo: string | null
+  address: string | null
+  phone: string | null
+  email: string | null
+  bankName: string | null
+  bankAccountNo: string | null
+  paymentNote: string | null
 }
 
 export interface InvoiceDetail {
@@ -958,7 +978,16 @@ export interface InvoiceDetail {
     needsCredit: boolean
   }
   approval: { state: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; reason: string | null; note: string | null; requestedBy: string | null; waitingFor: string | null; decidedBy: string | null; comment: string | null }
-  print: { companyName: string; amountInWords: string }
+  print: {
+    companyName: string
+    amountInWords: string
+    layout: InvoiceLayout
+    layouts: { key: InvoiceLayout; name: string }[]
+    company: InvoiceCompany | null
+    customerPhone: string | null
+    salesBranch: { code: string; name: string; prefix: string }
+    issuingBranch: { code: string; name: string; prefix: string }
+  }
   releasedAt: string | null
   emailedAt: string | null
   links: LinkedDoc[]
@@ -1530,7 +1559,7 @@ export interface SalesFlowData {
 }
 
 export interface DocumentTypesData {
-  sequences: { docType: string; name: string; format: string; nextNumber: string | null; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; printTemplate: string | null }[]
+  sequences: { docType: string; name: string; format: string; nextNumber: string | null; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; printTemplate: string | null; printTemplates: string[] | null }[]
   orderTypes: { code: string; name: string; meaning: string; isDefault: boolean; isActive: boolean }[]
   history: SettingChange[]
   saved?: string[]

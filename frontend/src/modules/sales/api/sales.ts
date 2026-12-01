@@ -255,7 +255,7 @@ export const salesSettingsApi = {
   /** Phase 5: runs the automatic cancel now (it also runs every hour). */
   lapseCheck: () => api<{ warned: string[]; cancelled: { soNo: string; cancelNo: string }[] }>('/sales/orders/lapse-check', { method: 'POST' }),
   documentTypes: () => api<DocumentTypesData>('/sales/settings/document-types'),
-  saveDocumentTypes: (sequences: { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string }[]) =>
+  saveDocumentTypes: (sequences: { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string; printTemplate?: string }[]) =>
     api<DocumentTypesData>('/sales/settings/document-types', { method: 'PUT', body: { sequences } }),
   addOrderType: (input: { name: string; meaning: string; isDefault?: boolean }) => api<DocumentTypesData>('/sales/settings/order-types', { method: 'POST', body: input }),
   enquiryTypes: () => api<EnquiryTypesData>('/sales/settings/enquiry-types'),

@@ -17,12 +17,20 @@ const toast = useToast()
 const { can } = useSession()
 
 const data = ref<DocumentTypesData | null>(null)
-const rows = ref<{ docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string }[]>([])
+type Row = { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string; printTemplate?: string }
+const rows = ref<Row[]>([])
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 const canManage = computed(() => can('sales.settings.manage'))
 
-const shape = (s: { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string }) => ({ docType: s.docType, resetEvery: s.resetEvery, perBranch: s.perBranch, format: s.format })
+const shape = (s: DocumentTypesData['sequences'][number]): Row => ({
+  docType: s.docType,
+  resetEvery: s.resetEvery,
+  perBranch: s.perBranch,
+  format: s.format,
+  // Only the invoice picks its printout (Tax invoice or Field sales).
+  ...(s.printTemplates && { printTemplate: s.printTemplate ?? s.printTemplates[0] }),
+})
 function reset() {
   rows.value = (data.value?.sequences ?? []).map(shape)
   errors.value = {}
@@ -117,7 +125,15 @@ async function addType() {
                 <option :value="true">Yes</option>
               </select>
             </td>
-            <td>{{ s.printTemplate ?? 'Standard' }}</td>
+            <td>
+              <template v-if="s.printTemplates && canManage">
+                <select v-model="rowOf(s.docType).printTemplate" class="erp-input" :aria-label="`${s.name}, print template`">
+                  <option v-for="t in s.printTemplates" :key="t" :value="t">{{ t }}</option>
+                </select>
+                <p v-if="errors[`printTemplate.${s.docType}`]" class="m-0 mt-1 text-xs text-note-error-text" role="alert">{{ errors[`printTemplate.${s.docType}`] }}</p>
+              </template>
+              <template v-else>{{ s.printTemplate ?? 'Standard' }}</template>
+            </td>
           </tr>
         </tbody>
       </table>

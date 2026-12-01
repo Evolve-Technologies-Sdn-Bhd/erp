@@ -16,11 +16,11 @@ import { CreditService, type CreditOutcome } from '../shared/credit.service';
 import { DepositsService } from '../shared/deposits.service';
 import { depositToUse } from '../proformas/proforma.rules';
 import { SalesLinkedDocsService } from '../shared/linked-docs.service';
-import { CREDIT_DOC, SAL_ENTITY, SAL_EVENT, SAL_ROLE } from '../shared/sales.constants';
+import { CREDIT_DOC, SAL_DOC_TYPE, SAL_ENTITY, SAL_EVENT, SAL_ROLE } from '../shared/sales.constants';
 import { taxLinesWithVouchers } from '../shared/voucher.rules';
 import { invoiceBalance } from '../shared/totals.rules';
 import type { InvoiceListQueryDto } from './dto/invoice.dto';
-import { allowedInvoiceActions, amountInWords, belowPriceList, paymentState, priceReason, type InvStatus, type PaymentKey } from './invoice.rules';
+import { allowedInvoiceActions, amountInWords, INVOICE_LAYOUTS, invoiceLayout, belowPriceList, paymentState, priceReason, type InvStatus, type PaymentKey } from './invoice.rules';
 import { netUnitPrice, outsideRange, rangeReason } from '../shared/price-range.rules';
 import { PriceRules } from '../shared/price-rules.service';
 
@@ -328,6 +328,18 @@ export class InvoicesQuery {
     const deliveryNos = (inv.deliveryNos ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const deliveries = deliveryNos.length ? await this.prisma.salDelivery.findMany({ where: { tenantId: ctx.tenantId, docNo: { in: deliveryNos } }, select: { id: true, docNo: true, isMigrated: true } }) : [];
     const returns = inv.creditedAmount.gt(0) ? await this.prisma.salReturn.findMany({ where: { tenantId: ctx.tenantId, invoiceId: inv.id, status: 'RELEASED' }, select: { id: true, docNo: true } }) : [];
+    // For the printout (1 Dec 2026): the company of the branch, item descriptions, the issuing branch, the layout.
+    const [company, items, issuing, sequence] = await Promise.all([
+      this.masterData.findCompanyOfBranch(ctx.tenantId, inv.branchCode),
+      this.masterData.findItems(ctx.tenantId, [...new Set(inv.lines.map((l) => l.itemCode))]),
+      deliveryNos.length ? this.prisma.salDelivery.findMany({ where: { tenantId: ctx.tenantId, docNo: { in: deliveryNos } }, select: { branchCode: true } }) : [],
+      this.prisma.sysNumberSequence.findUnique({ where: { tenantId_docType: { tenantId: ctx.tenantId, docType: SAL_DOC_TYPE.INVOICE } }, select: { printTemplate: true } }),
+    ]);
+    const branchOf = (code: string) => {
+      const b = branches.find((x) => x.code === code);
+      return { code, name: b?.name ?? code, prefix: b?.docPrefix ?? code };
+    };
+    const issuingCode = issuing[0]?.branchCode ?? inv.branchCode;
 
     return {
       id: inv.id,
@@ -378,6 +390,20 @@ export class InvoicesQuery {
           // From an order: what this line may hold (other drafts excluded), and the order's numbers for print.
           canInvoiceQty: soLine && can ? toQty(can.get(soLine.id) ?? dec(0)) : null,
           orderLine: soLine ? { orderedQty: toQty(soLine.orderedQty), deliveredQty: toQty(soLine.deliveredQty), invoicedQty: toQty(soLine.invoicedQty) } : null,
+          description: items.find((i) => i.code === l.itemCode)?.description ?? null,
+          // The package this item or gift came in, as the order kept it (1 Dec 2026): the field sales layout prints it as one line.
+          package:
+            soLine?.packageGroup != null && soLine.packageCode
+              ? {
+                  group: soLine.packageGroup,
+                  kind: soLine.lineKind as 'PACKAGE' | 'GIFT',
+                  code: soLine.packageCode,
+                  name: soLine.packageName ?? soLine.packageCode,
+                  uomCode: soLine.packageUomCode ?? 'SET',
+                  price: soLine.packagePrice ? toMoney(soLine.packagePrice) : null,
+                  perSet: soLine.packageQty && soLine.packageQty.gt(0) ? toQty(soLine.orderedQty.div(soLine.packageQty)) : null,
+                }
+              : null,
         };
       }),
       totals: {
@@ -420,7 +446,16 @@ export class InvoicesQuery {
         decidedBy: decidedStep?.decidedByName ?? null,
         comment: decidedStep?.comment ?? null,
       },
-      print: { companyName: tenant?.name ?? '[Company name]', amountInWords: amountInWords(inv.total) },
+      print: {
+        companyName: company?.legalName ?? tenant?.name ?? '[Company name]',
+        amountInWords: amountInWords(inv.total),
+        layout: invoiceLayout(sequence?.printTemplate),
+        layouts: INVOICE_LAYOUTS,
+        company,
+        customerPhone: customer?.phone ?? null,
+        salesBranch: branchOf(inv.branchCode),
+        issuingBranch: branchOf(issuingCode),
+      },
       releasedAt: inv.releasedAt?.toISOString() ?? null,
       emailedAt: inv.emailedAt?.toISOString() ?? null,
       links,

@@ -34,6 +34,9 @@ const companyData = (dto: CompanyFields) => ({
   address: dto.address ?? null,
   phone: dto.phone ?? null,
   email: dto.email ?? null,
+  bankName: dto.bankName ?? null,
+  bankAccountNo: dto.bankAccountNo ?? null,
+  paymentNote: dto.paymentNote ?? null,
 });
 
 const companySnapshot = (c: SysLegalEntity) => ({
@@ -47,6 +50,9 @@ const companySnapshot = (c: SysLegalEntity) => ({
   address: c.address,
   phone: c.phone,
   email: c.email,
+  bankName: c.bankName,
+  bankAccountNo: c.bankAccountNo,
+  paymentNote: c.paymentNote,
   isActive: c.isActive,
 });
 

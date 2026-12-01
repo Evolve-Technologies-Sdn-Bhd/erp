@@ -82,6 +82,12 @@ export class SequenceDto {
   @IsString()
   @MaxLength(40)
   format?: string;
+
+  /** The printout (1 Dec 2026), for the invoice only: Tax invoice or Field sales. Not sent: kept as it is. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  printTemplate?: string;
 }
 
 export class SaveDocumentTypesDto {

@@ -7,6 +7,7 @@ import { latestValidByKey } from './master-data.rules';
 import type {
   MasterDataPort,
   MdBranch,
+  MdCompany,
   MdContractPrice,
   MdCustomer,
   MdItem,
@@ -77,6 +78,7 @@ function toItem(row: MdmItem): MdItem {
     warrantyMonths: row.warrantyMonths ?? null,
     hasTag: row.hasTag,
     pictureId: row.pictureId ?? null,
+    description: row.description ?? null,
     packSize: row.packSize.toFixed(4),
     isPurchasable: row.isPurchasable,
     isBuyToOrder: row.isBuyToOrder,
@@ -146,10 +148,18 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
     const rows = await this.prisma.sysBranch.findMany({
       where: { tenantId },
       orderBy: { code: 'asc' },
-      select: { id: true, code: true, name: true, isActive: true, parentId: true },
+      select: { id: true, code: true, name: true, isActive: true, parentId: true, docPrefix: true },
     });
     const codeOf = new Map(rows.map((r) => [r.id, r.code]));
-    return rows.map((r) => ({ code: r.code, name: r.name, isActive: r.isActive, parentCode: (r.parentId && codeOf.get(r.parentId)) || null }));
+    return rows.map((r) => ({ code: r.code, name: r.name, isActive: r.isActive, parentCode: (r.parentId && codeOf.get(r.parentId)) || null, docPrefix: r.docPrefix }));
+  }
+
+  async findCompanyOfBranch(tenantId: string, branchCode: string): Promise<MdCompany | null> {
+    const branch = await this.prisma.sysBranch.findFirst({
+      where: { tenantId, code: branchCode },
+      select: { legalEntity: { select: { legalName: true, registrationNo: true, tin: true, salesTaxNo: true, serviceTaxNo: true, address: true, phone: true, email: true, bankName: true, bankAccountNo: true, paymentNote: true } } },
+    });
+    return branch?.legalEntity ?? null;
   }
 
   async listSuppliers(tenantId: string, codes?: string[]): Promise<MdSupplier[]> {

@@ -64,6 +64,25 @@ class CompanyFields extends ContactFields {
   @IsString()
   @MaxLength(150)
   myinvoisName?: string | null;
+
+  /** Printed on invoices (1 Dec 2026): the bank customers pay into, its account and the wording under it. */
+  @Transform(blankToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  bankName?: string | null;
+
+  @Transform(blankToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  bankAccountNo?: string | null;
+
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\r\n/g, '\n').trim() || null : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  paymentNote?: string | null;
 }
 
 export class CreateCompanyDto extends CompanyFields {

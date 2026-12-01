@@ -29,6 +29,23 @@ export interface MdBranch {
   isActive: boolean;
   /** The branch above it in the company's tree, or null for a top branch. */
   parentCode: string | null;
+  /** What {BR} prints in document numbers and on printouts (1 Dec 2026); branches in one area may share it. */
+  docPrefix: string | null;
+}
+
+/** The company a branch belongs to, as its documents print it (1 Dec 2026). */
+export interface MdCompany {
+  legalName: string;
+  registrationNo: string | null;
+  tin: string | null;
+  salesTaxNo: string | null;
+  serviceTaxNo: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  bankName: string | null;
+  bankAccountNo: string | null;
+  paymentNote: string | null;
 }
 
 export interface MdSupplier {
@@ -71,6 +88,8 @@ export interface MdItem {
   hasTag: boolean;
   /** The picture shown when picking (phase 5): an attachment id, or null. */
   pictureId: string | null;
+  /** The item's longer description (30 Nov 2026), printed under it on the field sales invoice layout. */
+  description: string | null;
   status: 'ACTIVE' | 'BLOCKED' | 'DISCONTINUED';
 }
 
@@ -187,6 +206,8 @@ export interface MasterDataPort {
   findUserByCode(tenantId: string, code: string): Promise<MdUser | null>;
   listUsers(tenantId: string): Promise<MdUser[]>;
   listBranches(tenantId: string): Promise<MdBranch[]>;
+  /** The company the branch belongs to, for printouts; null when the branch is not known. */
+  findCompanyOfBranch(tenantId: string, branchCode: string): Promise<MdCompany | null>;
   /** The active areas (Core's reference list), by name: where a customer is or an order's goods go (1 Dec 2026). */
   listAreas(tenantId: string): Promise<string[]>;
   /** All suppliers, or only the given codes. */

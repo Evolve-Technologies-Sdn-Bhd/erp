@@ -256,6 +256,10 @@ model SysLegalEntity {
   address        String?  @db.VarChar(500)
   phone          String?  @db.VarChar(40)
   email          String?  @db.VarChar(150)
+  // Printed on invoices (1 Dec 2026): where customers pay, and the payment wording under it.
+  bankName       String?  @db.VarChar(80)
+  bankAccountNo  String?  @db.VarChar(40)
+  paymentNote    String?  @db.Text
   demoFields     Json? // string[]: fields still holding invented demo values, flagged on A01 until replaced
   isActive       Boolean  @default(true)
   version        Int      @default(1)
