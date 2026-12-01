@@ -187,6 +187,8 @@ export interface MasterDataPort {
   findUserByCode(tenantId: string, code: string): Promise<MdUser | null>;
   listUsers(tenantId: string): Promise<MdUser[]>;
   listBranches(tenantId: string): Promise<MdBranch[]>;
+  /** The active areas (Core's reference list), by name: where a customer is or an order's goods go (1 Dec 2026). */
+  listAreas(tenantId: string): Promise<string[]>;
   /** All suppliers, or only the given codes. */
   listSuppliers(tenantId: string, codes?: string[]): Promise<MdSupplier[]>;
   /** Active items that Purchase may buy. */

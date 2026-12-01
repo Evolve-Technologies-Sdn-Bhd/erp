@@ -2213,6 +2213,9 @@ model SalSalesOrder {
   paymentMode       String?             @db.VarChar(10) // how the customer will pay: PAID (receipts), COD (the installer collects), LATER (phase 5)
   paymentMethod     String?             @db.VarChar(12) // the method they intend: CASH, TRANSFER, DUITNOW, CARD, CARD_EPP, CHEQUE (phase 5)
   installDate       DateTime?           @db.Date // the customer's preferred installation date; the office books the slot
+  installDate2      DateTime?           @db.Date // the customer's second choice of installation date (field order form, 1 Dec 2026)
+  deliveryArea      String?             @db.VarChar(50) // the area the goods go to, from Core's areas (field order form, 1 Dec 2026)
+  salesTypeCode     String?             @db.VarChar(20) // Sales Type (1 Dec 2026): the company's own tag, required to release once it keeps a list
   installAfterStock Boolean             @default(false) // released with items short: installation is arranged when stock arrives
   // Pre-order (phase 5): released with items short while the company makes short orders pre-orders. It stays marked;
   // the order shows "Stock arrived" once its open quantities are in stock.
@@ -3009,6 +3012,7 @@ model SalSetting {
   reviseOrders           Boolean  @default(false) // on: a released order is revised until it is delivered; after booking or for a price change the Sales Manager approves (phase 5)
   fixedPrices            Boolean  @default(false) // on: the price on quotations and sales orders is the price list's and is never typed (phase 5)
   voucherControl         Boolean  @default(false) // on: an order's vouchers are picked from the voucher list Sales Support keeps (phase 5)
+  fieldOrderForm         Boolean  @default(false) // on: the order date is the day it is keyed, delivery area instead of wanted-by date, no project, two preferred installation dates (1 Dec 2026)
   priceBelowPct          Decimal  @default(10) @db.Decimal(7, 4)
   priceAbovePct          Decimal  @default(20) @db.Decimal(7, 4)
   updatedAt              DateTime @updatedAt @db.DateTime(3)
@@ -3044,6 +3048,27 @@ model SalSettingChange {
 
   @@index([tenantId, area, createdAt])
   @@map("sal_setting_change")
+}
+
+/// Sales Types (1 Dec 2026, a client): the company's own tags for its orders (Sales, Fair, Bulk Purchase …), each
+/// with a colour. Once a company keeps any, every order needs one to be released. In use: made inactive, never deleted.
+model SalSalesType {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @db.Char(36)
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(60)
+  color     String   @db.VarChar(12) // a key of the chip palette: blue, green, orange, purple, teal, pink, amber, red, slate
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+  createdBy String?  @db.VarChar(20)
+  updatedBy String?  @db.VarChar(20)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, sortOrder])
+  @@map("sal_sales_type")
 }
 
 model SalOrderType {
@@ -3166,6 +3191,8 @@ model SvcJob {
   salesOrderId   String?      @db.Char(36) // from the event; Service never reads sal_ tables
   salesOrderNo   String?      @db.VarChar(30)
   preferredDate  DateTime?    @db.Date // the customer asks for this day; the office books the slot
+  preferredDate2 DateTime?    @db.Date // the customer's second choice, from the order (1 Dec 2026)
+  deliveryArea   String?      @db.VarChar(50) // the area the order's goods go to (1 Dec 2026)
   afterStock     Boolean      @default(false) // items were short at release: arranged when stock arrives
   note           String?      @db.Text // note to the installer
   // Booking (F3 part 2): one person, one day, one slot of a slot group. Minutes from midnight.

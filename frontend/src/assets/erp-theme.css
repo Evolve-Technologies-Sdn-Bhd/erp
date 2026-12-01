@@ -168,6 +168,16 @@
   --tile-config-glow: #9aa6ff;
   --tile-service-deep: #b83a0b;
   --tile-service-glow: #f5b64c;
+  /* Sales Types (1 Dec 2026): a company's own order tags, drawn as solid chips with white text */
+  --type-blue: #2563eb;
+  --type-green: #16a34a;
+  --type-orange: #ea580c;
+  --type-purple: #7c3aed;
+  --type-teal: #0d9488;
+  --type-pink: #c026d3;
+  --type-amber: #d97706;
+  --type-red: #e11d48;
+  --type-slate: #475569;
   --tile-home: #475569; /* "All modules" in the switcher: graphite */
   --tile-home-deep: #1e293b;
   --tile-home-glow: #9aa6ff;

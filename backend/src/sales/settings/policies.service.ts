@@ -33,6 +33,7 @@ const flowOf = (s: FlowSwitches): FlowSwitches => ({
   signedDelivery: s.signedDelivery,
   autoInvoice: s.autoInvoice,
   receiptsPayInvoices: s.receiptsPayInvoices,
+  fieldOrderForm: s.fieldOrderForm,
 });
 import { codeFromName, creditChanges, CREDIT_DOCS, normaliseRule, numberingChanges, ruleProblems, TOGGLES, type CreditRuleView, type ToggleKey } from './settings.rules';
 
@@ -159,6 +160,7 @@ export class SalesPoliciesService {
       signedDelivery: dto.signedDelivery ?? s.signedDelivery,
       autoInvoice: dto.autoInvoice ?? s.autoInvoice,
       receiptsPayInvoices: dto.receiptsPayInvoices ?? s.receiptsPayInvoices,
+      fieldOrderForm: dto.fieldOrderForm ?? s.fieldOrderForm,
     };
     const before = { belowPct: pct(s.priceBelowPct), abovePct: pct(s.priceAbovePct) };
     const typed = { belowPct: dto.priceBelowPct?.trim() ?? before.belowPct, abovePct: dto.priceAbovePct?.trim() ?? before.abovePct };

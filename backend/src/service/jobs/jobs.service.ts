@@ -111,6 +111,7 @@ export class JobsService {
       contactName: order.contactName ?? customer?.contactName ?? null, phone: order.contactPhone ?? customer?.phone ?? null,
       siteAddress: order.deliveryAddress ?? customer?.deliveryAddress ?? null, postcode: order.postcode, state: order.state, area: customer?.area ?? null,
       source: 'SALES_ORDER', salesOrderId, salesOrderNo: order.soNo, preferredDate: order.preferredDate, afterStock: order.afterStock, note: null, siteType: order.siteType,
+      preferredDate2: order.preferredDate2, deliveryArea: order.deliveryArea,
       agentCode: order.agentCode, agentName: order.agentName, warehouseCode: order.warehouseCode,
     }, lines, `Created from ${order.soNo}`);
   }
@@ -489,7 +490,8 @@ export class JobsService {
         agentCode: order.agentCode ?? job.agentCode, agentName: order.agentName ?? job.agentName, warehouseCode: order.warehouseCode ?? job.warehouseCode,
         // While not booked the revised order's preferred date and site stand; once booked the office keeps what it booked.
         ...(order.contactPhone && { phone: order.contactPhone }),
-        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }) }),
+        deliveryArea: order.deliveryArea,
+        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, preferredDate2: order.preferredDate2 ? day(order.preferredDate2) : null, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }) }),
         items: {
           deleteMany: { extra: false }, // parts the warehouse added stay
           create: order.lines.map((l, i) => ({
@@ -584,6 +586,7 @@ export class JobsService {
       siteAddress: string | null; postcode?: string | null; state?: string | null; area: string | null; source: 'SALES_ORDER' | 'MANUAL'; salesOrderId?: string; salesOrderNo?: string;
       preferredDate: string | null; afterStock?: boolean; note: string | null; followUpOfId?: string; followUpOfNo?: string; reminderId?: string;
       siteType?: string | null; warrantyId?: string | null; categoryCode?: string | null;
+      preferredDate2?: string | null; deliveryArea?: string | null;
       agentCode?: string | null; agentName?: string | null; warehouseCode?: string | null;
     },
     lines: { itemCode: string; itemName: string; qty: string; uomCode: string; packageCode?: string | null }[],
@@ -598,6 +601,7 @@ export class JobsService {
         postcode: j.postcode ?? null, state: j.state ?? null, area: j.area, source: j.source,
         agentCode: j.agentCode ?? null, agentName: j.agentName ?? null, warehouseCode: j.warehouseCode ?? null, salesOrderId: j.salesOrderId ?? null, salesOrderNo: j.salesOrderNo ?? null,
         preferredDate: j.preferredDate ? day(j.preferredDate) : null, afterStock: j.afterStock ?? false, note: j.note,
+        preferredDate2: j.preferredDate2 ? day(j.preferredDate2) : null, deliveryArea: j.deliveryArea ?? null,
         followUpOfId: j.followUpOfId ?? null, followUpOfNo: j.followUpOfNo ?? null, reminderId: j.reminderId ?? null, siteType: j.siteType ?? null, warrantyId: j.warrantyId ?? null, categoryCode: j.categoryCode ?? null,
         createdBy: ctx.user.code, updatedBy: ctx.user.code,
         items: { create: lines.map((l, i) => ({ tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: l.itemName, qty: dec(l.qty), uomCode: l.uomCode, packageCode: l.packageCode ?? null })) },

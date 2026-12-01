@@ -137,6 +137,11 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
     return rows.map((row) => toUser(row, today));
   }
 
+  async listAreas(tenantId: string): Promise<string[]> {
+    const rows = await this.prisma.mdmArea.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } });
+    return rows.map((r) => r.name);
+  }
+
   async listBranches(tenantId: string): Promise<MdBranch[]> {
     const rows = await this.prisma.sysBranch.findMany({
       where: { tenantId },

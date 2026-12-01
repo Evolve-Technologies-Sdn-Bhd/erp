@@ -90,6 +90,8 @@ export interface OrderListItem {
   agentName: string
   /** Phase 5: "Pre-order · waiting for stock" or "· stock arrived"; null for other orders. */
   preOrder: { label: string; stockArrived: boolean } | null
+  /** Sales Type (1 Dec 2026): name and chip colour; null when the order has none. */
+  salesType: SalesTypeChip | null
   total: string
   orderedQty: string
   deliveredQty: string
@@ -303,6 +305,12 @@ export interface OrderDetail {
   paymentModeLabel: string | null
   paymentMethod: OrderPaymentMethod | null
   paymentMethodLabel: string | null
+  /** Field sales order form and Sales Types (1 Dec 2026). */
+  fieldOrderForm: boolean
+  installDate2: string | null
+  deliveryArea: string | null
+  salesTypeCode: string | null
+  salesType: SalesTypeChip | null
   orderTypeCode: string
   quotation: { id: string; no: string } | null
   enquiryNo: string | null
@@ -404,7 +412,7 @@ export type InstallOption = 'INSTALLATION' | 'DELIVERY' | 'COLLECT'
 /** The install site on a sales order (phase 5): the same codes as Service's job. */
 export type SiteType = 'LANDED' | 'CONDO' | 'COMMERCIAL'
 /** How the customer will pay (phase 5); official receipts still decide what is paid. */
-export type PaymentMode = 'PAID' | 'COD' | 'LATER'
+export type PaymentMode = 'PAID' | 'DEPOSIT' | 'COD' | 'LATER'
 export type OrderPaymentMethod = 'CASH' | 'TRANSFER' | 'DUITNOW' | 'CARD' | 'CARD_EPP' | 'CHEQUE'
 /** A job category from Service (its slot groups): the salesperson picks one with the installation. */
 export interface JobCategoryOption {
@@ -1414,6 +1422,8 @@ export interface SalesFlowSwitches {
   autoInvoice: boolean
   /** Verified receipts lower the balance of their order's invoices (phase 5). */
   receiptsPayInvoices: boolean
+  /** Field sales order form (1 Dec 2026): order date fixed, delivery area, no project, two preferred dates. */
+  fieldOrderForm: boolean
 }
 
 export type ReceiptStatus = 'WAITING' | 'VERIFIED' | 'RETURNED' | 'CANCELLED'
@@ -1827,4 +1837,30 @@ export interface EInvoiceStatusReport {
   consolidated: { month: string; count: number; amount: string; due: string; late: boolean }[]
   footnote: string
   filters: { branches: { code: string; name: string }[] }
+}
+
+// ── Sales Types (1 Dec 2026) ──
+
+export type SalesTypeColor = 'blue' | 'green' | 'orange' | 'purple' | 'teal' | 'pink' | 'amber' | 'red' | 'slate'
+
+/** A Sales Type as an order shows it. */
+export interface SalesTypeChip {
+  code: string
+  name: string
+  color: SalesTypeColor | string
+}
+
+export interface SalesTypeRow extends SalesTypeChip {
+  id: string
+  isActive: boolean
+  version: number
+  /** Orders that use it: in use, it is made inactive instead of deleted. */
+  orders: number
+}
+
+export interface SalesTypesData {
+  items: SalesTypeRow[]
+  colors: SalesTypeColor[]
+  canEdit: boolean
+  history: { at: string; by: string; message: string }[]
 }

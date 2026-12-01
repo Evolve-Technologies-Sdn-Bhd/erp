@@ -55,6 +55,7 @@ const HINT: Record<keyof SalesFlowSwitches, string> = {
   autoInvoice: 'Billing checks it and releases it. Once per delivery order, for orders with installation.',
   receiptsPayInvoices: 'The oldest receipt first, on the oldest invoice. A deposit waits for the invoice.',
   shareWhatsapp: 'A WhatsApp button on the released sales order, for whoever keys orders.',
+  fieldOrderForm: 'The order date is the day the order is keyed; Delivery area instead of Delivery wanted by; no Project; payment status as the customer says it; a second preferred installation date.',
 }
 
 /** Runs the automatic cancel now; it also runs every hour on the server. */
@@ -170,6 +171,10 @@ async function save() {
 
     <section data-tour="flow:orders" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">Orders</h2>
+      <div class="flex items-center justify-between gap-4 py-1">
+        <span><span class="block text-[13px] font-bold">{{ data.labels.fieldOrderForm }}</span><span class="text-xs text-erp-subtle">{{ HINT.fieldOrderForm }}</span></span>
+        <SwitchToggle v-model="draft.fieldOrderForm" :label="data.labels.fieldOrderForm" :disabled="!canManage" />
+      </div>
       <div class="flex items-center justify-between gap-4 py-1">
         <span><span class="block text-[13px] font-bold">{{ data.labels.reviseOrders }}</span><span class="text-xs text-erp-subtle">{{ HINT.reviseOrders }}</span></span>
         <SwitchToggle v-model="draft.reviseOrders" :label="data.labels.reviseOrders" :disabled="!canManage" />

@@ -54,8 +54,8 @@ export function jobCategoryField(
 }
 
 /** How the customer will pay (27 Nov 2026): official receipts still decide what is paid; this says what to expect. */
-export const PAYMENT_MODES = ['PAID', 'COD', 'LATER'] as const;
-export const PAYMENT_MODE_LABEL: Record<(typeof PAYMENT_MODES)[number], string> = { PAID: 'Paid (deposit or full)', COD: 'Cash on delivery: the installer collects', LATER: 'Customer pays later' };
+export const PAYMENT_MODES = ['PAID', 'DEPOSIT', 'COD', 'LATER'] as const;
+export const PAYMENT_MODE_LABEL: Record<(typeof PAYMENT_MODES)[number], string> = { PAID: 'Paid (deposit or full)', DEPOSIT: 'Partially paid (deposit)', COD: 'Cash on delivery: the installer collects', LATER: 'Customer pays later' };
 export const PAYMENT_METHODS = ['CASH', 'TRANSFER', 'DUITNOW', 'CARD', 'CARD_EPP', 'CHEQUE'] as const;
 export const PAYMENT_METHOD_LABEL: Record<(typeof PAYMENT_METHODS)[number], string> = { CASH: 'Cash', TRANSFER: 'Bank transfer', DUITNOW: 'DuitNow', CARD: 'Card', CARD_EPP: 'Card EPP', CHEQUE: 'Cheque' };
 

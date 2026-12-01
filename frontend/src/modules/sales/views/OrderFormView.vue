@@ -31,7 +31,7 @@ import ReceiptDialog from '../components/ReceiptDialog.vue'
 import { PAYMENT_GROUP, RECEIPT_GROUP } from './receipts'
 import { salesFlow } from '../flow'
 import { docRoute } from '../routes'
-import type { CustomerOption, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageOption, ReceiptDetail, SaleItemOption, VoucherOption } from '../types'
+import type { CustomerOption, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherOption } from '../types'
 
 /** S11 · Sales order (SalesOrderForm.html) and S12 · Credit check failed (CreditApproval.html). */
 const route = useRoute()
@@ -115,6 +115,9 @@ const form = reactive({
   deliveryState: '',
   installOption: 'INSTALLATION' as InstallOption,
   installDate: '',
+  installDate2: '',
+  deliveryArea: '',
+  salesTypeCode: '',
   siteType: '',
   jobCategory: '',
   contactPhone: '',
@@ -175,6 +178,9 @@ function fillForm(o: OrderDetail | null) {
     form.deliveryState = o.deliveryState ?? ''
     form.installOption = o.installation.option ?? 'INSTALLATION'
     form.installDate = o.installation.preferredDate ?? ''
+    form.installDate2 = o.installDate2 ?? ''
+    form.deliveryArea = o.deliveryArea ?? ''
+    form.salesTypeCode = o.salesTypeCode ?? ''
     form.siteType = o.installation.siteType ?? ''
     form.jobCategory = o.installation.jobCategory ?? ''
     form.contactPhone = o.contactPhone ?? ''
@@ -196,6 +202,9 @@ function fillForm(o: OrderDetail | null) {
     form.deliveryState = ''
     form.installOption = 'INSTALLATION'
     form.installDate = ''
+    form.installDate2 = ''
+    form.deliveryArea = ''
+    form.salesTypeCode = ''
     form.siteType = ''
     form.jobCategory = ''
     form.contactPhone = ''
@@ -270,14 +279,42 @@ onMounted(load)
 /** Job categories from Service (phase 5): those that suit the site picked, as the Planning Board will book them. */
 const categories = ref<JobCategoryOption[]>([])
 onMounted(async () => (categories.value = (await salesLookupsApi.jobCategories()).items))
+
+/*
+ * Field sales order form (1 Dec 2026, Sales Flow): the order date is the day the order is keyed, Delivery area instead of
+ * Delivery wanted by, no Project, payment status as the customer says it, and a second preferred date. Sales Types are
+ * asked once the company keeps any.
+ */
+const fieldForm = computed(() => (order.value ? order.value.fieldOrderForm : salesFlow.value.fieldOrderForm))
+const areas = ref<string[]>([])
+const salesTypes = ref<SalesTypeChip[]>([])
+onMounted(async () => {
+  const [a, t] = await Promise.all([salesLookupsApi.areas().catch(() => ({ items: [] as string[] })), salesLookupsApi.salesTypes().catch(() => ({ items: [] as SalesTypeChip[] }))])
+  areas.value = a.items
+  salesTypes.value = t.items
+})
+/** The types to pick from, with the order's own even when the company no longer uses it. */
+const typeOptions = computed(() => {
+  const own = order.value?.salesType
+  return own && !salesTypes.value.some((t) => t.code === own.code) ? [own, ...salesTypes.value] : salesTypes.value
+})
+const showSalesType = computed(() => typeOptions.value.length > 0)
 const categoryOptions = computed(() => categories.value.filter((c) => !form.siteType || c.siteTypes.includes(form.siteType as SiteType)))
 const categoryName = (code: string | null | undefined) => categories.value.find((c) => c.code === code)?.name ?? code ?? '—'
 const hours = (m: number) => (m % 60 ? `${(m / 60).toFixed(1)} h` : `${m / 60} h`)
-const PAYMENT_MODES = [
+const STANDARD_PAYMENT_MODES = [
   { value: 'PAID', label: 'Paid (deposit or full)' },
   { value: 'COD', label: 'Cash on delivery: the installer collects' },
   { value: 'LATER', label: 'Customer pays later' },
 ]
+/** With the field order form: what the customer says at order time. Verified receipts still decide what is paid. */
+const FIELD_PAYMENT_MODES = [
+  { value: 'PAID', label: 'Paid' },
+  { value: 'DEPOSIT', label: 'Partially paid (deposit)' },
+  { value: 'LATER', label: 'Unpaid' },
+]
+const PAYMENT_MODES = computed(() => (fieldForm.value ? FIELD_PAYMENT_MODES : STANDARD_PAYMENT_MODES))
+const paidSomething = computed(() => ['PAID', 'DEPOSIT', 'COD'].includes(form.paymentMode))
 const PAYMENT_METHODS = [
   { value: 'CASH', label: 'Cash' },
   { value: 'TRANSFER', label: 'Bank transfer' },
@@ -508,20 +545,22 @@ async function save(): Promise<OrderDetail | null> {
   try {
     const body = {
       customerCode: form.customer!.code,
-      docDate: form.docDate || undefined,
-      deliveryWantedBy: form.deliveryWantedBy || null,
+      // With the field order form the server keeps the day the order was keyed, and asks the area instead.
+      ...(fieldForm.value ? { deliveryArea: form.deliveryArea } : { docDate: form.docDate || undefined, deliveryWantedBy: form.deliveryWantedBy || null }),
+      ...(showSalesType.value && { salesTypeCode: form.salesTypeCode }),
       contactName: form.contactName,
       contactPhone: form.contactPhone,
       billingName: form.billingName,
       billingAddress: form.billingAddress,
       paymentMode: form.paymentMode,
-      paymentMethod: form.paymentMode === 'PAID' || form.paymentMode === 'COD' ? form.paymentMethod : '',
+      paymentMethod: paidSomething.value ? form.paymentMethod : '',
       customerPoRef: form.customerPoRef,
       project: form.project,
       deliveryAddress: form.deliveryAddress,
       ...(askInstallation.value && {
         installOption: form.installOption,
         installDate: form.installOption === 'INSTALLATION' ? form.installDate || null : null,
+        ...(fieldForm.value && { installDate2: form.installOption === 'INSTALLATION' ? form.installDate2 || null : null }),
         siteType: form.installOption === 'INSTALLATION' ? form.siteType : '',
         jobCategory: form.installOption === 'INSTALLATION' ? form.jobCategory : '',
         deliveryPostcode: form.deliveryPostcode.trim(),
@@ -826,7 +865,33 @@ const viewRows = computed<ViewRow[]>(() => {
         </NoticeBanner>
 
         <!-- Header fields (SalesOrderForm.html order) -->
-        <section data-tour="so:header" class="erp-card grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-x-4 gap-y-3 px-5 py-[18px]">
+        <section data-tour="so:header" class="erp-card grid gap-x-4 gap-y-3 px-5 py-[18px]" :class="fieldForm ? 'grid-cols-[1fr_1.4fr_1fr_1fr]' : 'grid-cols-[1.4fr_1fr_1fr_1fr]'">
+          <!-- Sales Type (1 Dec 2026): asked once the company keeps any; needed to release -->
+          <div v-if="showSalesType" class="col-span-4 flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+            <span>Sales type <span class="text-note-error-text">*</span></span>
+            <div v-if="editable" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Sales type">
+              <button
+                v-for="t in typeOptions"
+                :key="t.code"
+                type="button"
+                role="radio"
+                class="erp-type-pick"
+                :class="{ on: form.salesTypeCode === t.code }"
+                :aria-checked="form.salesTypeCode === t.code"
+                @click="form.salesTypeCode = form.salesTypeCode === t.code ? '' : t.code"
+              >
+                <span class="erp-type-chip" :data-color="t.color">{{ t.name }}</span>
+              </button>
+            </div>
+            <div v-else>
+              <span v-if="order?.salesType" class="erp-type-chip" :data-color="order.salesType.color">{{ order.salesType.name }}</span>
+              <span v-else class="text-erp-text">—</span>
+            </div>
+            <span v-if="errors.salesTypeCode" class="text-note-error-text" role="alert">{{ errors.salesTypeCode }}</span>
+          </div>
+          <FormField v-if="fieldForm" label="Order date" for="so-date-fixed">
+            <div id="so-date-fixed" class="erp-input-ro">{{ formatDate(form.docDate) }}</div>
+          </FormField>
           <FormField
             data-tour="so:customer"
             :data-filled="form.customer ? 'true' : 'false'"
@@ -855,11 +920,19 @@ const viewRows = computed<ViewRow[]>(() => {
             <input v-if="editable" id="so-phone" v-model="form.contactPhone" class="erp-input" maxlength="30" placeholder="Empty: the customer's" />
             <div v-else class="erp-input-ro">{{ form.contactPhone || '—' }}</div>
           </FormField>
-          <FormField label="Order date" for="so-date">
+          <FormField v-if="!fieldForm" label="Order date" for="so-date">
             <DatePicker v-if="editable" input-id="so-date" :model-value="isoToDate(form.docDate)" date-format="d M yy" show-icon fluid class="erp-date" @update:model-value="form.docDate = dateToIso($event)" />
             <div v-else class="erp-input-ro">{{ formatDate(form.docDate) }}</div>
           </FormField>
-          <FormField label="Delivery wanted by" for="so-wanted">
+          <FormField v-if="fieldForm" label="Delivery area" :error="errors.deliveryArea" for="so-area">
+            <select v-if="editable" id="so-area" v-model="form.deliveryArea" class="erp-input">
+              <option value="">Not given</option>
+              <option v-if="form.deliveryArea && !areas.includes(form.deliveryArea)" :value="form.deliveryArea">{{ form.deliveryArea }}</option>
+              <option v-for="a in areas" :key="a" :value="a">{{ a }}</option>
+            </select>
+            <div v-else class="erp-input-ro">{{ form.deliveryArea || '—' }}</div>
+          </FormField>
+          <FormField v-else label="Delivery wanted by" for="so-wanted">
             <DatePicker
               v-if="editable"
               input-id="so-wanted"
@@ -884,7 +957,7 @@ const viewRows = computed<ViewRow[]>(() => {
             <input v-if="editable" id="so-poref" v-model="form.customerPoRef" class="erp-input" maxlength="50" />
             <div v-else class="erp-input-ro">{{ form.customerPoRef || '—' }}</div>
           </FormField>
-          <FormField label="Project" for="so-project">
+          <FormField v-if="!fieldForm" label="Project" for="so-project">
             <input v-if="editable" id="so-project" v-model="form.project" class="erp-input" maxlength="100" />
             <div v-else class="erp-input-ro">{{ form.project || '—' }}</div>
           </FormField>
@@ -900,15 +973,15 @@ const viewRows = computed<ViewRow[]>(() => {
             <input v-if="editable" id="so-bill-address" v-model="form.billingAddress" class="erp-input" maxlength="300" placeholder="Empty: the customer's" />
             <div v-else class="erp-input-ro">{{ form.billingAddress || '—' }}</div>
           </FormField>
-          <FormField label="Payment" for="so-pay-mode">
+          <FormField :label="fieldForm ? 'Payment status' : 'Payment'" for="so-pay-mode">
             <select v-if="editable" id="so-pay-mode" v-model="form.paymentMode" class="erp-input">
               <option value="">Not said</option>
               <option v-for="m in PAYMENT_MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
             <div v-else class="erp-input-ro">{{ order?.paymentModeLabel ?? '—' }}</div>
           </FormField>
-          <FormField label="Paid by" for="so-pay-method">
-            <select v-if="editable" id="so-pay-method" v-model="form.paymentMethod" class="erp-input" :disabled="form.paymentMode !== 'PAID' && form.paymentMode !== 'COD'">
+          <FormField :label="fieldForm ? 'Payment method' : 'Paid by'" for="so-pay-method">
+            <select v-if="editable" id="so-pay-method" v-model="form.paymentMethod" class="erp-input" :disabled="!paidSomething">
               <option value="">Not said</option>
               <option v-for="m in PAYMENT_METHODS" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
@@ -967,7 +1040,24 @@ const viewRows = computed<ViewRow[]>(() => {
                 {{ order?.installation.option !== 'INSTALLATION' ? '—' : order.installation.preferredDate ? formatDate(order.installation.preferredDate) : order.installation.afterStock ? 'After stock arrives' : 'Not set' }}
               </div>
             </FormField>
-            <p class="col-span-2 m-0 self-end pb-2 text-xs" :class="editable && order?.installation.dateNeeded && !form.installDate && form.installOption === 'INSTALLATION' ? 'text-attention' : 'text-erp-muted'">
+            <FormField v-if="fieldForm" label="Second preferred date" :error="errors.installDate2" for="so-install-date2">
+              <DatePicker
+                v-if="editable"
+                input-id="so-install-date2"
+                :model-value="isoToDate(form.installDate2)"
+                :min-date="isoToDate(form.docDate) ?? undefined"
+                :disabled="form.installOption !== 'INSTALLATION' || !form.installDate"
+                date-format="d M yy"
+                show-icon
+                show-button-bar
+                fluid
+                class="erp-date"
+                :invalid="Boolean(errors.installDate2)"
+                @update:model-value="form.installDate2 = dateToIso($event)"
+              />
+              <div v-else class="erp-input-ro">{{ order?.installDate2 ? formatDate(order.installDate2) : '—' }}</div>
+            </FormField>
+            <p class="m-0 self-end pb-2 text-xs" :class="[fieldForm ? 'col-span-1' : 'col-span-2', editable && order?.installation.dateNeeded && !form.installDate && form.installOption === 'INSTALLATION' ? 'text-attention' : 'text-erp-muted']">
               <template v-if="order?.installBooking">Installer booked: {{ order.installBooking }}.</template>
               <template v-else>{{ editable ? installHint : order?.installation.option === 'INSTALLATION' ? 'The office books the installer and slot.' : '' }}</template>
             </p>

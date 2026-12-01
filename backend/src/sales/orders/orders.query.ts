@@ -23,6 +23,15 @@ import { netUnitPrice, outsideRange, rangeReason } from '../shared/price-range.r
 import { PriceRules } from '../shared/price-rules.service';
 import { ReceiptsQuery } from '../receipts/receipts.query';
 import { INSTALL_OPTION_LABEL, installationText, PAYMENT_METHOD_LABEL, PAYMENT_MODE_LABEL, SITE_TYPE_LABEL, type InstallOption, type SiteType } from './installation.rules';
+import { FIELD_PAYMENT_LABEL } from './field-order.rules';
+
+type SalesTypeRow = { code: string; name: string; color: string; isActive: boolean };
+/** A Sales Type as the screens show it; a code the company no longer keeps still shows by its code. */
+const typeOf = (types: SalesTypeRow[], code: string | null) => {
+  if (!code) return null;
+  const t = types.find((x) => x.code === code);
+  return { code, name: t?.name ?? code, color: t?.color ?? 'slate' };
+};
 import type { OrderListQueryDto } from './dto/order.dto';
 import { allowedOrderActions, creditLabel, SO_STATUSES, statusLabel, stockShortfall, type SoStatus } from './order.rules';
 import { REVISIONS_OFF_MESSAGE, reviseRefusal, revisionApproval, revisionChanges } from './revision.rules';
@@ -196,6 +205,11 @@ export class OrdersQuery {
 
   // ── List (S10) ────────────────────────────────────────────────────────────
 
+  /** The company's Sales Types (1 Dec 2026), active or not, for names and colours. */
+  private salesTypes(tenantId: string): Promise<SalesTypeRow[]> {
+    return this.prisma.salSalesType.findMany({ where: { tenantId }, orderBy: { sortOrder: 'asc' }, select: { code: true, name: true, color: true, isActive: true } });
+  }
+
   async list(ctx: RequestContext, query: OrderListQueryDto) {
     const sort = parseSort(query.sort, { docNo: 'docNo', docDate: 'docDate', total: 'total', customer: 'customerName' }, '-docDate');
     const docDate = dateRange(query);
@@ -214,6 +228,7 @@ export class OrdersQuery {
       ...(query.agent && { agentCode: query.agent }),
       ...(query.branch && { branchCode: query.branch }),
       ...(query.preOrder === '1' && { isPreOrder: true }),
+      ...(query.salesType && { salesTypeCode: query.salesType }),
       ...(q && { OR: [{ docNo: { contains: q } }, { customerName: { contains: q } }, { customerPoRef: { contains: q } }] }),
     };
     const status = statusFromKey(query.status, SO_STATUSES);
@@ -224,6 +239,7 @@ export class OrdersQuery {
       this.prisma.salSalesOrder.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
     ]);
     const pre = await this.preOrderStates(ctx.tenantId, rows);
+    const types = await this.salesTypes(ctx.tenantId);
     const invoiced = await this.prisma.salInvoice.groupBy({
       by: ['salesOrderNo'],
       where: { tenantId: ctx.tenantId, status: 'RELEASED', salesOrderNo: { in: rows.map((r) => r.docNo) } },
@@ -239,6 +255,8 @@ export class OrdersQuery {
         isBuyToOrder: o.orderTypeCode === 'BTO',
         /** Phase 5: "Pre-order · waiting for stock" or "· stock arrived"; null for other orders. */
         preOrder: pre.get(o.id) ?? null,
+        /** Sales Type (1 Dec 2026): its name and chip colour; null when the order has none. */
+        salesType: typeOf(types, o.salesTypeCode),
         agentName: o.agentName,
         total: toMoney(o.total),
         orderedQty: toQty(sum(o.lines.map((l) => l.orderedQty))),
@@ -310,7 +328,8 @@ export class OrdersQuery {
     const taxLines = taxLinesWithVouchers(order.lines, order.vouchers).map((t) => ({ code: t.code, name: taxName(t.code), amount: toMoney(t.amount) }));
     const quotation = order.quotationId ? await this.prisma.salQuotation.findFirst({ where: { id: order.quotationId }, select: { id: true, docNo: true } }) : null;
     const price = await this.priceCheck(ctx.tenantId, order);
-    const flags = await this.prisma.salSetting.findUnique({ where: { tenantId: ctx.tenantId }, select: { reviseOrders: true, preOrders: true, shareWhatsapp: true } });
+    const flags = await this.prisma.salSetting.findUnique({ where: { tenantId: ctx.tenantId }, select: { reviseOrders: true, preOrders: true, shareWhatsapp: true, fieldOrderForm: true } });
+    const types = await this.salesTypes(ctx.tenantId);
     const switchOn = Boolean(flags?.reviseOrders);
     const preOrder = (await this.preOrderStates(ctx.tenantId, [order])).get(order.id) ?? null;
     const [reviseCheck, revisionState, revisions] = await Promise.all([
@@ -350,7 +369,15 @@ export class OrdersQuery {
       billingName: order.billingName,
       billingAddress: order.billingAddress,
       paymentMode: order.paymentMode,
-      paymentModeLabel: order.paymentMode ? (PAYMENT_MODE_LABEL[order.paymentMode as keyof typeof PAYMENT_MODE_LABEL] ?? order.paymentMode) : null,
+      paymentModeLabel: order.paymentMode
+        ? ((flags?.fieldOrderForm ? FIELD_PAYMENT_LABEL[order.paymentMode] : undefined) ?? PAYMENT_MODE_LABEL[order.paymentMode as keyof typeof PAYMENT_MODE_LABEL] ?? order.paymentMode)
+        : null,
+      /** Field sales order form and Sales Types (1 Dec 2026). */
+      fieldOrderForm: Boolean(flags?.fieldOrderForm),
+      installDate2: order.installDate2 ? iso(order.installDate2) : null,
+      deliveryArea: order.deliveryArea,
+      salesTypeCode: order.salesTypeCode,
+      salesType: typeOf(types, order.salesTypeCode),
       paymentMethod: order.paymentMethod,
       paymentMethodLabel: order.paymentMethod ? (PAYMENT_METHOD_LABEL[order.paymentMethod as keyof typeof PAYMENT_METHOD_LABEL] ?? order.paymentMethod) : null,
       /** Revisions (phase 5): the one in draft, why it cannot be revised now, and the earlier ones kept read-only. */

@@ -31,7 +31,7 @@ const toast = useToast()
 const confirm = useConfirm()
 const { can, today } = useSession()
 
-const list = useListPage({ filterKeys: ['customer', 'agent', 'branch', 'preOrder'], fetch: salesOrdersApi.list })
+const list = useListPage({ filterKeys: ['customer', 'agent', 'branch', 'preOrder', 'salesType'], fetch: salesOrdersApi.list })
 // The person's branches: the Branch filter and column appear for someone working in more than one.
 const view = useViewBranch()
 const rows = computed(() => list.data.value?.items ?? [])
@@ -49,11 +49,15 @@ const TABS = [
 // ── Filters ──────────────────────────────────────────────────────────────────
 const agents = ref<{ code: string; name: string }[]>([])
 const branches = ref<{ code: string; name: string }[]>([])
+/** Sales Types (1 Dec 2026): a column and a filter once the company keeps any. */
+const salesTypes = ref<{ code: string; name: string; color: string }[]>([])
 onMounted(async () => {
-  const [a, b] = await Promise.all([salesLookupsApi.agents(), salesLookupsApi.branches()])
+  const [a, b, t] = await Promise.all([salesLookupsApi.agents(), salesLookupsApi.branches(), salesLookupsApi.salesTypes().catch(() => ({ items: [] }))])
   agents.value = a.items
   branches.value = b.items
+  salesTypes.value = t.items
 })
+const showTypes = computed(() => salesTypes.value.length > 0 || rows.value.some((r) => r.salesType))
 
 const customerText = ref(list.params.value.customer ?? '')
 let customerTimer: ReturnType<typeof setTimeout> | undefined
@@ -83,7 +87,7 @@ const selected = computed(() => (selection.value.length === 1 ? selection.value[
 const releasable = computed(() => selection.value.filter((s) => s.allowedActions.includes('release')))
 const canDo = (action: OrderListItem['allowedActions'][number]) => Boolean(selected.value?.allowedActions.includes(action))
 
-const activeFilters = computed(() => ['agent', 'branch', 'dateFrom', 'preOrder'].filter((k) => !!list.params.value[k]).length)
+const activeFilters = computed(() => ['agent', 'branch', 'dateFrom', 'preOrder', 'salesType'].filter((k) => !!list.params.value[k]).length)
 const showing = computed(() => {
   const d = list.data.value
   if (!d || !d.total) return ''
@@ -218,6 +222,10 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
         @update:model-value="onDateRange"
         @clear-click="onDateRange(null)"
       />
+      <select v-if="salesTypes.length" class="erp-input" aria-label="Filter by sales type" :value="list.params.value.salesType" @change="list.setFilter('salesType', ($event.target as HTMLSelectElement).value)">
+        <option value="">All sales types</option>
+        <option v-for="t in salesTypes" :key="t.code" :value="t.code">{{ t.name }}</option>
+      </select>
       <label v-if="salesFlow.preOrders || list.params.value.preOrder" data-tour="sl:pre-orders" class="flex items-center gap-2 text-[13px] whitespace-nowrap">
         <input type="checkbox" :checked="list.params.value.preOrder === '1'" @change="list.setFilter('preOrder', ($event.target as HTMLInputElement).checked ? '1' : '')" />
         Pre-orders only
@@ -268,6 +276,12 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
             class="ml-1 rounded-md px-1.5 py-px text-[11px] font-semibold whitespace-nowrap"
             :class="data.preOrder.stockArrived ? 'bg-chip-done-bg text-chip-done-text' : 'bg-chip-pending-bg text-chip-pending-text'"
           >{{ data.preOrder.label }}</span>
+        </template>
+      </Column>
+      <Column v-if="showTypes" header="Sales type">
+        <template #body="{ data }: { data: OrderListItem }">
+          <span v-if="data.salesType" class="erp-type-chip" :data-color="data.salesType.color">{{ data.salesType.name }}</span>
+          <span v-else class="text-erp-subtle">—</span>
         </template>
       </Column>
       <Column v-if="show('agent')" header="Sales agent" field="agentName" />

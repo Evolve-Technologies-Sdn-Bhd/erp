@@ -95,6 +95,8 @@ async function resetDemoData(tenantId: string): Promise<void> {
     // What the phones show (phase 5): nothing until admin sets it.
     prisma.sysSetting.deleteMany({ where: { tenantId, key: { in: ['app.content', 'core.customers'] } } }),
     prisma.salSetting.deleteMany({ where }),
+    // Sales Types (1 Dec 2026): the demo keeps none, so no order needs one.
+    prisma.salSalesType.deleteMany({ where }),
     prisma.salCreditRule.deleteMany({ where }),
     prisma.salSettingChange.deleteMany({ where }),
     prisma.salOrderType.deleteMany({ where }),

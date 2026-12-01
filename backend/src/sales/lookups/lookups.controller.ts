@@ -215,6 +215,19 @@ export class SalesLookupsController {
     };
   }
 
+  /** Core's areas, for an order's delivery area (field sales order form, 1 Dec 2026). */
+  @Get('areas')
+  async areas(@CurrentContext() ctx: RequestContext) {
+    return { items: await this.masterData.listAreas(ctx.tenantId) };
+  }
+
+  /** The company's active Sales Types (1 Dec 2026); empty when it keeps none, and then no type is asked. */
+  @Get('sales-types')
+  async salesTypes(@CurrentContext() ctx: RequestContext) {
+    const rows = await this.prisma.salSalesType.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+    return { items: rows.map((t) => ({ code: t.code, name: t.name, color: t.color })) };
+  }
+
   @Get('branches')
   async branches(@CurrentContext() ctx: RequestContext) {
     return { items: (await this.masterData.listBranches(ctx.tenantId)).filter((b) => b.isActive).map((b) => ({ code: b.code, name: b.name })) };

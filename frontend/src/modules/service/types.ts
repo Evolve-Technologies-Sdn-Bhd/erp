@@ -84,6 +84,9 @@ export interface JobDetail extends JobRow {
   missingForBooking: string[]
   missingText: string | null
   preferredDate: string | null
+  /** From the order (field sales order form, 1 Dec 2026): the customer's second choice of day, and the delivery area. */
+  preferredDate2: string | null
+  deliveryArea: string | null
   afterStock: boolean
   note: string | null
   source: 'SALES_ORDER' | 'MANUAL'

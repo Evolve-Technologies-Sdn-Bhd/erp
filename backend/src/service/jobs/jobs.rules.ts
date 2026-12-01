@@ -78,6 +78,9 @@ export interface ReleasedOrder {
   postcode: string | null;
   state: string | null;
   preferredDate: string | null;
+  /** The customer's second choice of day, and the area the goods go to (field sales order form, 1 Dec 2026). */
+  preferredDate2: string | null;
+  deliveryArea: string | null;
   afterStock: boolean;
   /** The install site the salesperson picked (phase 5), LANDED, CONDO or COMMERCIAL; null when not given. */
   siteType: string | null;
@@ -92,7 +95,7 @@ export interface ReleasedOrder {
 export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
   const p = payload as Record<string, unknown> | null;
   if (!p || typeof p.soNo !== 'string' || typeof p.customerCode !== 'string' || typeof p.branchCode !== 'string') return null;
-  const inst = p.installation as { option?: unknown; preferredDate?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown } | null | undefined;
+  const inst = p.installation as { option?: unknown; preferredDate?: unknown; preferredDate2?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown } | null | undefined;
   if (!inst || inst.option !== 'INSTALLATION') return null;
   const lines = Array.isArray(p.lines) ? p.lines : [];
   return {
@@ -109,6 +112,8 @@ export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
     postcode: typeof p.deliveryPostcode === 'string' && p.deliveryPostcode ? p.deliveryPostcode : null,
     state: typeof p.deliveryState === 'string' && p.deliveryState ? p.deliveryState : null,
     preferredDate: typeof inst.preferredDate === 'string' ? inst.preferredDate : null,
+    preferredDate2: typeof inst.preferredDate2 === 'string' && inst.preferredDate2 ? inst.preferredDate2 : null,
+    deliveryArea: typeof p.deliveryArea === 'string' && p.deliveryArea ? p.deliveryArea : null,
     afterStock: inst.afterStock === true,
     siteType: typeof inst.siteType === 'string' && ['LANDED', 'CONDO', 'COMMERCIAL'].includes(inst.siteType) ? inst.siteType : null,
     category: typeof inst.category === 'string' && inst.category ? inst.category : null,

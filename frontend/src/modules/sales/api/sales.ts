@@ -1,6 +1,9 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
 import type {
+  SalesTypeChip,
+  SalesTypesData,
+  SalesTypeColor,
   NewCustomerInput,
   SalesTargets,
   CancelDetail,
@@ -231,6 +234,14 @@ export const salesCashSalesApi = {
   release: (id: string, version: number) => api<CashSaleDetail>(`/sales/cash-sales/${id}/release`, { method: 'POST', body: { version } }),
 }
 
+/** Sales Types (1 Dec 2026) — /sales/settings/sales-types. */
+export const salesTypesApi = {
+  list: () => api<SalesTypesData>('/sales/settings/sales-types'),
+  create: (input: { name: string; code?: string; color: SalesTypeColor }) => api<SalesTypesData>('/sales/settings/sales-types', { method: 'POST', body: input }),
+  update: (id: string, input: { name: string; color: SalesTypeColor; isActive: boolean; version: number }) => api<SalesTypesData>(`/sales/settings/sales-types/${id}`, { method: 'PATCH', body: input }),
+  remove: (id: string, version: number) => api<SalesTypesData>(`/sales/settings/sales-types/${id}`, { method: 'DELETE', query: { version } }),
+}
+
 export const salesSettingsApi = {
   creditControl: () => api<CreditControlData>('/sales/settings/credit-control'),
   saveCreditControl: (input: { creditScope: 'GROUP' | 'BRANCH'; rules: CreditRuleRow[] } & CreditControlData['toggles']) =>
@@ -316,6 +327,10 @@ export const salesLookupsApi = {
   vouchers: (date?: string, orderId?: string) => api<{ items: VoucherOption[] }>('/sales/lookups/vouchers', { query: { date, orderId } }),
   packages: (date?: string) => api<{ date: string; items: PackageOption[] }>('/sales/lookups/packages', { query: { date } }),
   /** Job categories from Service (phase 5); none when the Service module is off. */
+  /** Core's areas, for an order's delivery area (1 Dec 2026). */
+  areas: () => api<{ items: string[] }>('/sales/lookups/areas'),
+  /** The company's active Sales Types (1 Dec 2026); empty when it keeps none. */
+  salesTypes: () => api<{ items: SalesTypeChip[] }>('/sales/lookups/sales-types'),
   jobCategories: () => api<{ items: JobCategoryOption[] }>('/service/categories', { silent: true }).catch(() => ({ items: [] as JobCategoryOption[] })),
 }
 

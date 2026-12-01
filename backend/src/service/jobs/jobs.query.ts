@@ -133,6 +133,8 @@ export class JobsQuery {
       /** What the office needs before booking and the job lacks: warned on the page and the board, never blocking. */
       ...bookingNeeds(job),
       preferredDate: iso(job.preferredDate),
+      preferredDate2: iso(job.preferredDate2),
+      deliveryArea: job.deliveryArea,
       afterStock: job.afterStock,
       note: job.note,
       source: job.source,

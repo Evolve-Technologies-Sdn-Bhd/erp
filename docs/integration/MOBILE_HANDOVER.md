@@ -126,6 +126,12 @@ POST /sales/receipts
 
 `kind`: `DEPOSIT`, `BALANCE`. `method`: `CASH`, `TRANSFER`, `CARD`, `CARD_EPP`, `CHEQUE`.
 
+### Field sales order form and Sales Types (1 Dec 2026)
+
+- **Sales Types:** `GET /api/v1/sales/lookups/sales-types` lists the company's active types (`code`, `name`, `color`). When the list is not empty, an order needs `salesTypeCode` before it can be released: release answers 409 `SALES_TYPE_REQUIRED` otherwise. An empty list: send nothing.
+- **With Sales Flow › Field sales order form on** (`fieldOrderForm` in the order detail and in `GET sales/settings/sales-flow`): the server sets the order date to the day the order is first saved and ignores `docDate`; send `deliveryArea` (from `GET /api/v1/sales/lookups/areas`) instead of `deliveryWantedBy`; `installDate2` is the customer's second preferred date (installation only, after the first, not the same day); `paymentMode` takes `PAID`, `DEPOSIT` or `LATER` (*Paid*, *Partially paid (deposit)*, *Unpaid*) and `paymentMethod` goes with any of `PAID`, `DEPOSIT` and `COD`. What the customer says is not what is paid: verified official receipts still decide that.
+- `sales.order.released` now also carries `salesType`, `deliveryArea` and `installation.preferredDate2`.
+
 ## Calls for the installer
 
 | Screen | Call |

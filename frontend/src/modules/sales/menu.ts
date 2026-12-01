@@ -1,4 +1,5 @@
 import {
+  Tag,
   Ban,
   Banknote,
   ChartColumn,
@@ -76,6 +77,8 @@ export const SALES_MENU: MenuGroup[] = [
       { key: 'vouchers', label: 'Vouchers', to: '/sales/settings/vouchers?status=running', icon: Ticket },
       // Phase 5: each branch's monthly target and its salespeople's share (the phone's Sales home shows it).
       { key: 'targets', label: 'Sales Targets', to: '/sales/settings/targets', icon: Target },
+      // Sales Types (1 Dec 2026): the company's own order tags; once it keeps any, an order needs one to be released.
+      { key: 'sales-types', label: 'Sales Types', to: '/sales/settings/sales-types', icon: Tag },
       { key: 'document-types', label: 'Document Types', to: '/sales/settings/document-types', icon: File },
       { key: 'enquiry-types', label: 'Enquiry Types', to: '/sales/settings/enquiry-types', icon: ListChecks },
       { key: 'excluded-items', label: 'Excluded Items', to: '/sales/settings/excluded-items', icon: Ban },

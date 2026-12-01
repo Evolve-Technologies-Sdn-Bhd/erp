@@ -84,7 +84,9 @@ export class BoardQuery {
         salesOrderNo: j.salesOrderNo, preferredDate: iso(j.preferredDate), afterStock: j.afterStock, whenText: waitingText({ preferredDate: iso(j.preferredDate), afterStock: j.afterStock }),
         version: j.version,
         /** The customer asks for the day on the board. */
-        asksForThisDay: iso(j.preferredDate) === on,
+        // A second choice of day (1 Dec 2026) is starred too.
+        asksForThisDay: iso(j.preferredDate) === on || iso(j.preferredDate2) === on,
+        preferredDate2: iso(j.preferredDate2),
         ...timingView(j, now),
         ...bookingNeeds(j),
       })),

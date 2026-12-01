@@ -465,6 +465,10 @@ const asksFor = computed(() => {
               @update:model-value="form.preferredDate = dateToIso($event)"
             />
             <div v-else class="erp-input-ro">{{ asksFor }}</div>
+            <span v-if="job?.preferredDate2" class="text-xs text-erp-muted">Or else: {{ formatDate(job.preferredDate2) }} (second choice, from the order)</span>
+          </FormField>
+          <FormField v-if="job?.deliveryArea" label="Delivery area">
+            <div class="erp-input-ro">{{ job.deliveryArea }}</div>
           </FormField>
           <FormField label="Note to the installer" class="col-span-2" for="job-note">
             <textarea v-if="editable" id="job-note" v-model="form.note" rows="3" class="erp-input h-auto py-2" maxlength="2000" />

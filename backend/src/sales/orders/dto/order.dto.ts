@@ -25,6 +25,12 @@ export class OrderListQueryDto extends ListQueryDto {
   @IsIn(['1'])
   preOrder?: string;
 
+  /** Sales Type (1 Dec 2026): ?salesType=FAIR, only orders of that type. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  salesType?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -154,6 +160,23 @@ class OrderFieldsDto {
   @Matches(DATE_ONLY, { message: 'Preferred date must look like 2026-10-01.' })
   installDate?: string | null;
 
+  /** Field sales order form (1 Dec 2026): the customer's second choice of installation date. Empty clears it. */
+  @IsOptional()
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Second preferred date must look like 2026-10-02.' })
+  installDate2?: string | null;
+
+  /** Field sales order form (1 Dec 2026): the area the goods go to, from Core's areas. Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  deliveryArea?: string | null;
+
+  /** Sales Type (1 Dec 2026): one of the company's own types. Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  salesTypeCode?: string | null;
+
   /** Phase 5: the install site (landed house, condo / apartment, shop / office), kept for an installation. Empty clears it. */
   @IsOptional()
   @IsIn(['', 'LANDED', 'CONDO', 'COMMERCIAL'], { message: 'Pick landed house, condo / apartment or shop / office.' })
@@ -183,7 +206,7 @@ class OrderFieldsDto {
 
   /** Phase 5: how the customer will pay. Official receipts still decide what is paid. */
   @IsOptional()
-  @IsIn(['', 'PAID', 'COD', 'LATER'], { message: 'Pick paid, cash on delivery or pays later.' })
+  @IsIn(['', 'PAID', 'DEPOSIT', 'COD', 'LATER'], { message: 'Pick paid, partially paid, cash on delivery or pays later.' })
   paymentMode?: string | null;
 
   @IsOptional()
