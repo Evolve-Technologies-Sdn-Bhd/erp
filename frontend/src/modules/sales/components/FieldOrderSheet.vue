@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatDate, formatMoney, formatPrice, formatQty } from '@/utils/format'
-import type { OrderDetail, OrderLine } from '../types'
+import type { OrderDetail, OrderLine, ProformaDetail } from '../types'
 
 /**
  * The field sales order printout (1 Dec 2026, after a client's template; picked in Document Types): titled Sales
@@ -14,12 +14,17 @@ const props = defineProps<{
   order: OrderDetail
   proforma: boolean
   options: { signature: boolean; discount: boolean }
+  /** A Proforma document (deposit request): printed with the order's lines under its own number, date and request. */
+  pf?: ProformaDetail | null
 }>()
 
 const o = computed(() => props.order)
-const valid = computed(() => ['RELEASED', 'PARTIAL', 'DONE'].includes(o.value.status))
-const name = computed(() => (props.proforma ? 'PROFORMA INVOICE' : 'SALES ORDER'))
-const title = computed(() => (o.value.status === 'CANCELLED' ? `CANCELLED ${name.value}` : valid.value ? name.value : `DRAFT ${name.value}`))
+const pf = computed(() => props.pf ?? null)
+const valid = computed(() => (pf.value ? ['SENT', 'PAID', 'USED'].includes(pf.value.status) : ['RELEASED', 'PARTIAL', 'DONE'].includes(o.value.status)))
+const name = computed(() => (props.proforma || pf.value ? 'PROFORMA INVOICE' : 'SALES ORDER'))
+const title = computed(() => ((pf.value ?? o.value).status === 'CANCELLED' ? `CANCELLED ${name.value}` : valid.value ? name.value : `DRAFT ${name.value}`))
+/** What the deposit request still waits for. */
+const pfBalance = computed(() => (pf.value ? Math.max(0, Number(pf.value.amount) - Number(pf.value.received)).toFixed(2) : null))
 const company = computed(() => o.value.print.company)
 /** An address as printed lines: by its line breaks when it has them, else by its commas. */
 const lines = (text: string | null | undefined) => (text ?? '').split(text?.includes('\n') ? '\n' : ',').map((s) => s.trim()).filter(Boolean)
@@ -93,9 +98,17 @@ const customerLine = computed(() => `${o.value.customer.name.toUpperCase()}${o.v
     </div>
     <div class="w-52 shrink-0">
       <div class="text-[14px] leading-tight font-bold">{{ title }}</div>
-      <div class="mt-3 font-bold">{{ o.docNo }}</div>
-      <div>{{ formatDate(o.docDate) }}</div>
-      <div>ETD {{ formatDate(o.installation?.preferredDate ?? o.deliveryWantedBy ?? '') }}</div>
+      <template v-if="pf">
+        <div class="mt-3 font-bold">{{ pf.docNo }}</div>
+        <div>{{ formatDate(pf.docDate) }}</div>
+        <div>S/O {{ o.docNo }}</div>
+        <div v-if="pf.payBy">Pay by {{ formatDate(pf.payBy) }}</div>
+      </template>
+      <template v-else>
+        <div class="mt-3 font-bold">{{ o.docNo }}</div>
+        <div>{{ formatDate(o.docDate) }}</div>
+        <div>ETD {{ formatDate(o.installation?.preferredDate ?? o.deliveryWantedBy ?? '') }}</div>
+      </template>
     </div>
   </div>
 
@@ -146,13 +159,19 @@ const customerLine = computed(() => `${o.value.customer.name.toUpperCase()}${o.v
   <div class="erp-sheet-foot mt-4 border-y border-erp-text py-1.5">
     <div>Item Count : {{ rows.length }}</div>
     <div v-if="o.vouchers.length">Voucher No : {{ o.vouchers.map((v) => v.voucherNo).join(', ') }}</div>
+    <div v-if="pf?.note" class="whitespace-pre-line">Note : {{ pf.note }}</div>
   </div>
 
   <!-- What is paid, how to pay, and the totals -->
   <div class="erp-sheet-foot mt-3 flex justify-between gap-6 border-b border-erp-text pb-3">
     <div class="min-w-0 leading-snug">
       <div class="font-bold uppercase">{{ o.customer.name }}</div>
-      <dl v-if="paid" class="m-0 mt-1 grid w-60 grid-cols-[1fr_auto] gap-x-4">
+      <dl v-if="pf" class="m-0 mt-1 grid w-60 grid-cols-[1fr_auto] gap-x-4">
+        <dt class="uppercase">{{ pf.request }} (RM)</dt><dd class="m-0 text-right font-bold tabular-nums">{{ formatMoney(pf.amount) }}</dd>
+        <dt>RECEIVED (RM)</dt><dd class="m-0 text-right tabular-nums">{{ formatMoney(pf.received) }}</dd>
+        <dt>BALANCE (RM)</dt><dd class="m-0 text-right tabular-nums">{{ formatMoney(pfBalance!) }}</dd>
+      </dl>
+      <dl v-else-if="paid" class="m-0 mt-1 grid w-60 grid-cols-[1fr_auto] gap-x-4">
         <dt>DEPOSIT (RM)</dt><dd class="m-0 text-right tabular-nums">{{ formatMoney(paid.verified) }}</dd>
         <dt>BALANCE (RM)</dt><dd class="m-0 text-right tabular-nums">{{ formatMoney(balance!) }}</dd>
       </dl>
@@ -178,7 +197,7 @@ const customerLine = computed(() => `${o.value.customer.name.toUpperCase()}${o.v
   </div>
 
   <div class="erp-sheet-foot mt-auto pt-8">
-    <p v-if="proforma" class="m-0 mb-6 text-[9.5px] text-note-error-text">
+    <p v-if="proforma || pf" class="m-0 mb-6 text-[9.5px] text-note-error-text">
       Disclaimer: Signature on this Proforma Invoice is not required and is provided for updated acknowledgement purpose only.
     </p>
     <div v-if="options.signature" class="flex gap-10 pt-8">

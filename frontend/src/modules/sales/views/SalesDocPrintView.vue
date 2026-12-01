@@ -47,19 +47,35 @@ const options = ref({ signature: true, discount: true })
 /** Sales order only (1 Dec 2026): the layout Document Types opens with, and the title it prints under. */
 const layout = ref<InvoiceLayout>('STANDARD')
 const orderTitle = ref<'order' | 'proforma'>('order')
+/** A Proforma document's sales order, for the field sales layout. */
+const pfOrder = ref<OrderDetail | null>(null)
 
 onMounted(async () => {
   const id = String(route.params.id)
   if (kind === 'quotation') doc.value = { kind, d: await salesQuotationsApi.get(id) }
   else if (kind === 'delivery') doc.value = { kind, d: await salesDeliveriesApi.get(id) }
-  else if (kind === 'proforma') doc.value = { kind, d: await salesProformasApi.get(id) }
+  else if (kind === 'proforma') {
+    const d = await salesProformasApi.get(id)
+    doc.value = { kind, d }
+    // A PF prints in its sales order's layout (1 Dec 2026): the field sales one shows the order's lines.
+    if (d.order.id) {
+      pfOrder.value = await salesOrdersApi.get(d.order.id).catch(() => null)
+      layout.value = pfOrder.value?.print.layout ?? 'STANDARD'
+    }
+  }
   else {
     const d = await salesOrdersApi.get(id)
     doc.value = { kind, d }
     layout.value = d.print.layout
   }
 })
-const fieldOrder = computed(() => (doc.value?.kind === 'order' && layout.value === 'FIELD' ? doc.value.d : null))
+const fieldOrder = computed(() => {
+  if (layout.value !== 'FIELD') return null
+  if (doc.value?.kind === 'order') return doc.value.d
+  return doc.value?.kind === 'proforma' ? pfOrder.value : null
+})
+const fieldPf = computed(() => (doc.value?.kind === 'proforma' ? doc.value.d : null))
+const layoutChoices = computed(() => (doc.value?.kind === 'order' ? doc.value.d.print.layouts : (pfOrder.value?.print.layouts ?? [])))
 
 const split = (text: string | null | undefined) => (text ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const days = (n: number) => `${n} days`
@@ -330,21 +346,22 @@ async function email() {
     @email="email"
   >
     <template #options>
-      <template v-if="doc?.kind === 'order'">
+      <template v-if="layoutChoices.length">
         <label class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
           Layout
           <select v-model="layout" class="erp-input text-[13px] text-erp-text">
-            <option v-for="l in doc.d.print.layouts" :key="l.key" :value="l.key">{{ l.name }}</option>
+            <option v-for="l in layoutChoices" :key="l.key" :value="l.key">{{ l.name }}</option>
           </select>
         </label>
-        <label v-if="layout === 'FIELD'" class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+        <p v-if="doc?.kind === 'proforma'" class="m-0 text-xs text-erp-muted">Field sales prints the lines of {{ pfOrder?.docNo }} with this proforma's deposit request.</p>
+        <label v-if="layout === 'FIELD' && doc?.kind === 'order'" class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
           Title
           <select v-model="orderTitle" class="erp-input text-[13px] text-erp-text">
             <option value="order">Sales order</option>
             <option value="proforma">Proforma invoice</option>
           </select>
         </label>
-        <p v-if="layout === 'FIELD' && orderTitle === 'proforma'" class="m-0 text-xs text-erp-muted">
+        <p v-if="layout === 'FIELD' && doc?.kind === 'order' && orderTitle === 'proforma'" class="m-0 text-xs text-erp-muted">
           The same order, titled Proforma invoice for the customer to pay, with a note that their signature is not required. It is not a Proforma document.
         </p>
       </template>
@@ -364,7 +381,7 @@ async function email() {
       <p class="m-0 mt-auto text-xs text-erp-muted">Layouts are set up in Operation Policies › Document Types.</p>
     </template>
 
-    <FieldOrderSheet v-if="fieldOrder" :order="fieldOrder" :proforma="orderTitle === 'proforma'" :options="options" />
+    <FieldOrderSheet v-if="fieldOrder" :order="fieldOrder" :proforma="orderTitle === 'proforma'" :pf="fieldPf" :options="options" />
     <PrintSheet
       v-else-if="doc"
       :company="state.tenantName || 'Zora Pro ERP'"
