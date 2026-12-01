@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, SalReceipt, SalSalesOrder } from '@prisma/client';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { AttachmentsService } from '../../platform/attachments/attachments.service';
 import { PermissionRegistry } from '../../platform/context/permission.registry';
 import type { RequestContext } from '../../platform/context/request-context';
-import { toMoney } from '../../platform/http/decimal';
+import { dec, toMoney } from '../../platform/http/decimal';
 import { NotFoundError } from '../../platform/http/errors';
 import { buildStatusCounts, pageArgs, statusFromKey, toListResponse } from '../../platform/http/list';
 import { PrismaService } from '../../platform/prisma/prisma.service';
@@ -26,6 +27,7 @@ export class ReceiptsQuery {
     private readonly activity: ActivityService,
     private readonly attachments: AttachmentsService,
     private readonly permissions: PermissionRegistry,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async load(tenantId: string, id: string): Promise<SalReceipt> {
@@ -76,10 +78,14 @@ export class ReceiptsQuery {
     const [proofs, activity, order, siblings] = await Promise.all([
       this.attachments.listFor(ctx.tenantId, SAL_ENTITY.RECEIPT, r.id),
       this.activity.listFor(ctx.tenantId, SAL_ENTITY.RECEIPT, r.id),
-      this.prisma.salSalesOrder.findFirst({ where: { tenantId: ctx.tenantId, id: r.salesOrderId }, select: { id: true, docNo: true, total: true } }),
-      this.prisma.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: r.salesOrderId }, select: { status: true, amount: true } }),
+      this.prisma.salSalesOrder.findFirst({ where: { tenantId: ctx.tenantId, id: r.salesOrderId }, select: { id: true, docNo: true, total: true, agentCode: true, agentName: true } }),
+      this.prisma.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: r.salesOrderId }, select: { id: true, status: true, amount: true } }),
     ]);
     const pay = orderPayment(order?.total ?? 0, siblings);
+    // The printout (1 Dec 2026): the company of the branch, who paid and what the order still owes after this one.
+    const [company, customer] = await Promise.all([this.masterData.findCompanyOfBranch(ctx.tenantId, r.branchCode), this.masterData.findCustomer(ctx.tenantId, r.customerCode)]);
+    const otherVerified = siblings.filter((s) => s.id !== r.id && s.status === 'VERIFIED').reduce((sum, s) => sum.add(s.amount), dec(0));
+    const after = dec(order?.total ?? 0).sub(otherVerified).sub(r.amount);
     return {
       ...this.row(r),
       /** When it was recorded, on the business clock (the activity line), not the database's own time. */
@@ -96,6 +102,12 @@ export class ReceiptsQuery {
         ? { id: order.id, docNo: order.docNo, total: toMoney(order.total), payment: pay.status, paymentLabel: pay.label, verified: toMoney(pay.verified), waiting: toMoney(pay.waiting), open: toMoney(pay.open) }
         : null,
       activity,
+      print: {
+        company,
+        customerAddress: customer?.billingAddress ?? customer?.deliveryAddress ?? null,
+        agent: order ? { code: order.agentCode, name: order.agentName } : null,
+        balanceAfter: toMoney(after.lt(0) ? dec(0) : after),
+      },
       version: r.version,
       allowedActions: this.actions(ctx, r),
     };

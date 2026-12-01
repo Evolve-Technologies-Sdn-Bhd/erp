@@ -17,6 +17,7 @@ const CreateInvoice = () => import('./views/CreateInvoiceView.vue')
 const InvoiceForm = () => import('./views/InvoiceFormView.vue')
 const InvoicePrint = () => import('./views/InvoicePrintView.vue')
 const DocPrint = () => import('./views/SalesDocPrintView.vue')
+const ReceiptPrint = () => import('./views/ReceiptPrintView.vue')
 const ProformaList = () => import('./views/ProformaListView.vue')
 const ProformaForm = () => import('./views/ProformaFormView.vue')
 const CancelOrderList = () => import('./views/CancelOrderListView.vue')
@@ -104,6 +105,7 @@ const SCREENS: ScreenDef[] = [
   { code: 'S28', path: 'returns/:id', name: 'sales-return', title: 'Sales return', group: 'billing', item: 'returns', step: 8, mockup: 'SalesReturn.html', parent: doc('Sales Return', '/sales/returns'), component: ReturnForm },
   { code: 'S35', path: 'receipts', name: 'sales-receipts', title: 'Official Receipts', group: 'billing', item: 'receipts', step: 10, mockup: '', component: ReceiptList },
   { code: 'S36', path: 'receipts/:id', name: 'sales-receipt', title: 'Official receipt', group: 'billing', item: 'receipts', step: 10, mockup: '', parent: doc('Official Receipts', '/sales/receipts'), component: ReceiptForm },
+  { code: 'S36', path: 'receipts/:id/print', name: 'sales-receipt-print', title: 'Print preview', group: 'billing', item: 'receipts', step: 10, mockup: '', parent: doc('Official Receipts', '/sales/receipts'), component: ReceiptPrint, bare: true },
   { code: 'S29', path: 'settings/credit-control', name: 'sales-credit-control', title: 'Credit Control', group: 'policies', item: 'credit-control', step: 9, mockup: 'Policies.html', component: CreditControl },
   { code: 'S34', path: 'settings/sales-flow', name: 'sales-flow', title: 'Sales Flow', group: 'policies', item: 'sales-flow', step: 9, mockup: 'FsPolicies.html', component: SalesFlow },
   { code: 'S37', path: 'settings/vouchers', name: 'sales-vouchers', title: 'Vouchers', group: 'policies', item: 'vouchers', step: 10, mockup: '', component: Vouchers },

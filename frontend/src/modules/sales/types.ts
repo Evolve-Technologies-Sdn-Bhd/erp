@@ -1503,6 +1503,8 @@ export interface ReceiptDetail extends ReceiptRow {
   proofs: { id: string; fileName: string; mimeType: string; downloadUrl: string }[]
   order: { id: string; docNo: string; total: string; payment: OrderPaymentStatus; paymentLabel: string; verified: string; waiting: string; open: string } | null
   activity: { id: string; action: string; message: string; comment: string | null; userName: string; at: string }[]
+  /** For the printout (1 Dec 2026). balanceAfter: what the order still owes after this receipt and the verified ones. */
+  print: { company: InvoiceCompany | null; customerAddress: string | null; agent: { code: string; name: string } | null; balanceAfter: string }
   version: number
   allowedActions: ReceiptAction[]
 }

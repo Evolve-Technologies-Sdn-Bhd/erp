@@ -113,6 +113,7 @@ function saved(x: ReceiptDetail) {
       <template #subtitle>{{ r.kindLabel }} for sales order {{ r.salesOrderNo }} · {{ r.customerName }}</template>
       <template #actions>
         <RouterLink to="/sales/receipts?status=waiting" class="erp-btn erp-btn-secondary">Back</RouterLink>
+        <RouterLink :to="`/sales/receipts/${r.id}/print`" data-tour="or:print" class="erp-btn erp-btn-secondary">Print</RouterLink>
         <button v-if="can('cancel')" type="button" class="erp-btn erp-btn-delete" :disabled="saving" @click="cancelOpen = true">Cancel receipt</button>
         <button v-if="can('edit')" type="button" data-tour="action:correct-receipt" class="erp-btn erp-btn-secondary" :disabled="saving" @click="editOpen = true">{{ r.status === 'RETURNED' ? 'Correct and send again' : 'Correct' }}</button>
         <button v-if="can('sendBack')" type="button" data-tour="action:send-back" class="erp-btn erp-btn-secondary" :disabled="saving" @click="backOpen = true">Send back</button>
