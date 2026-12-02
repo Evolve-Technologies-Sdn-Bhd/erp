@@ -18,6 +18,10 @@ export interface JobTimingView {
   /** Stock not ready 24 hours before the installation (phase 5): what is short. */
   atRisk: boolean
   atRiskNote: string | null
+  /** For the board's filters (2 Dec 2026); only the board sends them. */
+  state?: string | null
+  deliveryArea?: string | null
+  findText?: string
 }
 
 export interface JobRow extends JobTimingView {
@@ -361,6 +365,7 @@ export interface BoardJob extends JobTimingView {
   /** Until when the person is busy: past the slot end when the job was extended. */
   busyEnd: number
   extendedText: string | null
+  salesOrderNo?: string | null
 }
 
 export interface BoardWaiting extends JobTimingView {

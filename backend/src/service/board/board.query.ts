@@ -75,6 +75,8 @@ export class BoardQuery {
             busyEnd: end,
             extendedText: end > j.slotEnd! ? `Extended to ${timeLabel(end)}` : null,
             ...timingView(j, now),
+            salesOrderNo: j.salesOrderNo,
+            ...findable(j),
           };
         }),
       })),
@@ -89,6 +91,7 @@ export class BoardQuery {
         preferredDate2: iso(j.preferredDate2),
         ...timingView(j, now),
         ...bookingNeeds(j),
+        ...findable(j),
       })),
     };
   }
@@ -105,4 +108,16 @@ export class BoardQuery {
       return { ...personView(p), jobs: mine.length, done: mine.filter((j) => j.stage === 'DONE' || j.stage === 'CLOSED').length };
     });
   }
+}
+
+/**
+ * What the board's filters look at (2 Dec 2026): the state and area, and one lowercase text of the job no,
+ * customer, contact, phone, sales order, area and postcode for the search box. The board filters the day it shows.
+ */
+function findable(j: { docNo: string; customerName: string; contactName: string | null; phone: string | null; salesOrderNo: string | null; area: string | null; deliveryArea: string | null; state: string | null; postcode: string | null }) {
+  return {
+    state: j.state,
+    deliveryArea: j.deliveryArea,
+    findText: [j.docNo, j.customerName, j.contactName, j.phone, j.phone?.replace(/\D/g, ''), j.salesOrderNo, j.area, j.deliveryArea, j.state, j.postcode].filter(Boolean).join(' ').toLowerCase(),
+  };
 }

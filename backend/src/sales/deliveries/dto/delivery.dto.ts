@@ -10,6 +10,23 @@ export class DeliveryListQueryDto extends ListQueryDto {
   @IsString()
   @MaxLength(100)
   customer?: string;
+
+  /** 2 Dec 2026: the list's own filters, like the sales order list's. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  branch?: string;
+
+  /** The driver, or the installer named as driver on a delivery order made for an installation. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  driver?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  salesOrder?: string;
 }
 
 export class CreateDeliveryDto {

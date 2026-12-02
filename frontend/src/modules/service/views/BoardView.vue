@@ -8,7 +8,7 @@ import PageHeader from '@/components/erp/PageHeader.vue'
 import { useSession } from '@/composables/useSession'
 import { formatDate } from '@/utils/format'
 import { serviceApi, serviceJobsApi } from '../api/service'
-import type { Board, BoardWaiting, JobType, Person, SlotGroup } from '../types'
+import type { Board, BoardJob, BoardWaiting, JobType, Person, SlotGroup } from '../types'
 import { TYPE_BLOCK, TYPE_DOT } from './stages'
 
 /**
@@ -19,6 +19,37 @@ import { TYPE_BLOCK, TYPE_DOT } from './stages'
  */
 const route = useRoute()
 const router = useRouter()
+
+// ── Filters (2 Dec 2026), kept in the address ──────────────────────────────────
+// The waiting list shows only the jobs that match; on the people's rows a job that does not match is dimmed, never
+// hidden, so a busy slot never looks free.
+type FilterKey = 'fq' | 'ftype' | 'fperson' | 'fstate' | 'fsite' | 'fcat' | 'fattn'
+const filter = (k: FilterKey) => String(route.query[k] ?? '')
+function setFilter(k: FilterKey, value: string) {
+  void router.replace({ query: { ...route.query, [k]: value || undefined } })
+}
+const searchText = ref(filter('fq'))
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(searchText, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => setFilter('fq', v.trim()), 300)
+})
+const anyFilter = computed(() => (['fq', 'ftype', 'fperson', 'fstate', 'fsite', 'fcat', 'fattn'] as FilterKey[]).some((k) => filter(k)))
+function clearFilters() {
+  searchText.value = ''
+  void router.replace({ query: { ...route.query, fq: undefined, ftype: undefined, fperson: undefined, fstate: undefined, fsite: undefined, fcat: undefined, fattn: undefined } })
+}
+/** Whether a job fits the filters (the person filter is applied to the rows). */
+function fits(j: BoardJob | BoardWaiting): boolean {
+  const words = filter('fq').toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length && !words.every((w) => (j.findText ?? '').includes(w))) return false
+  if (filter('ftype') && j.jobType !== filter('ftype')) return false
+  if (filter('fstate') && j.state !== filter('fstate')) return false
+  if (filter('fsite') && j.siteType !== filter('fsite')) return false
+  if (filter('fcat') && j.categoryCode !== filter('fcat')) return false
+  if (filter('fattn') && !(j.overdue || j.atRisk || ('missingForBooking' in j && j.missingForBooking.length))) return false
+  return true
+}
 const toast = useToast()
 const confirm = useConfirm()
 const { can } = useSession()
@@ -83,6 +114,9 @@ const groupsFor = (j: Pick<BoardWaiting, 'jobType' | 'siteType'>): SlotGroup[] =
   board.value?.slotGroups.filter((g) => g.jobTypes.includes(j.jobType) && (!j.siteType || g.siteTypes.includes(j.siteType))) ?? []
 const group = computed(() => board.value?.slotGroups.find((g) => g.code === groupCode.value) ?? null)
 const past = computed(() => Boolean(board.value && board.value.date < board.value.today))
+const shownWaiting = computed(() => board.value?.notBooked.filter(fits) ?? [])
+const shownPeople = computed(() => board.value?.people.filter((p) => !filter('fperson') || p.id === filter('fperson')) ?? [])
+const states = computed(() => [...new Set([...(board.value?.notBooked ?? []), ...(board.value?.people.flatMap((p) => p.jobs) ?? [])].map((j) => j.state).filter((s): s is string => Boolean(s)))].sort())
 
 // ── The time grid ────────────────────────────────────────────────────────────
 const dayStart = computed(() => Math.min(540, ...(board.value?.slotGroups.map((g) => g.firstStart) ?? [])))
@@ -162,12 +196,47 @@ function bookSlot(personId: string, slot: { start: number; end: number; label: s
       <span v-if="past" class="text-xs text-erp-muted">A day that has passed: nothing can be booked on it.</span>
     </div>
 
+    <div v-if="board" data-tour="svc:filters" class="grid grid-cols-[minmax(0,1.6fr)_repeat(5,minmax(0,1fr))_auto_auto] items-center gap-2">
+      <input v-model="searchText" class="erp-input" placeholder="Search job, customer, phone, order, area or postcode" aria-label="Search jobs" />
+      <select class="erp-input" aria-label="Filter by job type" :value="filter('ftype')" @change="setFilter('ftype', ($event.target as HTMLSelectElement).value)">
+        <option value="">All job types</option>
+        <option value="INSTALLATION">Installation</option>
+        <option value="SERVICE">Service</option>
+        <option value="WARRANTY">Warranty</option>
+        <option value="REPAIR">Repair</option>
+      </select>
+      <select class="erp-input" aria-label="Filter by person" :value="filter('fperson')" @change="setFilter('fperson', ($event.target as HTMLSelectElement).value)">
+        <option value="">Everyone</option>
+        <option v-for="p in board.people" :key="p.id" :value="p.id">{{ p.name }}</option>
+      </select>
+      <select class="erp-input" aria-label="Filter by category" :value="filter('fcat')" @change="setFilter('fcat', ($event.target as HTMLSelectElement).value)">
+        <option value="">All categories</option>
+        <option v-for="g in board.slotGroups" :key="g.code" :value="g.code">{{ g.name }}</option>
+      </select>
+      <select class="erp-input" aria-label="Filter by site" :value="filter('fsite')" @change="setFilter('fsite', ($event.target as HTMLSelectElement).value)">
+        <option value="">All sites</option>
+        <option value="LANDED">Landed house</option>
+        <option value="CONDO">Condo / apartment</option>
+        <option value="COMMERCIAL">Shop / office</option>
+      </select>
+      <select class="erp-input" aria-label="Filter by state" :value="filter('fstate')" @change="setFilter('fstate', ($event.target as HTMLSelectElement).value)">
+        <option value="">All states</option>
+        <option v-for="s in states" :key="s" :value="s">{{ s }}</option>
+      </select>
+      <label class="flex items-center gap-1.5 text-[13px] whitespace-nowrap">
+        <input type="checkbox" :checked="filter('fattn') === '1'" @change="setFilter('fattn', ($event.target as HTMLInputElement).checked ? '1' : '')" />
+        Needs attention
+      </label>
+      <button type="button" class="erp-btn erp-btn-secondary" :disabled="!anyFilter" @click="clearFilters">Clear</button>
+    </div>
+
     <div v-if="loading && !board" class="py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
     <div v-else-if="board" class="grid items-start gap-4 grid-cols-[290px_minmax(0,1fr)]">
       <!-- Waiting to be booked -->
       <aside data-tour="svc:not-booked" class="flex flex-col gap-2">
-        <h2 class="m-0 text-[13px] font-bold">Not booked ({{ board.notBooked.length }})</h2>
+        <h2 class="m-0 text-[13px] font-bold">Not booked ({{ anyFilter ? `${shownWaiting.length} of ${board.notBooked.length}` : board.notBooked.length }})</h2>
+        <p v-if="anyFilter && board.notBooked.length && !shownWaiting.length" class="m-0 text-xs text-erp-muted">None match the filters.</p>
         <p v-if="!board.notBooked.length && !picked?.moving" class="m-0 text-xs text-erp-muted">Everything is booked.</p>
         <div
           v-if="picked?.moving"
@@ -177,7 +246,7 @@ function bookSlot(personId: string, slot: { start: number; end: number; label: s
           <div class="text-xs text-erp-muted">{{ picked.customerName }} · now with {{ picked.bookedPerson }}</div>
         </div>
         <button
-          v-for="j in board.notBooked"
+          v-for="j in shownWaiting"
           :key="j.id"
           type="button"
           class="flex flex-col gap-0.5 rounded-lg border px-3 py-2 text-left text-[13px] transition-colors"
@@ -226,7 +295,7 @@ function bookSlot(personId: string, slot: { start: number; end: number; label: s
             </div>
           </div>
           <div
-            v-for="p in board.people"
+            v-for="p in shownPeople"
             :key="p.id"
             class="grid grid-cols-[170px_minmax(0,1fr)] items-stretch rounded-lg border border-erp-border"
             :class="{ 'opacity-40': Boolean(notSuited(p)) }"
@@ -244,7 +313,7 @@ function bookSlot(personId: string, slot: { start: number; end: number; label: s
                 :key="j.id"
                 :to="`/service/jobs/${j.id}`"
                 class="absolute top-1.5 bottom-1.5 flex flex-col justify-center overflow-hidden rounded-md border text-[11px] leading-tight"
-                :class="[TYPE_BLOCK[j.jobType], picked?.id === j.id ? 'ring-2 ring-mod-primary' : j.overdue ? 'ring-2 ring-chip-cancelled-text' : '', j.busyEnd - j.start <= 60 ? 'px-1' : 'px-2']"
+                :class="[TYPE_BLOCK[j.jobType], picked?.id === j.id ? 'ring-2 ring-mod-primary' : j.overdue ? 'ring-2 ring-chip-cancelled-text' : '', j.busyEnd - j.start <= 60 ? 'px-1' : 'px-2', anyFilter && !fits(j) ? 'opacity-25' : '']"
                 :style="{ left: `${pct(j.start)}%`, width: `${pct(j.busyEnd) - pct(j.start)}%` }"
                 :title="[`${j.docNo} · ${j.typeLabel} · ${j.customerName} · ${j.slotText} · ${j.stageLabel}`, j.extendedText, j.overdue ? `Overdue since ${j.overdueSinceText}` : null, j.atRisk ? `At risk: ${j.atRiskNote}` : null].filter(Boolean).join(' · ')"
               >

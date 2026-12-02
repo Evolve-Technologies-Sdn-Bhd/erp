@@ -32,7 +32,16 @@ export class CustomersQuery {
     const q = query.q?.trim();
     const base: Prisma.MdmCustomerWhereInput = {
       tenantId,
-      ...(q && { OR: [{ code: { contains: q } }, { name: { contains: q } }, { tin: { contains: q } }] }),
+      // 2 Dec 2026: every word must be found in the code, name, TIN, phone, either address or the area,
+      // so "taman kota johor" finds the customers whose address has all three.
+      ...(q && {
+        AND: q.split(/\s+/).filter(Boolean).slice(0, 8).map((w) => ({
+          OR: [
+            { code: { contains: w } }, { name: { contains: w } }, { tin: { contains: w } }, { phone: { contains: w } },
+            { billingAddress: { contains: w } }, { deliveryAddress: { contains: w } }, { area: { contains: w } },
+          ],
+        })),
+      }),
       ...(query.branch && { branchCode: query.branch }),
       ...(query.category && { category: query.category }),
       ...(query.area && { area: query.area }),

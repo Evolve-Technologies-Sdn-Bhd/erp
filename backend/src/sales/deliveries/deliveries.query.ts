@@ -205,6 +205,9 @@ export class DeliveriesQuery {
       tenantId: ctx.tenantId,
       ...(docDate && { docDate }),
       ...(query.customer?.trim() && { customerName: { contains: query.customer.trim() } }),
+      ...(query.branch && { branchCode: query.branch }),
+      ...(query.driver?.trim() && { driver: { contains: query.driver.trim() } }),
+      ...(query.salesOrder?.trim() && { salesOrderNo: { contains: query.salesOrder.trim() } }),
       ...(q && { OR: [{ docNo: { contains: q } }, { customerName: { contains: q } }, { salesOrderNo: { contains: q } }, { consignmentNote: { contains: q } }] }),
     };
     const status = statusFromKey(query.status, DO_STATUSES);

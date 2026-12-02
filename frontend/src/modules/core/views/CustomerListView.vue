@@ -100,7 +100,7 @@ async function exportCsv() {
     <ListBox :count="showing" open-filters>
       <template #filters>
         <FilterBar>
-      <input class="erp-input" type="search" placeholder="Search code, name or TIN" aria-label="Search code, name or TIN" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
+      <input class="erp-input" type="search" placeholder="Search code, name, TIN, phone or address" aria-label="Search code, name, TIN, phone or address" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
       <select v-if="cs.areaNotBranch" class="erp-input" aria-label="Area" :value="list.params.value.area" @change="list.setFilter('area', ($event.target as HTMLSelectElement).value)">
         <option value="">Area: all</option>
         <option v-for="a in options?.areas ?? []" :key="a" :value="a">{{ a }}</option>

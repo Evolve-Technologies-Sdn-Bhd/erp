@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import DatePicker from 'primevue/datepicker'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -35,7 +36,37 @@ async function loadOverview() {
 }
 onMounted(loadOverview)
 
-const list = useListPage({ filterKeys: [], fetch: salesDeliveriesApi.list })
+const list = useListPage({ filterKeys: ['branch', 'driver', 'salesOrder'], fetch: salesDeliveriesApi.list })
+
+// Filters (2 Dec 2026): search, status, dates, sales order, driver or installer; all kept in the address.
+const typed = (key: 'q' | 'driver' | 'salesOrder') => {
+  const text = ref(list.params.value[key] ?? '')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  watch(text, (value) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => list.setFilter(key, value.trim()), 350)
+  })
+  return text
+}
+const searchText = typed('q')
+const driverText = typed('driver')
+const orderText = typed('salesOrder')
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const dateRange = ref<Date[] | null>(
+  list.params.value.dateFrom && list.params.value.dateTo ? [new Date(`${list.params.value.dateFrom}T00:00`), new Date(`${list.params.value.dateTo}T00:00`)] : null,
+)
+function onDateRange(value: Date | Date[] | (Date | null)[] | null | undefined) {
+  const [from, to] = Array.isArray(value) ? value : []
+  if (!value || (from && to)) list.setFilters({ dateFrom: from ? isoDay(from) : undefined, dateTo: to ? isoDay(to) : undefined })
+}
+const anyFilter = computed(() => ['q', 'dateFrom', 'driver', 'salesOrder', 'branch'].some((k) => !!list.params.value[k]) || (list.params.value.status ?? 'all') !== 'all')
+function clearFilters() {
+  searchText.value = ''
+  driverText.value = ''
+  orderText.value = ''
+  dateRange.value = null
+  list.setFilters({ q: undefined, status: undefined, dateFrom: undefined, dateTo: undefined, driver: undefined, salesOrder: undefined, branch: undefined })
+}
 // The person's branches: the Branch filter and column appear for someone working in more than one.
 const view = useViewBranch()
 const branchColumn = computed(() => view.several.value && !view.code.value)
@@ -216,6 +247,29 @@ async function exportCsv() {
           <BranchFilter class="w-auto" :model-value="list.params.value.branch ?? ''" @update:model-value="(v) => list.setFilter('branch', v)" />
         </div>
       </div>
+      <div data-tour="dl:filters" class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+        <input v-model="searchText" class="erp-input" placeholder="Search DO, customer, order or note" aria-label="Search delivery orders" />
+        <select class="erp-input" aria-label="Filter by status" :value="list.params.value.status || 'all'" @change="list.setFilter('status', ($event.target as HTMLSelectElement).value)">
+          <option value="all">All statuses</option>
+          <option value="draft">Draft</option>
+          <option value="confirmed">Delivered</option>
+        </select>
+        <DatePicker
+          v-model="dateRange"
+          selection-mode="range"
+          date-format="d M yy"
+          placeholder="Filter by date"
+          :manual-input="false"
+          show-button-bar
+          fluid
+          class="erp-date"
+          @update:model-value="onDateRange"
+          @clear-click="onDateRange(null)"
+        />
+        <input v-model="orderText" class="erp-input" placeholder="Sales order no" aria-label="Filter by sales order" />
+        <input v-model="driverText" class="erp-input" placeholder="Driver or installer" aria-label="Filter by driver or installer" />
+        <button type="button" class="erp-btn erp-btn-secondary" :disabled="!anyFilter" @click="clearFilters">Clear</button>
+      </div>
       <div class="overflow-x-auto">
         <table class="erp-table">
           <thead>
@@ -223,7 +277,7 @@ async function exportCsv() {
           </thead>
           <tbody>
             <tr v-if="list.loading.value && !rows.length"><td :colspan="branchColumn ? 9 : 8" class="text-center text-erp-muted">Loading…</td></tr>
-            <tr v-else-if="!rows.length"><td :colspan="branchColumn ? 9 : 8" class="text-center text-erp-muted">No delivery orders yet.</td></tr>
+            <tr v-else-if="!rows.length"><td :colspan="branchColumn ? 9 : 8" class="text-center text-erp-muted">{{ anyFilter ? 'No delivery orders match these filters.' : 'No delivery orders yet.' }}</td></tr>
             <tr v-for="d in rows" :key="d.id">
               <td>
                 <span v-if="d.isMigrated" class="font-semibold whitespace-nowrap">{{ d.docNo }}</span>
