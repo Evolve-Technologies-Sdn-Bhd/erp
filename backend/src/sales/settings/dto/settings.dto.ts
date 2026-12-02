@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, Min, Max, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { APPROVER_ROLES, CREDIT_ACTIONS, CREDIT_DOCS, EXCLUSION_REASONS } from '../settings.rules';
 
 export class CreditRuleDto {
@@ -82,6 +82,17 @@ export class SequenceDto {
   @IsString()
   @MaxLength(40)
   format?: string;
+
+  /**
+   * The running number the next document gets (2 Dec 2026), to carry on from another system. Only upwards, so a
+   * number is never given twice. Not sent: kept as it is.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The next number is a whole number.' })
+  @Min(1)
+  @Max(99999999)
+  nextValue?: number;
 
   /** The printout (1 Dec 2026), for the invoice and the sales order: standard or Field sales. Not sent: kept as it is. */
   @IsOptional()

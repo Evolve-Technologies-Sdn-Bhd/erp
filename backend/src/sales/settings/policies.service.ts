@@ -199,6 +199,8 @@ export class SalesPoliciesService {
         name: s.name,
         format: s.format ?? `${s.prefix}{${'#'.repeat(s.digits)}}`,
         nextNumber: await this.numbering.peek(ctx.tenantId, s.docType),
+        /** The running number the next document gets (a new month starts again at 1 when it restarts monthly). */
+        nextValue: nextValueOf(s, this.clock.today()),
         resetEvery: s.resetEvery,
         perBranch: s.perBranch,
         printTemplate: s.printTemplate,
@@ -224,8 +226,20 @@ export class SalesPoliciesService {
       if (s.printTemplate === undefined || s.printTemplate === b.printTemplate) continue;
       if (!PRINT_LAYOUTS[s.docType]?.some((l) => l.name === s.printTemplate)) problems.push({ field: `printTemplate.${s.docType}`, message: `${b.name}: pick a print template from the list.` });
     }
+    const today = this.clock.today();
+    for (const s of dto.sequences) {
+      const b = before.find((x) => x.docType === s.docType)!;
+      const now = nextValueOf(b, today);
+      if (s.nextValue === undefined || s.nextValue === now) continue;
+      if (s.nextValue < now) problems.push({ field: `nextValue.${s.docType}`, message: `${b.name}: the next number can only go up (it is ${now} now), so no number is given twice.` });
+    }
     if (problems.length) throw new ValidationFailedError(problems);
-    const changes = numberingChanges(before.map((b) => ({ ...b, format: shown(b) })), dto.sequences);
+    const raised = dto.sequences.flatMap((s) => {
+      const b = before.find((x) => x.docType === s.docType)!;
+      const now = nextValueOf(b, today);
+      return s.nextValue !== undefined && s.nextValue > now ? [`${b.name}: next number ${now} → ${s.nextValue}`] : [];
+    });
+    const changes = [...numberingChanges(before.map((b) => ({ ...b, format: shown(b) })), dto.sequences), ...raised];
     if (changes.length) {
       const period = periodKeyFor('MONTH', this.clock.today());
       await this.prisma.$transaction(async (tx) => {
@@ -240,6 +254,8 @@ export class SalesPoliciesService {
               ...(s.printTemplate !== undefined && s.printTemplate !== b.printTemplate && { printTemplate: s.printTemplate }),
               // Turned to monthly: carry on counting this month, so numbers already given this month never come again.
               ...(s.resetEvery === 'MONTH' && b.resetEvery !== 'MONTH' && { periodKey: period }),
+              // Raised by hand (2 Dec 2026): counts from there, in this month for a monthly one.
+              ...(s.nextValue !== undefined && s.nextValue > nextValueOf(b, today) && { nextValue: s.nextValue, periodKey: periodKeyFor(s.resetEvery, today) }),
             },
           });
         }
@@ -260,4 +276,10 @@ export class SalesPoliciesService {
     });
     return this.documentTypes(ctx);
   }
+}
+
+/** The running number the next document of a sequence gets today: 1 in a new month for one that restarts monthly. */
+function nextValueOf(s: { nextValue: number | bigint; resetEvery: string; periodKey: string | null }, today: string): number {
+  const period = periodKeyFor(s.resetEvery, today);
+  return period !== null && s.periodKey !== period ? 1 : Number(s.nextValue);
 }

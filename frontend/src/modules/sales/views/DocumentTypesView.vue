@@ -17,7 +17,7 @@ const toast = useToast()
 const { can } = useSession()
 
 const data = ref<DocumentTypesData | null>(null)
-type Row = { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string; printTemplate?: string }
+type Row = { docType: string; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; format: string; printTemplate?: string; nextValue: number }
 const rows = ref<Row[]>([])
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
@@ -28,6 +28,7 @@ const shape = (s: DocumentTypesData['sequences'][number]): Row => ({
   resetEvery: s.resetEvery,
   perBranch: s.perBranch,
   format: s.format,
+  nextValue: s.nextValue,
   // The invoice and the sales order pick their printout (standard or Field sales).
   ...(s.printTemplates && { printTemplate: s.printTemplate ?? s.printTemplates[0] }),
 })
@@ -112,7 +113,22 @@ async function addType() {
               <span v-else class="font-mono text-xs">{{ s.format }}</span>
               <p v-if="errors[`format.${s.docType}`]" class="m-0 mt-1 text-xs text-note-error-text" role="alert">{{ errors[`format.${s.docType}`] }}</p>
             </td>
-            <td class="font-mono text-xs">{{ s.nextNumber ?? '—' }}</td>
+            <td class="w-[190px]">
+              <div class="font-mono text-xs">{{ s.nextNumber ?? '—' }}</div>
+              <!-- 2 Dec 2026: carry on from another system's numbers; only upwards -->
+              <label v-if="canManage" class="mt-1 flex items-center gap-1.5 text-xs text-erp-muted">
+                Next no
+                <input
+                  v-model.number="rowOf(s.docType).nextValue"
+                  type="number"
+                  :min="s.nextValue"
+                  class="erp-input h-7 w-24 text-xs"
+                  :aria-label="`${s.name}, next running number`"
+                  :aria-invalid="Boolean(errors[`nextValue.${s.docType}`])"
+                />
+              </label>
+              <p v-if="errors[`nextValue.${s.docType}`]" class="m-0 mt-1 text-xs text-note-error-text" role="alert">{{ errors[`nextValue.${s.docType}`] }}</p>
+            </td>
             <td class="w-[170px]">
               <select v-model="rowOf(s.docType).resetEvery" class="erp-input" :disabled="!canManage" :aria-label="`${s.name}, restart`">
                 <option value="NEVER">Never</option>
@@ -166,7 +182,7 @@ async function addType() {
           <div class="flex justify-between"><code>{BR}</code><span class="text-erp-subtle">the branch's document prefix, e.g. JH</span></div>
           <div class="flex justify-between"><code>{####}</code><span class="text-erp-subtle">running number, 4 digits</span></div>
         </div>
-        <p class="m-0 text-xs text-erp-muted">Changing a format affects new documents only. Existing numbers never change, and the running number carries on. Each branch's document prefix is set in Configuration › Branches. Next number shows the main branch.</p>
+        <p class="m-0 text-xs text-erp-muted">Next no can only go up, to carry on from another system's numbers. Changing a format affects new documents only. Existing numbers never change, and the running number carries on. Each branch's document prefix is set in Configuration › Branches. Next number shows the main branch.</p>
         <template v-if="data.history.length">
           <span class="mt-2 text-xs font-semibold tracking-wide text-erp-muted uppercase">Recent changes</span>
           <div v-for="h in data.history.slice(0, 5)" :key="h.id" class="text-xs text-erp-subtle">{{ h.message }} · {{ h.userName }}</div>

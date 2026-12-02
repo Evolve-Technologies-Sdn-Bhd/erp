@@ -20,6 +20,7 @@ import { coreItemsApi, coreLookupsApi } from '../api/core'
 import InUseCard from '../components/InUseCard.vue'
 import type { ItemAction, ItemDetail, ItemFormOptions, ItemInput, ItemType, SupplierOption } from '../types'
 import { ITEM_STATUS_GROUP, ITEM_TYPE_OPTIONS } from './items'
+import { coreInventoryMenu } from '../inventoryMenu'
 
 /** C03 · New item / item (CoreItemForm.html) */
 const route = useRoute()
@@ -346,7 +347,8 @@ const showStatus = (a: ItemAction) => !isNew.value && editable.value && (can(a) 
                 <option v-for="u in options.uoms" :key="u.code" :value="u.code">{{ u.code }} · {{ u.name }}</option>
               </select>
             </FormField>
-            <FormField label="Barcode" for="barcode" :error="errors.barcode">
+            <!-- 2 Dec 2026: hidden where Core is the Inventory menu; that company's RFID labels carry the barcode. A barcode already kept stays. -->
+            <FormField v-if="!coreInventoryMenu()" label="Barcode" for="barcode" :error="errors.barcode">
               <input id="barcode" v-model="form.barcode" class="erp-input" maxlength="30" :disabled="!editable" />
             </FormField>
             <FormField label="e-Invoice classification" for="classification" :error="errors.einvoiceClassification" class="col-span-2">

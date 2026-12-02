@@ -103,7 +103,7 @@ async function exportCsv() {
           <button v-for="g in groups" :key="g" type="button" class="erp-chip-filter" :class="{ on: list.params.value.group === g }" :aria-pressed="list.params.value.group === g" @click="pickGroup(g)">{{ g }}</button>
         </div>
         <FilterBar :columns="groupChips ? 3 : 4">
-      <input class="erp-input" type="search" placeholder="Search code, name or barcode" aria-label="Search code, name or barcode" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
+      <input class="erp-input" type="search" :placeholder="coreInventoryMenu() ? 'Search code or name' : 'Search code, name or barcode'" :aria-label="coreInventoryMenu() ? 'Search code or name' : 'Search code, name or barcode'" :value="search" @input="onSearch(($event.target as HTMLInputElement).value)" />
       <select v-if="!groupChips" class="erp-input" aria-label="Item group" :value="list.params.value.group" @change="list.setFilter('group', ($event.target as HTMLSelectElement).value)">
         <option value="">Item group: all</option>
         <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>

@@ -1569,7 +1569,7 @@ export interface SalesFlowData {
 }
 
 export interface DocumentTypesData {
-  sequences: { docType: string; name: string; format: string; nextNumber: string | null; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; printTemplate: string | null; printTemplates: string[] | null }[]
+  sequences: { docType: string; name: string; format: string; nextNumber: string | null; nextValue: number; resetEvery: 'NEVER' | 'MONTH'; perBranch: boolean; printTemplate: string | null; printTemplates: string[] | null }[]
   orderTypes: { code: string; name: string; meaning: string; isDefault: boolean; isActive: boolean }[]
   history: SettingChange[]
   saved?: string[]
