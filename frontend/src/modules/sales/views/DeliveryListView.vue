@@ -2,14 +2,20 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
+import Column from 'primevue/column'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { Plus } from '@lucide/vue'
+import DataList from '@/components/erp/DataList.vue'
+import FilterBar from '@/components/erp/FilterBar.vue'
 import KpiCard from '@/components/erp/KpiCard.vue'
+import ListBox from '@/components/erp/ListBox.vue'
+import RowMenu from '@/components/erp/RowMenu.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import Pager from '@/components/erp/Pager.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
+import StatusTabs from '@/components/erp/StatusTabs.vue'
 import BranchFilter from '@/components/erp/BranchFilter.vue'
 import { useListPage } from '@/composables/useListPage'
 import { useViewBranch } from '@/composables/useViewBranch'
@@ -40,7 +46,7 @@ onMounted(loadOverview)
 const list = useListPage({ filterKeys: ['branch', 'driver', 'salesOrder'], fetch: salesDeliveriesApi.list })
 
 // Filters (2 Dec 2026): search, status, dates, sales order, driver or installer; all kept in the address.
-const typed = (key: 'q' | 'driver' | 'salesOrder') => {
+const typed = (key: 'driver' | 'salesOrder') => {
   const text = ref(list.params.value[key] ?? '')
   let timer: ReturnType<typeof setTimeout> | undefined
   watch(text, (value) => {
@@ -49,7 +55,6 @@ const typed = (key: 'q' | 'driver' | 'salesOrder') => {
   })
   return text
 }
-const searchText = typed('q')
 const driverText = typed('driver')
 const orderText = typed('salesOrder')
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -62,11 +67,10 @@ function onDateRange(value: Date | Date[] | (Date | null)[] | null | undefined) 
 }
 const anyFilter = computed(() => ['q', 'dateFrom', 'driver', 'salesOrder', 'branch'].some((k) => !!list.params.value[k]) || (list.params.value.status ?? 'all') !== 'all')
 function clearFilters() {
-  searchText.value = ''
   driverText.value = ''
   orderText.value = ''
   dateRange.value = null
-  list.setFilters({ q: undefined, status: undefined, dateFrom: undefined, dateTo: undefined, driver: undefined, salesOrder: undefined, branch: undefined })
+  list.setFilters({ dateFrom: undefined, dateTo: undefined, driver: undefined, salesOrder: undefined, branch: undefined })
 }
 // The person's branches: the Branch filter and column appear for someone working in more than one.
 const view = useViewBranch()
@@ -117,10 +121,22 @@ const waitShown = computed(() => {
   const ids = new Set(waitOrderIds.value.slice((waitPage.value - 1) * WAIT_PAGE, waitPage.value * WAIT_PAGE))
   return waitMatches.value.filter((r) => ids.has(r.orderId))
 })
+/** The shared table wants an id on each row: an order line is its order and line number. */
+const waitRows = computed(() => waitShown.value.map((r) => ({ ...r, id: `${r.orderId}-${r.lineNo}` })))
 const waitFiltered = computed(() => Boolean(waitQuery('wq') || waitQuery('wstate')))
+const DO_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'draft', label: 'Draft' },
+  { key: 'confirmed', label: 'Delivered' },
+]
+const activeFilters = computed(() => ['dateFrom', 'driver', 'salesOrder', 'branch'].filter((k) => !!list.params.value[k]).length)
+const waitCount = computed(() => {
+  if (!overview.value?.waiting.length) return ''
+  const n = waitOrderIds.value.length
+  return `${n} order${n === 1 ? '' : 's'}${waitFiltered.value ? ' match' : ' waiting'}`
+})
 function clearWait() {
-  waitText.value = ''
-  setWait({ wq: undefined, wstate: undefined, wpage: undefined })
+  setWait({ wq: waitQuery('wq'), wstate: undefined, wpage: undefined })
 }
 const joinNos = (nos: string[]) => (nos.length > 1 ? `${nos.slice(0, -1).join(', ')} and ${nos.at(-1)}` : (nos[0] ?? '—'))
 const canCreate = computed(() => can('sales.delivery.edit'))
@@ -239,45 +255,44 @@ async function exportCsv() {
       />
     </div>
 
-    <!-- Waiting to be delivered -->
-    <section data-tour="dl:waiting" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 class="m-0 text-[15px] font-bold">Waiting to be delivered</h2>
-        <span class="text-xs text-erp-muted">
-          Released orders with a balance<template v-if="overview?.waiting.length"> · {{ waitOrderIds.length }} order{{ waitOrderIds.length === 1 ? '' : 's' }}{{ waitFiltered ? ' match' : '' }}</template>
-        </span>
-      </div>
-      <div data-tour="dl:waiting-filters" class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto] items-center gap-2">
-        <input v-model="waitText" class="erp-input" placeholder="Search order, customer or item" aria-label="Search orders waiting to be delivered" />
-        <select class="erp-input" aria-label="Filter by what it waits for" :value="waitQuery('wstate')" @change="setWait({ wq: waitQuery('wq'), wstate: ($event.target as HTMLSelectElement).value, wpage: undefined })">
-          <option value="">Everything waiting</option>
-          <option v-for="s in WAIT_STATES" :key="s.key" :value="s.key">{{ s.label }}</option>
-        </select>
-        <button type="button" class="erp-btn erp-btn-secondary" :disabled="!waitFiltered" @click="clearWait">Clear</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="erp-table">
-          <thead>
-            <tr><th>Sales order</th><th>Customer</th><th>Item</th><th class="num">Balance</th><th>Wanted by</th><th>Stock</th><th aria-label="Action" /></tr>
-          </thead>
-          <tbody>
-            <tr v-if="loadingOverview"><td colspan="7" class="text-center text-erp-muted">Loading…</td></tr>
-            <tr v-else-if="!overview?.waiting.length"><td colspan="7" class="text-center text-erp-muted">Nothing is waiting to be delivered.</td></tr>
-            <tr v-else-if="!waitShown.length"><td colspan="7" class="text-center text-erp-muted">Nothing waiting matches these filters.</td></tr>
-            <tr v-for="r in waitShown" :key="`${r.orderId}-${r.lineNo}`">
-              <td><RouterLink :to="`/sales/orders/${r.orderId}`" class="erp-link font-semibold whitespace-nowrap">{{ r.orderNo }}</RouterLink></td>
-              <td>{{ r.customerName }}</td>
-              <td>{{ r.itemCode }} · {{ r.itemName }}</td>
-              <td class="num">{{ formatQty(r.balance) }}</td>
-              <td class="whitespace-nowrap">{{ formatDate(r.wantedBy ?? '') || '—' }}</td>
-              <td>
-                <span v-if="r.isBuyToOrder && r.purchase?.state === 'RECEIVED'" class="rounded-md bg-chip-done-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-chip-done-text" :title="r.purchase.label">Received · {{ r.purchaseOrderNo }}</span>
-                <span v-else-if="r.isBuyToOrder && r.purchase?.state === 'PO_CANCELLED'" class="rounded-md bg-note-warn-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-attention" :title="r.purchase.label">PO cancelled</span>
-                <span v-else-if="r.isBuyToOrder && Number(r.onHand) < Number(r.balance)" class="rounded-md bg-erp-head px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-erp-subtle" :title="r.purchase?.label">Buy to order</span>
-                <span v-else-if="Number(r.onHand) > 0" class="rounded-md bg-chip-done-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-chip-done-text">{{ formatQty(r.onHand) }} in stock</span>
-                <span v-else class="rounded-md bg-note-warn-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-attention">0 in stock</span>
-              </td>
-              <td class="text-right">
+    <!-- Waiting to be delivered: the shared list box, filtered and paged here (the overview brings the whole list) -->
+    <section data-tour="dl:waiting" class="flex min-w-0 flex-col gap-3.5">
+      <PageHeader title="Waiting to be delivered" subtitle="Released orders with a balance. An order's lines stay together on one page." />
+      <ListBox v-model:search="waitText" placeholder="Search order, customer or item" :count="waitCount" :active-filters="waitQuery('wstate') ? 1 : 0" :on-clear="clearWait">
+        <template #filters>
+          <FilterBar :columns="4">
+            <select data-tour="dl:waiting-filters" class="erp-input" aria-label="Filter by what it waits for" :value="waitQuery('wstate')" @change="setWait({ wq: waitQuery('wq'), wstate: ($event.target as HTMLSelectElement).value, wpage: undefined })">
+              <option value="">Everything waiting</option>
+              <option v-for="st in WAIT_STATES" :key="st.key" :value="st.key">{{ st.label }}</option>
+            </select>
+          </FilterBar>
+        </template>
+        <DataList :rows="waitRows" :loading="loadingOverview" :numbered="false" :empty-text="overview?.waiting.length ? 'Nothing waiting matches these filters.' : 'Nothing is waiting to be delivered.'">
+          <Column header="Sales order">
+            <template #body="{ data }: { data: WaitingRow }"><RouterLink :to="`/sales/orders/${data.orderId}`" class="erp-link font-semibold whitespace-nowrap">{{ data.orderNo }}</RouterLink></template>
+          </Column>
+          <Column header="Customer" field="customerName" />
+          <Column header="Item">
+            <template #body="{ data }: { data: WaitingRow }">{{ data.itemCode }} · {{ data.itemName }}</template>
+          </Column>
+          <Column header="Balance" class="erp-col-num">
+            <template #body="{ data }: { data: WaitingRow }">{{ formatQty(data.balance) }}</template>
+          </Column>
+          <Column header="Wanted by">
+            <template #body="{ data }: { data: WaitingRow }"><span class="whitespace-nowrap">{{ formatDate(data.wantedBy ?? '') || '—' }}</span></template>
+          </Column>
+          <Column header="Stock">
+            <template #body="{ data: r }: { data: WaitingRow }">
+              <span v-if="r.isBuyToOrder && r.purchase?.state === 'RECEIVED'" class="rounded-md bg-chip-done-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-chip-done-text" :title="r.purchase.label">Received · {{ r.purchaseOrderNo }}</span>
+              <span v-else-if="r.isBuyToOrder && r.purchase?.state === 'PO_CANCELLED'" class="rounded-md bg-note-warn-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-attention" :title="r.purchase.label">PO cancelled</span>
+              <span v-else-if="r.isBuyToOrder && Number(r.onHand) < Number(r.balance)" class="rounded-md bg-erp-head px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-erp-subtle" :title="r.purchase?.label">Buy to order</span>
+              <span v-else-if="Number(r.onHand) > 0" class="rounded-md bg-chip-done-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-chip-done-text">{{ formatQty(r.onHand) }} in stock</span>
+              <span v-else class="rounded-md bg-note-warn-bg px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-attention">0 in stock</span>
+            </template>
+          </Column>
+          <Column header="Action" header-class="text-right">
+            <template #body="{ data: r }: { data: WaitingRow }">
+              <div class="text-right">
                 <button
                   v-if="canCreate && r.state !== 'BOOKING'"
                   type="button"
@@ -288,77 +303,89 @@ async function exportCsv() {
                 >
                   {{ actLabel(r) }}
                 </button>
-                <span v-else class="text-xs text-erp-muted">{{ actLabel(r) }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-if="waitOrderIds.length > WAIT_PAGE" class="flex items-center justify-end">
-        <Pager :page="waitPage" :page-size="WAIT_PAGE" :total="waitOrderIds.length" @change="(n: number) => setWait({ wq: waitQuery('wq'), wstate: waitQuery('wstate'), wpage: n > 1 ? String(n) : undefined })" />
-      </div>
+                <span v-else class="text-xs whitespace-nowrap text-erp-muted">{{ actLabel(r) }}</span>
+              </div>
+            </template>
+          </Column>
+        </DataList>
+        <template #footer>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-erp-muted">{{ waitCount }}</span>
+            <Pager v-if="waitOrderIds.length > WAIT_PAGE" :page="waitPage" :page-size="WAIT_PAGE" :total="waitOrderIds.length" @change="(n: number) => setWait({ wq: waitQuery('wq'), wstate: waitQuery('wstate'), wpage: n > 1 ? String(n) : undefined })" />
+          </div>
+        </template>
+      </ListBox>
     </section>
 
-    <!-- Delivery orders -->
-    <section data-tour="dl:list" class="erp-card flex grow flex-col gap-3 px-5 py-[18px]">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 class="m-0 text-[15px] font-bold">Delivery orders</h2>
-        <div class="flex items-center gap-3">
-          <span class="text-xs text-erp-muted">{{ showing }}</span>
-          <BranchFilter class="w-auto" :model-value="list.params.value.branch ?? ''" @update:model-value="(v) => list.setFilter('branch', v)" />
-        </div>
-      </div>
-      <div data-tour="dl:filters" class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
-        <input v-model="searchText" class="erp-input" placeholder="Search DO, customer, order or note" aria-label="Search delivery orders" />
-        <select class="erp-input" aria-label="Filter by status" :value="list.params.value.status || 'all'" @change="list.setFilter('status', ($event.target as HTMLSelectElement).value)">
-          <option value="all">All statuses</option>
-          <option value="draft">Draft</option>
-          <option value="confirmed">Delivered</option>
-        </select>
-        <DatePicker
-          v-model="dateRange"
-          selection-mode="range"
-          date-format="d M yy"
-          placeholder="Filter by date"
-          :manual-input="false"
-          show-button-bar
-          fluid
-          class="erp-date"
-          @update:model-value="onDateRange"
-          @clear-click="onDateRange(null)"
-        />
-        <input v-model="orderText" class="erp-input" placeholder="Sales order no" aria-label="Filter by sales order" />
-        <input v-model="driverText" class="erp-input" placeholder="Driver or installer" aria-label="Filter by driver or installer" />
-        <button type="button" class="erp-btn erp-btn-secondary" :disabled="!anyFilter" @click="clearFilters">Clear</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="erp-table">
-          <thead>
-            <tr><th>DO no</th><th>Date</th><th>Customer</th><th>From order</th><th class="num">Qty</th><th>Vehicle · driver</th><th>Consignment note</th><th v-if="branchColumn">Branch</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            <tr v-if="list.loading.value && !rows.length"><td :colspan="branchColumn ? 9 : 8" class="text-center text-erp-muted">Loading…</td></tr>
-            <tr v-else-if="!rows.length"><td :colspan="branchColumn ? 9 : 8" class="text-center text-erp-muted">{{ anyFilter ? 'No delivery orders match these filters.' : 'No delivery orders yet.' }}</td></tr>
-            <tr v-for="d in rows" :key="d.id">
-              <td>
-                <span v-if="d.isMigrated" class="font-semibold whitespace-nowrap">{{ d.docNo }}</span>
-                <RouterLink v-else :to="`/sales/deliveries/${d.id}`" class="erp-link font-semibold whitespace-nowrap">{{ d.docNo }}</RouterLink>
-              </td>
-              <td class="whitespace-nowrap">{{ formatDate(d.docDate) }}</td>
-              <td>{{ d.customerName }}</td>
-              <td class="whitespace-nowrap">{{ d.salesOrderNo }}</td>
-              <td class="num">{{ formatQty(d.qty) }}</td>
-              <td class="whitespace-nowrap">{{ [d.vehicle, d.driver].filter(Boolean).join(' · ') || '—' }}</td>
-              <td class="whitespace-nowrap">{{ d.consignmentNote ?? '—' }}</td>
-              <td v-if="branchColumn" class="whitespace-nowrap">{{ view.nameOf(d.branchCode) }}</td>
-              <td><StatusChip :status="d.status" :label="d.statusLabel" :group="d.status === 'CONFIRMED' ? 'released' : 'draft'" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="mt-auto flex items-center justify-end pt-2">
-        <Pager v-if="list.data.value && list.data.value.total > list.data.value.pageSize" :page="list.data.value.page" :page-size="list.data.value.pageSize" :total="list.data.value.total" @change="list.setPage" />
-      </div>
+    <!-- Delivery orders: the shared list box, as every other list -->
+    <section data-tour="dl:list" class="flex min-w-0 flex-col gap-3.5">
+      <PageHeader title="List of Delivery Orders" subtitle="Drafts and delivered orders, newest first." />
+      <StatusTabs :tabs="DO_TABS" :counts="list.data.value?.statusCounts" :active="list.params.value.status" @select="list.setStatus" />
+      <ListBox placeholder="Search DO, customer, order or note" :count="showing" :active-filters="activeFilters" :on-clear="clearFilters" open-filters>
+        <template #filters>
+          <FilterBar :columns="view.canFilter.value ? 4 : 3">
+            <DatePicker
+              v-model="dateRange"
+              selection-mode="range"
+              date-format="d M yy"
+              placeholder="Filter by date"
+              :manual-input="false"
+              show-button-bar
+              fluid
+              class="erp-date"
+              @update:model-value="onDateRange"
+              @clear-click="onDateRange(null)"
+            />
+            <input v-model="orderText" class="erp-input" placeholder="Filter by sales order no" aria-label="Filter by sales order" />
+            <input v-model="driverText" class="erp-input" placeholder="Filter by driver or installer" aria-label="Filter by driver or installer" />
+            <BranchFilter :model-value="list.params.value.branch ?? ''" @update:model-value="(v) => list.setFilter('branch', v)" />
+          </FilterBar>
+        </template>
+        <DataList :rows="rows" :loading="list.loading.value" :empty-text="anyFilter ? 'No delivery orders match these filters.' : 'No delivery orders yet.'">
+          <Column header="DO no">
+            <template #body="{ data: d }: { data: DeliveryListItem }">
+              <span v-if="d.isMigrated" class="font-semibold whitespace-nowrap">{{ d.docNo }}</span>
+              <RouterLink v-else :to="`/sales/deliveries/${d.id}`" class="erp-link font-semibold whitespace-nowrap">{{ d.docNo }}</RouterLink>
+            </template>
+          </Column>
+          <Column header="Date">
+            <template #body="{ data: d }: { data: DeliveryListItem }"><span class="whitespace-nowrap">{{ formatDate(d.docDate) }}</span></template>
+          </Column>
+          <Column header="Customer" field="customerName" />
+          <Column header="From order">
+            <template #body="{ data: d }: { data: DeliveryListItem }">
+              <RouterLink v-if="d.salesOrderId" :to="`/sales/orders/${d.salesOrderId}`" class="erp-link whitespace-nowrap">{{ d.salesOrderNo }}</RouterLink>
+              <span v-else class="whitespace-nowrap">{{ d.salesOrderNo }}</span>
+            </template>
+          </Column>
+          <Column header="Qty" class="erp-col-num">
+            <template #body="{ data: d }: { data: DeliveryListItem }">{{ formatQty(d.qty) }}</template>
+          </Column>
+          <Column header="Vehicle · driver">
+            <template #body="{ data: d }: { data: DeliveryListItem }"><span class="whitespace-nowrap">{{ [d.vehicle, d.driver].filter(Boolean).join(' · ') || '—' }}</span></template>
+          </Column>
+          <Column header="Consignment note">
+            <template #body="{ data: d }: { data: DeliveryListItem }"><span class="whitespace-nowrap">{{ d.consignmentNote ?? '—' }}</span></template>
+          </Column>
+          <Column v-if="branchColumn" header="Branch">
+            <template #body="{ data: d }: { data: DeliveryListItem }"><span class="whitespace-nowrap">{{ view.nameOf(d.branchCode) }}</span></template>
+          </Column>
+          <Column header="Status">
+            <template #body="{ data: d }: { data: DeliveryListItem }"><StatusChip :status="d.status" :label="d.statusLabel" :group="d.status === 'CONFIRMED' ? 'released' : 'draft'" /></template>
+          </Column>
+          <Column header="" header-class="w-[56px]">
+            <template #body="{ data: d }: { data: DeliveryListItem }">
+              <RowMenu v-if="!d.isMigrated" :items="[{ label: 'Open', to: `/sales/deliveries/${d.id}` }]" />
+            </template>
+          </Column>
+        </DataList>
+        <template #footer>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-erp-muted">{{ showing }}</span>
+            <Pager v-if="list.data.value" :sizes="[5, 10, 25, 50]" :page="list.data.value.page" :page-size="list.data.value.pageSize" :total="list.data.value.total" @change="list.setPage" @size="(n: number) => list.setFilters({ pageSize: String(n), page: undefined })" />
+          </div>
+        </template>
+      </ListBox>
     </section>
 
     <Dialog v-model:visible="pickOpen" modal :draggable="false" class="erp-dialog" :style="{ width: '520px' }" header="New delivery order">

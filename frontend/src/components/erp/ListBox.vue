@@ -16,6 +16,8 @@ const props = defineProps<{
   activeFilters?: number
   selected?: number
   openFilters?: boolean
+  /** What Clear does when it is not the page list's filters: a second list on the page (2 Dec 2026). */
+  onClear?: () => void
 }>()
 const search = defineModel<string>('search')
 const page = inject(LIST_PAGE, null)
@@ -195,10 +197,10 @@ function download(format: 'csv' | 'xlsx') {
         <slot name="filters" />
         <div class="erp-box-filter-actions">
           <button
-            v-if="page && filterCount"
+            v-if="(onClear || page) && filterCount"
             type="button"
             class="erp-btn erp-btn-secondary h-8"
-            @click="page.clearFilters()"
+            @click="onClear ? onClear() : page?.clearFilters()"
           >
             Clear
           </button>
