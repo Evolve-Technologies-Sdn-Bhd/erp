@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
@@ -20,6 +20,7 @@ import type { DeliveryListItem, DeliveryOverview } from '../types'
 
 /** S15 · Delivery orders (DeliveryList.html): what is waiting to be delivered, and the delivery orders. */
 const router = useRouter()
+const route = useRoute()
 const toast = useToast()
 const confirm = useConfirm()
 const { can, today } = useSession()
@@ -78,6 +79,49 @@ const showing = computed(() => {
 })
 
 const kpis = computed(() => overview.value?.kpis)
+
+// ── Waiting to be delivered: search, state and pages (2 Dec 2026) ─────────────
+// The whole list comes with the overview, so it is filtered and paged here; an order's lines stay on one page.
+// Kept in the address beside the delivery order list's own filters (wq, wstate, wpage).
+const WAIT_PAGE = 10
+const waitQuery = (k: 'wq' | 'wstate' | 'wpage') => String(route.query[k] ?? '')
+function setWait(patch: Record<'wq' | 'wstate' | 'wpage', string | undefined>) {
+  void router.replace({ query: { ...route.query, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v || undefined])) } })
+}
+const waitText = ref(waitQuery('wq'))
+let waitTimer: ReturnType<typeof setTimeout> | undefined
+watch(waitText, (v) => {
+  clearTimeout(waitTimer)
+  waitTimer = setTimeout(() => setWait({ wq: v.trim(), wstate: waitQuery('wstate'), wpage: undefined }), 300)
+})
+const WAIT_STATES: { key: string; label: string }[] = [
+  { key: 'READY', label: 'Ready' },
+  { key: 'NO_STOCK', label: 'Waiting for stock' },
+  { key: 'PURCHASE', label: 'Waiting for purchase' },
+  { key: 'DEPOSIT', label: 'Waiting for deposit' },
+  { key: 'BOOKING', label: 'Waiting for booking' },
+]
+const waitMatches = computed(() => {
+  const words = waitQuery('wq').toLowerCase().split(/\s+/).filter(Boolean)
+  const state = waitQuery('wstate')
+  return (overview.value?.waiting ?? []).filter((r) => {
+    if (state && r.state !== state) return false
+    const text = `${r.orderNo} ${r.customerName} ${r.itemCode} ${r.itemName}`.toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+})
+/** The orders that match, in the list's order; a page holds whole orders. */
+const waitOrderIds = computed(() => [...new Set(waitMatches.value.map((r) => r.orderId))])
+const waitPage = computed(() => Math.min(Math.max(1, Number(waitQuery('wpage')) || 1), Math.max(1, Math.ceil(waitOrderIds.value.length / WAIT_PAGE))))
+const waitShown = computed(() => {
+  const ids = new Set(waitOrderIds.value.slice((waitPage.value - 1) * WAIT_PAGE, waitPage.value * WAIT_PAGE))
+  return waitMatches.value.filter((r) => ids.has(r.orderId))
+})
+const waitFiltered = computed(() => Boolean(waitQuery('wq') || waitQuery('wstate')))
+function clearWait() {
+  waitText.value = ''
+  setWait({ wq: undefined, wstate: undefined, wpage: undefined })
+}
 const joinNos = (nos: string[]) => (nos.length > 1 ? `${nos.slice(0, -1).join(', ')} and ${nos.at(-1)}` : (nos[0] ?? '—'))
 const canCreate = computed(() => can('sales.delivery.edit'))
 
@@ -199,7 +243,17 @@ async function exportCsv() {
     <section data-tour="dl:waiting" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <div class="flex items-baseline justify-between gap-3">
         <h2 class="m-0 text-[15px] font-bold">Waiting to be delivered</h2>
-        <span class="text-xs text-erp-muted">Released orders with a balance</span>
+        <span class="text-xs text-erp-muted">
+          Released orders with a balance<template v-if="overview?.waiting.length"> · {{ waitOrderIds.length }} order{{ waitOrderIds.length === 1 ? '' : 's' }}{{ waitFiltered ? ' match' : '' }}</template>
+        </span>
+      </div>
+      <div data-tour="dl:waiting-filters" class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto] items-center gap-2">
+        <input v-model="waitText" class="erp-input" placeholder="Search order, customer or item" aria-label="Search orders waiting to be delivered" />
+        <select class="erp-input" aria-label="Filter by what it waits for" :value="waitQuery('wstate')" @change="setWait({ wq: waitQuery('wq'), wstate: ($event.target as HTMLSelectElement).value, wpage: undefined })">
+          <option value="">Everything waiting</option>
+          <option v-for="s in WAIT_STATES" :key="s.key" :value="s.key">{{ s.label }}</option>
+        </select>
+        <button type="button" class="erp-btn erp-btn-secondary" :disabled="!waitFiltered" @click="clearWait">Clear</button>
       </div>
       <div class="overflow-x-auto">
         <table class="erp-table">
@@ -209,7 +263,8 @@ async function exportCsv() {
           <tbody>
             <tr v-if="loadingOverview"><td colspan="7" class="text-center text-erp-muted">Loading…</td></tr>
             <tr v-else-if="!overview?.waiting.length"><td colspan="7" class="text-center text-erp-muted">Nothing is waiting to be delivered.</td></tr>
-            <tr v-for="r in overview?.waiting ?? []" :key="`${r.orderId}-${r.lineNo}`">
+            <tr v-else-if="!waitShown.length"><td colspan="7" class="text-center text-erp-muted">Nothing waiting matches these filters.</td></tr>
+            <tr v-for="r in waitShown" :key="`${r.orderId}-${r.lineNo}`">
               <td><RouterLink :to="`/sales/orders/${r.orderId}`" class="erp-link font-semibold whitespace-nowrap">{{ r.orderNo }}</RouterLink></td>
               <td>{{ r.customerName }}</td>
               <td>{{ r.itemCode }} · {{ r.itemName }}</td>
@@ -238,6 +293,9 @@ async function exportCsv() {
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="waitOrderIds.length > WAIT_PAGE" class="flex items-center justify-end">
+        <Pager :page="waitPage" :page-size="WAIT_PAGE" :total="waitOrderIds.length" @change="(n: number) => setWait({ wq: waitQuery('wq'), wstate: waitQuery('wstate'), wpage: n > 1 ? String(n) : undefined })" />
       </div>
     </section>
 
