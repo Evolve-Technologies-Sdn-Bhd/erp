@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Column from 'primevue/column'
 import DatePicker from 'primevue/datepicker'
-import Popover from 'primevue/popover'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { Plus } from '@lucide/vue'
@@ -131,32 +130,6 @@ function cancelBalance() {
   if (selected.value) void router.push({ path: '/sales/cancel-orders/new', query: { order: selected.value.id } })
 }
 
-// ── Columns ──────────────────────────────────────────────────────────────────
-const OPTIONAL = [
-  { key: 'date', label: 'Order date' },
-  { key: 'agent', label: 'Sales agent' },
-  { key: 'delivered', label: 'Delivered' },
-  { key: 'invoiced', label: 'Invoiced (RM)' },
-  { key: 'credit', label: 'Credit' },
-] as const
-const COLS_KEY = 'zora.soList.columns'
-const hidden = ref<string[]>(readHidden())
-function readHidden(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(COLS_KEY) ?? '[]') as string[]
-  } catch {
-    return []
-  }
-}
-watch(hidden, (value) => {
-  try {
-    localStorage.setItem(COLS_KEY, JSON.stringify(value))
-  } catch {
-    /* ignore */
-  }
-})
-const show = (key: string) => !hidden.value.includes(key)
-const columnsPanel = ref<InstanceType<typeof Popover> | null>(null)
 
 function importLater() {
   toast.add({ severity: 'info', summary: 'Import', detail: 'Bulk upload of sales orders comes later.', life: 3000 })
@@ -234,15 +207,6 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
     <template #tools>
       <button type="button" class="erp-btn erp-btn-export" @click="exportCsv">Export</button>
       <button type="button" class="erp-btn erp-btn-import" @click="importLater">Import</button>
-      <button type="button" class="erp-btn erp-btn-import" @click="columnsPanel?.toggle($event)">Columns</button>
-      <Popover ref="columnsPanel">
-        <div class="flex flex-col gap-2 p-1 text-[13px]">
-          <label v-for="c in OPTIONAL" :key="c.key" class="flex items-center gap-2">
-            <input type="checkbox" :checked="show(c.key)" @change="hidden = show(c.key) ? [...hidden, c.key] : hidden.filter((h) => h !== c.key)" />
-            {{ c.label }}
-          </label>
-        </div>
-      </Popover>
     </template>
     <template #add>
       <RouterLink v-if="can('sales.order.edit')" to="/sales/orders/new" data-tour="action:new-order" class="erp-btn erp-btn-add">
@@ -264,7 +228,7 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
           <RouterLink v-else :to="`/sales/orders/${data.id}`" class="erp-link font-semibold whitespace-nowrap">{{ data.docNo }}</RouterLink>
         </template>
       </Column>
-      <Column v-if="show('date')" header="Order date">
+      <Column header="Order date">
         <template #body="{ data }: { data: OrderListItem }"><span class="whitespace-nowrap">{{ formatDate(data.docDate) }}</span></template>
       </Column>
       <Column header="Customer">
@@ -284,14 +248,14 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
           <span v-else class="text-erp-subtle">—</span>
         </template>
       </Column>
-      <Column v-if="show('agent')" header="Sales agent" field="agentName" />
+      <Column header="Sales agent" field="agentName" />
       <Column header="Total (RM)" class="erp-col-num">
         <template #body="{ data }: { data: OrderListItem }"><MoneyText :value="data.total" /></template>
       </Column>
-      <Column v-if="show('delivered')" header="Delivered">
+      <Column header="Delivered">
         <template #body="{ data }: { data: OrderListItem }"><QtyProgress :done="data.deliveredQty" :total="data.orderedQty" /></template>
       </Column>
-      <Column v-if="show('invoiced')" header="Invoiced (RM)" class="erp-col-num">
+      <Column header="Invoiced (RM)" class="erp-col-num">
         <template #body="{ data }: { data: OrderListItem }"><MoneyText :value="data.invoicedAmount" /></template>
       </Column>
       <Column v-if="view.several.value && !view.code.value" header="Branch">
@@ -309,7 +273,7 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
           />
         </template>
       </Column>
-      <Column v-if="show('credit')" header="Credit">
+      <Column header="Credit">
         <template #body="{ data }: { data: OrderListItem }">
           <span
             class="whitespace-nowrap"
