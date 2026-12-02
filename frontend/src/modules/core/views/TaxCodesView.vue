@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import DatePicker from 'primevue/datepicker'
+import Column from 'primevue/column'
+import DataList from '@/components/erp/DataList.vue'
+import ListBox from '@/components/erp/ListBox.vue'
+import Pager from '@/components/erp/Pager.vue'
+import { useLocalList } from '@/composables/useLocalList'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -28,6 +33,10 @@ const TYPES: { value: TaxType; label: string }[] = [
 ]
 
 const data = ref<TaxCodesData | null>(null)
+// In the shared list box (2 Dec 2026): searched and paged here, the list is loaded whole.
+const codeRows = computed(() => (data.value?.codes ?? []).map((c) => ({ ...c, id: c.code })))
+const codes = useLocalList(codeRows, (c) => `${c.code} ${c.name} ${c.typeLabel} ${c.country}`)
+const codeCount = codes.count('tax code')
 const load = async () => (data.value = await coreTaxCodesApi.list())
 onMounted(load)
 
@@ -185,50 +194,56 @@ const STATE_CHIP = { waiting: { label: 'Waiting', group: 'pending' }, ended: { l
 <template>
   <div v-if="!data" class="erp-card px-6 py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
-  <section v-else class="erp-card flex flex-col gap-3 px-6 py-[18px]">
+  <section v-else class="flex min-w-0 flex-col gap-3.5">
     <PageHeader title="Tax codes" subtitle="Malaysia for now. Documents copy the rate on the day they are made, so a new rate never changes old documents.">
       <template v-if="data.canEdit" #actions>
         <button type="button" class="erp-btn erp-btn-add" @click="openAdd"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add tax code</button>
       </template>
     </PageHeader>
     <NoticeBanner kind="info"><strong>New rate</strong> adds a row from its date and closes the old one the day before. A rate is never edited in place.</NoticeBanner>
-    <table data-tour="tax:list" class="erp-table">
-      <thead>
-        <tr>
-          <th>Code</th>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Rate</th>
-          <th>Country</th>
-          <th>Valid from</th>
-          <th>Valid to</th>
-          <th>Items using it</th>
-          <th>Status</th>
-          <th v-if="data.canEdit"><span class="sr-only">New rate</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="c in data.codes" :key="c.code">
-          <td>
-            <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-erp-text hover:text-mod-accent" @click="openCode(c.code)">{{ c.code }}</button>
-          </td>
-          <td>{{ c.name }}</td>
-          <td>{{ c.typeLabel }}</td>
-          <td>
-            {{ c.rate }}
-            <span v-if="c.next" class="block text-xs text-erp-muted">then {{ c.next.rate }} from {{ formatDate(c.next.validFrom) }}</span>
-          </td>
-          <td>{{ c.country }}</td>
-          <td class="whitespace-nowrap">{{ formatDate(c.validFrom) }}</td>
-          <td class="whitespace-nowrap">{{ c.validTo ? formatDate(c.validTo) : '—' }}</td>
-          <td class="whitespace-nowrap">{{ itemsText(c) }}</td>
-          <td><StatusChip :status="c.isActive ? 'ACTIVE' : 'INACTIVE'" :label="c.isActive ? 'Active' : 'Inactive'" :group="c.isActive ? 'done' : 'draft'" /></td>
-          <td v-if="data.canEdit" class="text-right">
-            <button type="button" class="erp-btn erp-btn-secondary" @click="openRate(c.code)">New rate</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <ListBox v-model:search="codes.search.value" placeholder="Search tax code" :count="codeCount">
+      <div data-tour="tax:list">
+        <DataList :rows="codes.shown.value" empty-text="No tax code matches.">
+          <Column header="Code">
+            <template #body="{ data: c }: { data: TaxCodeRow }">
+              <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-erp-text hover:text-mod-accent" @click="openCode(c.code)">{{ c.code }}</button>
+            </template>
+          </Column>
+          <Column header="Name" field="name" />
+          <Column header="Type" field="typeLabel" />
+          <Column header="Rate">
+            <template #body="{ data: c }: { data: TaxCodeRow }">
+              {{ c.rate }}
+              <span v-if="c.next" class="block text-xs text-erp-muted">then {{ c.next.rate }} from {{ formatDate(c.next.validFrom) }}</span>
+            </template>
+          </Column>
+          <Column header="Country" field="country" />
+          <Column header="Valid from">
+            <template #body="{ data: c }: { data: TaxCodeRow }"><span class="whitespace-nowrap">{{ formatDate(c.validFrom) }}</span></template>
+          </Column>
+          <Column header="Valid to">
+            <template #body="{ data: c }: { data: TaxCodeRow }"><span class="whitespace-nowrap">{{ c.validTo ? formatDate(c.validTo) : '—' }}</span></template>
+          </Column>
+          <Column header="Items using it">
+            <template #body="{ data: c }: { data: TaxCodeRow }"><span class="whitespace-nowrap">{{ itemsText(c) }}</span></template>
+          </Column>
+          <Column header="Status">
+            <template #body="{ data: c }: { data: TaxCodeRow }"><StatusChip :status="c.isActive ? 'ACTIVE' : 'INACTIVE'" :label="c.isActive ? 'Active' : 'Inactive'" :group="c.isActive ? 'done' : 'draft'" /></template>
+          </Column>
+          <Column v-if="data.canEdit" header="New rate" header-class="text-right">
+            <template #body="{ data: c }: { data: TaxCodeRow }">
+              <div class="text-right"><button type="button" class="erp-btn erp-btn-secondary" @click="openRate(c.code)">New rate</button></div>
+            </template>
+          </Column>
+        </DataList>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-erp-muted">{{ codeCount }}</span>
+          <Pager v-if="codes.matches.value.length > codes.pageSize" :page="codes.page.value" :page-size="codes.pageSize" :total="codes.matches.value.length" @change="(n: number) => (codes.page.value = n)" />
+        </div>
+      </template>
+    </ListBox>
   </section>
 
   <!-- The code -->

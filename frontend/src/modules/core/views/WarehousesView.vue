@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import Column from 'primevue/column'
+import DataList from '@/components/erp/DataList.vue'
+import ListBox from '@/components/erp/ListBox.vue'
+import Pager from '@/components/erp/Pager.vue'
+import { useLocalList } from '@/composables/useLocalList'
 import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
@@ -21,6 +26,10 @@ const toast = useToast()
 const confirm = useConfirm()
 
 const data = ref<WarehousesData | null>(null)
+// In the shared list box (2 Dec 2026): searched and paged here, the list is loaded whole.
+const warehouseRows = computed(() => data.value?.warehouses ?? [])
+const warehouses = useLocalList(warehouseRows, (w) => `${w.code} ${w.name} ${w.branch}`)
+const warehouseCount = warehouses.count('warehouse')
 onMounted(async () => {
   data.value = await coreWarehousesApi.list()
 })
@@ -96,27 +105,42 @@ function remove() {
   <div v-if="!data" class="erp-card px-6 py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
   <div v-else class="grid items-start gap-4 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-    <section class="erp-card flex flex-col gap-3 px-6 py-[18px]">
+    <section class="flex min-w-0 flex-col gap-3.5">
       <PageHeader title="Warehouses" subtitle="Where goods are received, stored and delivered from.">
         <template v-if="data.canEdit" #actions>
           <button type="button" class="erp-btn erp-btn-add" @click="edit(null)"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add warehouse</button>
         </template>
       </PageHeader>
-      <table data-tour="core:warehouses" class="erp-table">
-        <thead><tr><th>Code</th><th>Name</th><th>Branch</th><th>Locations</th><th>Status</th></tr></thead>
-        <tbody>
-          <tr v-for="w in data.warehouses" :key="w.id" class="cursor-pointer" :class="{ 'bg-mod-light': selected?.code === w.code }" @click="select(w)">
-            <td>
-              <button v-if="data.canEdit" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-left font-semibold whitespace-nowrap text-erp-link" @click.stop="edit(w)">{{ w.code }}</button>
-              <span v-else class="font-semibold whitespace-nowrap text-erp-link">{{ w.code }}</span>
-            </td>
-            <td>{{ w.name }}</td>
-            <td>{{ w.branch }}</td>
-            <td>{{ w.locations.length }}</td>
-            <td><StatusChip :status="w.isActive ? 'ACTIVE' : 'INACTIVE'" :label="w.isActive ? 'Active' : 'Inactive'" :group="w.isActive ? 'done' : 'draft'" /></td>
-          </tr>
-        </tbody>
-      </table>
+      <ListBox v-model:search="warehouses.search.value" placeholder="Search warehouse" :count="warehouseCount">
+        <div data-tour="core:warehouses">
+          <DataList :rows="warehouses.shown.value" empty-text="No warehouse matches.">
+            <Column header="Code">
+              <template #body="{ data: w }">
+                <button v-if="data!.canEdit" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-left font-semibold whitespace-nowrap text-erp-link" @click="edit(w)">{{ w.code }}</button>
+                <span v-else class="font-semibold whitespace-nowrap text-erp-link">{{ w.code }}</span>
+              </template>
+            </Column>
+            <Column header="Name" field="name" />
+            <Column header="Branch" field="branch" />
+            <Column header="Locations">
+              <template #body="{ data: w }">
+                <button type="button" class="erp-btn h-7 px-2.5 text-xs" :class="selected?.code === w.code ? 'erp-btn-primary' : 'erp-btn-secondary'" :aria-pressed="selected?.code === w.code" @click="select(w)">
+                  {{ w.locations.length }} location{{ w.locations.length === 1 ? '' : 's' }}
+                </button>
+              </template>
+            </Column>
+            <Column header="Status">
+              <template #body="{ data: w }"><StatusChip :status="w.isActive ? 'ACTIVE' : 'INACTIVE'" :label="w.isActive ? 'Active' : 'Inactive'" :group="w.isActive ? 'done' : 'draft'" /></template>
+            </Column>
+          </DataList>
+        </div>
+        <template #footer>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-erp-muted">{{ warehouseCount }}</span>
+            <Pager v-if="warehouses.matches.value.length > warehouses.pageSize" :page="warehouses.page.value" :page-size="warehouses.pageSize" :total="warehouses.matches.value.length" @change="(n: number) => (warehouses.page.value = n)" />
+          </div>
+        </template>
+      </ListBox>
     </section>
 
     <section v-if="selected" data-tour="core:locations" class="erp-card flex flex-col gap-3 px-5 py-[18px]">

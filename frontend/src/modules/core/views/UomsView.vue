@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import Column from 'primevue/column'
+import DataList from '@/components/erp/DataList.vue'
+import ListBox from '@/components/erp/ListBox.vue'
+import Pager from '@/components/erp/Pager.vue'
+import { useLocalList } from '@/composables/useLocalList'
 import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -18,6 +23,13 @@ const toast = useToast()
 const confirm = useConfirm()
 
 const data = ref<UomsData | null>(null)
+// In the shared list box (2 Dec 2026): searched and paged here, the lists are loaded whole.
+const unitRows = computed(() => data.value?.units ?? [])
+const units = useLocalList(unitRows, (u) => `${u.code} ${u.name}`)
+const unitCount = units.count('unit')
+const conversionRows = computed(() => (data.value?.conversions ?? []).map((c) => ({ ...c, id: `${c.itemCode}-${c.text}` })))
+const conversions = useLocalList(conversionRows, (c) => `${c.itemCode} ${c.itemName} ${c.text}`)
+const conversionCount = conversions.count('conversion')
 onMounted(async () => {
   data.value = await coreUomsApi.list()
 })
@@ -85,46 +97,58 @@ function remove() {
   <div v-if="!data" class="erp-card px-6 py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
   <template v-else>
-    <section class="erp-card flex flex-col gap-3 px-6 py-[18px]">
+    <section class="flex min-w-0 flex-col gap-3.5">
       <PageHeader title="Units of measure" subtitle="Decimals say how many places a quantity in this unit may have: 0 for pieces, 2 for metres.">
         <template v-if="data.canEdit" #actions>
           <button type="button" class="erp-btn erp-btn-add" @click="edit(null)"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add unit</button>
         </template>
       </PageHeader>
-      <table class="erp-table">
-        <thead><tr><th>Code</th><th>Name</th><th>Decimals</th><th>Used as base unit</th><th>Status</th></tr></thead>
-        <tbody>
-          <tr v-for="u in data.units" :key="u.id">
-            <td>
-              <button v-if="data.canEdit" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-erp-text hover:text-mod-accent" @click="edit(u)">{{ u.code }}</button>
+      <ListBox v-model:search="units.search.value" placeholder="Search unit" :count="unitCount">
+        <DataList :rows="units.shown.value" empty-text="No unit matches.">
+          <Column header="Code">
+            <template #body="{ data: u }">
+              <button v-if="data!.canEdit" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-erp-text hover:text-mod-accent" @click="edit(u)">{{ u.code }}</button>
               <span v-else class="font-semibold">{{ u.code }}</span>
-            </td>
-            <td>{{ u.name }}</td>
-            <td>{{ u.decimals }}</td>
-            <td>{{ usedText(u) }}</td>
-            <td><StatusChip :status="u.isActive ? 'ACTIVE' : 'INACTIVE'" :label="u.isActive ? 'Active' : 'Inactive'" :group="u.isActive ? 'done' : 'draft'" /></td>
-          </tr>
-        </tbody>
-      </table>
+            </template>
+          </Column>
+          <Column header="Name" field="name" />
+          <Column header="Decimals" field="decimals" />
+          <Column header="Used as base unit">
+            <template #body="{ data: u }">{{ usedText(u) }}</template>
+          </Column>
+          <Column header="Status">
+            <template #body="{ data: u }"><StatusChip :status="u.isActive ? 'ACTIVE' : 'INACTIVE'" :label="u.isActive ? 'Active' : 'Inactive'" :group="u.isActive ? 'done' : 'draft'" /></template>
+          </Column>
+        </DataList>
+        <template #footer>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-erp-muted">{{ unitCount }}</span>
+            <Pager v-if="units.matches.value.length > units.pageSize" :page="units.page.value" :page-size="units.pageSize" :total="units.matches.value.length" @change="(n: number) => (units.page.value = n)" />
+          </div>
+        </template>
+      </ListBox>
     </section>
 
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <h2 class="m-0 text-[15px] font-bold">Conversions</h2>
-      <table class="erp-table">
-        <thead><tr><th>Item</th><th>Name</th><th>Conversion</th></tr></thead>
-        <tbody>
-          <tr v-for="c in data.conversions" :key="`${c.itemCode}-${c.text}`">
-            <td>
+    <section class="flex min-w-0 flex-col gap-3.5">
+      <PageHeader title="Conversions" subtitle="Conversions belong to an item: edit them on the item. Changing a factor never changes documents already made." />
+      <ListBox v-model:search="conversions.search.value" placeholder="Search item or conversion" :count="conversionCount">
+        <DataList :rows="conversions.shown.value" empty-text="No conversions yet.">
+          <Column header="Item">
+            <template #body="{ data: c }">
               <RouterLink v-if="c.itemId" :to="`/core/items/${c.itemId}`" class="erp-link font-semibold">{{ c.itemCode }}</RouterLink>
               <span v-else class="font-semibold">{{ c.itemCode }}</span>
-            </td>
-            <td>{{ c.itemName }}</td>
-            <td>{{ c.text }}</td>
-          </tr>
-          <tr v-if="!data.conversions.length"><td colspan="3" class="text-erp-muted">No conversions yet.</td></tr>
-        </tbody>
-      </table>
-      <span class="text-xs text-erp-muted">Conversions belong to an item: edit them on the item. Changing a factor never changes documents already made.</span>
+            </template>
+          </Column>
+          <Column header="Name" field="itemName" />
+          <Column header="Conversion" field="text" />
+        </DataList>
+        <template #footer>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-erp-muted">{{ conversionCount }}</span>
+            <Pager v-if="conversions.matches.value.length > conversions.pageSize" :page="conversions.page.value" :page-size="conversions.pageSize" :total="conversions.matches.value.length" @change="(n: number) => (conversions.page.value = n)" />
+          </div>
+        </template>
+      </ListBox>
     </section>
 
     <Dialog v-model:visible="open" modal :header="editing ? `Unit ${editing.code}` : 'Add unit'" :style="{ width: '440px' }">
