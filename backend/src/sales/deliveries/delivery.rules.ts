@@ -64,7 +64,7 @@ export function orderStatusAfterDelivery(lines: { orderedQty: DecimalInput; deli
   return lines.every((l) => openToDeliver(l).eq(0)) ? 'DONE' : 'PARTIAL';
 }
 
-export type WaitingState = 'READY' | 'NO_STOCK' | 'PURCHASE' | 'DEPOSIT';
+export type WaitingState = 'READY' | 'NO_STOCK' | 'PURCHASE' | 'DEPOSIT' | 'BOOKING';
 
 /**
  * What the waiting list (S15) offers for an order line with a balance:

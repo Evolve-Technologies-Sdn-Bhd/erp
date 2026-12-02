@@ -28,6 +28,7 @@ interface DueEvent {
   bookingText?: unknown;
   picked?: unknown;
   receivedBy?: unknown;
+  atBooking?: unknown;
 }
 
 /**
@@ -69,7 +70,7 @@ export class InstallDeliveryListener implements OnModuleInit {
       return;
     }
     if (!['RELEASED', 'PARTIAL'].includes(order.status) || !order.lines.some((l) => openToDeliver(l).gt(0))) return;
-    const how = p.picked === true ? 'when the warehouse picked and signed' : '24 hours before the installation';
+    const how = p.picked === true ? 'when the warehouse picked and signed' : p.atBooking === true ? 'when the installer was booked' : '24 hours before the installation';
     const made = await this.deliveries.draft(
       tx, ctx, order, this.dateOf(p), `Made by the system ${how} (${String(p.jobNo ?? '')}: ${String(p.bookingText ?? '')})`,
       { driver: typeof p.personName === 'string' ? p.personName.slice(0, 60) : null },
@@ -111,13 +112,33 @@ export class InstallDeliveryListener implements OnModuleInit {
   async waiting(event: OutboxEnvelope, tx: Tx, orderId: string, message: string): Promise<void> {
     if (!(await this.on(event, tx))) return;
     const d = await this.draftOf(event, tx, orderId);
-    if (d) await this.logDelivery(tx, event, d, 'install_waiting', `${message}; this delivery order waits for the new date`);
+    if (!d) return;
+    // Made at booking (2 Dec 2026): a draft whose goods have not left goes with the booking, and comes back with the next one.
+    if (await this.atBooking(event, tx) && !d.collectedAt) {
+      await this.deliveries.dropDraft(tx, this.ctx(event, d.branchCode), d.id, `${message}; the draft goes until the installer is booked again`);
+      return;
+    }
+    await this.logDelivery(tx, event, d, 'install_waiting', `${message}; this delivery order waits for the new date`);
+  }
+
+  /**
+   * The installer was booked or moved (2 Dec 2026). With "Make the delivery order when the installer is booked" on, the
+   * delivery order is made now, dated the booked day with the installer as driver; otherwise a draft only follows the job.
+   */
+  async booked(event: OutboxEnvelope, tx: Tx, orderId: string): Promise<void> {
+    await this.moved(event, tx, orderId);
+    if (!(await this.on(event, tx)) || !(await this.atBooking(event, tx))) return;
+    await this.onDue({ ...event, payload: { ...(event.payload as object), salesOrderId: orderId, atBooking: true } }, tx);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   private async on(event: OutboxEnvelope, tx: Tx): Promise<boolean> {
     return Boolean((await tx.salSetting.findUnique({ where: { tenantId: event.tenantId }, select: { autoDelivery: true } }))?.autoDelivery);
+  }
+
+  private async atBooking(event: OutboxEnvelope, tx: Tx): Promise<boolean> {
+    return Boolean((await tx.salSetting.findUnique({ where: { tenantId: event.tenantId }, select: { deliveryAtBooking: true } }))?.deliveryAtBooking);
   }
 
   private draftOf(event: OutboxEnvelope, tx: Tx, orderId: string) {

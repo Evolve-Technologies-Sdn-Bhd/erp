@@ -135,6 +135,9 @@ export class DeliveriesQuery {
     });
     const lineIds = orders.flatMap((o) => o.lines.map((l) => l.id));
     const codes = [...new Set(orders.flatMap((o) => o.lines.map((l) => l.itemCode)))];
+    // 2 Dec 2026: with the delivery order made at booking, an installation not booked yet waits for its booking.
+    const flow = await this.prisma.salSetting.findUnique({ where: { tenantId: ctx.tenantId }, select: { autoDelivery: true, deliveryAtBooking: true } });
+    const waitsForBooking = (o: { installOption: string | null; installBooking: string | null }) => Boolean(flow?.autoDelivery && flow.deliveryAtBooking && o.installOption === 'INSTALLATION' && !o.installBooking);
     const [cancelling, items, stock, proformas, drafts, month] = await Promise.all([
       this.draftCancelQty(ctx.tenantId, lineIds),
       this.masterData.findItems(ctx.tenantId, codes),
@@ -169,7 +172,7 @@ export class DeliveriesQuery {
             isBuyToOrder: l.isBuyToOrder,
             purchaseOrderNo: l.purchaseOrderNo,
             purchase: buyToOrderStatus(l),
-            state: waitingState({
+            state: waitsForBooking(o) && !draft ? ('BOOKING' as const) : waitingState({
               isBuyToOrder: l.isBuyToOrder, isStock: isCountedStock(items.find((i) => i.code === l.itemCode)), balance, onHand,
               unpaidProformaNo: proforma?.docNo ?? null, purchaseReady: purchaseReady(l),
             }),

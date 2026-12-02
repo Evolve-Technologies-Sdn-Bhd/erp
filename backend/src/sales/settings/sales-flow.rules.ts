@@ -21,12 +21,13 @@ export const FLOW_SWITCHES = {
   autoInvoice: 'Draft the invoice when the installation is delivered',
   receiptsPayInvoices: 'Verified receipts pay the invoices of their order',
   fieldOrderForm: 'Field sales order form',
+  deliveryAtBooking: 'Make the delivery order when the installer is booked',
 } as const;
 export type FlowSwitchKey = keyof typeof FLOW_SWITCHES;
 export type FlowSwitches = Record<FlowSwitchKey, boolean>;
 
 /** What a company gets before anyone touches the page: the standard flow (no installation asked). */
-export const STANDARD_FLOW: FlowSwitches = { useEnquiries: true, officeDraftsQuotations: true, askInstallation: false, installDateLater: false, agentsAddCustomers: false, fixedPrices: false, voucherControl: false, priceRange: false, useReceipts: false, reviseOrders: false, preOrders: false, autoCancel: false, shareWhatsapp: false, holdStock: false, autoDelivery: false, signedDelivery: false, autoInvoice: false, receiptsPayInvoices: false, fieldOrderForm: false };
+export const STANDARD_FLOW: FlowSwitches = { useEnquiries: true, officeDraftsQuotations: true, askInstallation: false, installDateLater: false, agentsAddCustomers: false, fixedPrices: false, voucherControl: false, priceRange: false, useReceipts: false, reviseOrders: false, preOrders: false, autoCancel: false, shareWhatsapp: false, holdStock: false, autoDelivery: false, signedDelivery: false, autoInvoice: false, receiptsPayInvoices: false, fieldOrderForm: false, deliveryAtBooking: false };
 
 /** Change-history lines, in the wording of the other policies: "Use enquiries: On → Off". */
 export function flowChanges(before: FlowSwitches, after: FlowSwitches): string[] {

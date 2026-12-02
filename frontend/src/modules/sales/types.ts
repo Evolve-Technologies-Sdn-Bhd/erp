@@ -309,6 +309,7 @@ export interface OrderDetail {
   paymentMethodLabel: string | null
   /** Field sales order form and Sales Types (1 Dec 2026). */
   fieldOrderForm: boolean
+  deliveryAtBooking: boolean
   installDate2: string | null
   deliveryArea: string | null
   salesTypeCode: string | null
@@ -714,7 +715,7 @@ export interface QuotationInput {
 // ── Delivery orders (S15, S16) ──────────────────────────────────────────────
 
 export type DeliveryAction = 'edit' | 'delete' | 'requestApproval' | 'confirm' | 'attach' | 'collect' | 'checkIn' | 'sign' | 'refuse' | 'acceptUnsigned' | 'returnRefusal'
-export type WaitingState = 'READY' | 'NO_STOCK' | 'PURCHASE' | 'DEPOSIT'
+export type WaitingState = 'READY' | 'NO_STOCK' | 'PURCHASE' | 'DEPOSIT' | 'BOOKING'
 
 export interface DeliveryOverview {
   kpis: {
@@ -1461,6 +1462,7 @@ export interface SalesFlowSwitches {
   receiptsPayInvoices: boolean
   /** Field sales order form (1 Dec 2026): order date fixed, delivery area, no project, two preferred dates. */
   fieldOrderForm: boolean
+  deliveryAtBooking: boolean
 }
 
 export type ReceiptStatus = 'WAITING' | 'VERIFIED' | 'RETURNED' | 'CANCELLED'

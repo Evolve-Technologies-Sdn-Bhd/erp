@@ -68,7 +68,7 @@ export class SalesInstallBookingListener implements OnModuleInit {
     const bookedFor = typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? new Date(`${p.date}T00:00:00.000Z`) : null;
     await tx.salSalesOrder.update({ where: { id: order.id }, data: { installBooking: p.bookingText.slice(0, 150), installBookedAt: event.occurredAt, installBookedFor: bookedFor } });
     await this.log(tx, event, order, 'install_booked', `Installer ${p.moved === true ? 'moved' : 'booked'} by the office (${String(p.jobNo)}): ${p.bookingText}`);
-    await this.deliveries.moved(event, tx, order.id);
+    await this.deliveries.booked(event, tx, order.id);
   }
 
   async onOff(event: OutboxEnvelope, tx: Tx, kind: 'unbooked' | 'cancelled'): Promise<void> {

@@ -3017,6 +3017,7 @@ model SalSetting {
   fixedPrices            Boolean  @default(false) // on: the price on quotations and sales orders is the price list's and is never typed (phase 5)
   voucherControl         Boolean  @default(false) // on: an order's vouchers are picked from the voucher list Sales Support keeps (phase 5)
   fieldOrderForm         Boolean  @default(false) // on: the order date is the day it is keyed, delivery area instead of wanted-by date, no project, two preferred installation dates (1 Dec 2026)
+  deliveryAtBooking    Boolean  @default(false) // with autoDelivery: the DO is made at booking, not 24 hours before (2 Dec 2026)
   priceBelowPct          Decimal  @default(10) @db.Decimal(7, 4)
   priceAbovePct          Decimal  @default(20) @db.Decimal(7, 4)
   updatedAt              DateTime @updatedAt @db.DateTime(3)

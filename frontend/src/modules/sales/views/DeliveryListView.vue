@@ -96,7 +96,7 @@ async function create(orderId: string) {
   }
 }
 
-const HOLD_TEXT: Record<Exclude<WaitingRow['state'], 'READY'>, (r: WaitingRow) => { header: string; message: string }> = {
+const HOLD_TEXT: Record<Exclude<WaitingRow['state'], 'READY' | 'BOOKING'>, (r: WaitingRow) => { header: string; message: string }> = {
   NO_STOCK: (r) => ({
     header: `No stock of ${r.itemCode} shown`,
     message: `The stock list shows ${formatQty(r.onHand)} ${r.uomCode} at the warehouse. Inventory is not connected yet, so create the DO only if the goods are really there.`,
@@ -120,11 +120,13 @@ function act(r: WaitingRow) {
     void create(r.orderId)
     return
   }
+  if (r.state === 'BOOKING') return
   const text = HOLD_TEXT[r.state](r)
   confirm.require({ header: text.header, message: text.message, acceptLabel: 'Create DO anyway', rejectLabel: 'Not now', accept: () => create(r.orderId) })
 }
 const actLabel = (r: WaitingRow) => {
   if (r.draft) return `Open ${r.draft.docNo}`
+  if (r.state === 'BOOKING') return 'Waiting for booking'
   if (r.state === 'NO_STOCK') return 'Waiting for stock'
   if (r.state === 'PURCHASE') return 'Waiting for purchase'
   if (r.state === 'DEPOSIT') return `Deposit · ${r.proforma?.docNo}`
@@ -136,6 +138,7 @@ const pickOpen = ref(false)
 const waitingOrders = computed(() => {
   const seen = new Map<string, { orderId: string; orderNo: string; customerName: string; items: string[]; draft: WaitingRow['draft'] }>()
   for (const r of overview.value?.waiting ?? []) {
+    if (r.state === 'BOOKING') continue
     const entry = seen.get(r.orderId) ?? { orderId: r.orderId, orderNo: r.orderNo, customerName: r.customerName, items: [], draft: r.draft }
     entry.items.push(`${formatQty(r.balance)} × ${r.itemCode}`)
     seen.set(r.orderId, entry)
@@ -221,7 +224,7 @@ async function exportCsv() {
               </td>
               <td class="text-right">
                 <button
-                  v-if="canCreate"
+                  v-if="canCreate && r.state !== 'BOOKING'"
                   type="button"
                   class="erp-btn whitespace-nowrap"
                   :class="r.state === 'READY' && !r.draft ? 'erp-btn-primary' : 'erp-btn-secondary'"

@@ -37,6 +37,7 @@ const flowOf = (s: FlowSwitches): FlowSwitches => ({
   autoInvoice: s.autoInvoice,
   receiptsPayInvoices: s.receiptsPayInvoices,
   fieldOrderForm: s.fieldOrderForm,
+  deliveryAtBooking: s.deliveryAtBooking,
 });
 import { codeFromName, creditChanges, CREDIT_DOCS, normaliseRule, numberingChanges, ruleProblems, TOGGLES, type CreditRuleView, type ToggleKey } from './settings.rules';
 
@@ -165,6 +166,8 @@ export class SalesPoliciesService {
       autoInvoice: dto.autoInvoice ?? s.autoInvoice,
       receiptsPayInvoices: dto.receiptsPayInvoices ?? s.receiptsPayInvoices,
       fieldOrderForm: dto.fieldOrderForm ?? s.fieldOrderForm,
+      // Only with the delivery order made for the installation (2 Dec 2026).
+      deliveryAtBooking: (dto.autoDelivery ?? s.autoDelivery) && (dto.deliveryAtBooking ?? s.deliveryAtBooking),
     };
     const before = { belowPct: pct(s.priceBelowPct), abovePct: pct(s.priceAbovePct) };
     const typed = { belowPct: dto.priceBelowPct?.trim() ?? before.belowPct, abovePct: dto.priceAbovePct?.trim() ?? before.abovePct };

@@ -60,6 +60,10 @@ export class DeliveriesService {
     if (order.isMigrated || !['RELEASED', 'PARTIAL'].includes(order.status)) {
       throw new BusinessRuleError('ORDER_NOT_DELIVERABLE', `${order.docNo} is not waiting for delivery. Only released orders with a balance can be delivered.`);
     }
+    const flow = await this.prisma.salSetting.findUnique({ where: { tenantId: ctx.tenantId }, select: { autoDelivery: true, deliveryAtBooking: true } });
+    if (flow?.autoDelivery && flow.deliveryAtBooking && order.installOption === 'INSTALLATION' && !order.installBooking) {
+      throw new BusinessRuleError('WAITING_FOR_BOOKING', `${order.docNo} is an installation: its delivery order is made when the installer is booked on the Planning Board.`);
+    }
     const { id } = await this.prisma.$transaction(async (tx) => this.draft(tx, ctx, order, this.clock.today(), `Created from ${order.docNo} by ${ctx.user.name}`));
     return this.query.detail(ctx, id);
   }
@@ -139,6 +143,23 @@ export class DeliveriesService {
       if (qtyChanged && d.approvedAt) await this.log(tx, ctx, d.id, d.docNo, 'approval_cleared', 'Approval cleared: the quantities changed after it was approved', null, 1);
     });
     return this.query.detail(ctx, id);
+  }
+
+  /**
+   * The system removes an installation's draft DO whose goods have not left (2 Dec 2026: made at booking, gone when the job
+   * is taken off the board). Its number is not reused; Service is told as for a draft deleted by hand.
+   */
+  async dropDraft(tx: Tx, ctx: RequestContext, id: string, message: string): Promise<void> {
+    const d = await tx.salDelivery.findFirst({ where: { id, tenantId: ctx.tenantId, status: 'DRAFT', collectedAt: null }, include: { salesOrder: { select: { id: true, docNo: true, installOption: true } } } });
+    if (!d) return;
+    await tx.salDelivery.delete({ where: { id } });
+    await tx.sysDocLink.deleteMany({ where: { tenantId: ctx.tenantId, toType: SAL_ENTITY.DELIVERY, toId: id } });
+    await this.approvals.cancelPending(tx, ctx, SAL_ENTITY.DELIVERY, id);
+    await this.log(tx, ctx, id, d.docNo, 'deleted', `${message}. ${d.docNo} will not be used again.`);
+    await this.outbox.publish(tx, ctx, [{
+      name: SAL_EVENT.DELIVERY_REMOVED, aggregateType: SAL_ENTITY.DELIVERY, aggregateId: id,
+      payload: { doNo: d.docNo, doId: id, salesOrderId: d.salesOrderId, salesOrderNo: d.salesOrder?.docNo ?? d.salesOrderNo },
+    }]);
   }
 
   /** Deletes a draft DO. Its number is not reused. */

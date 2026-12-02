@@ -54,6 +54,7 @@ export class SaveSalesFlowDto {
   @IsOptional() @IsBoolean() shareWhatsapp?: boolean;
   /** Field sales order form (1 Dec 2026): order date fixed, delivery area, no project, two preferred dates. */
   @IsOptional() @IsBoolean() fieldOrderForm?: boolean;
+  @IsOptional() @IsBoolean() deliveryAtBooking?: boolean;
   @IsOptional() @IsBoolean() holdStock?: boolean;
   @IsOptional() @IsBoolean() autoDelivery?: boolean;
   @IsOptional() @IsBoolean() signedDelivery?: boolean;

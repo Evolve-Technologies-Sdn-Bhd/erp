@@ -51,6 +51,7 @@ const HINT: Record<keyof SalesFlowSwitches, string> = {
   autoCancel: 'A released order with no official receipt and no delivery order is cancelled by the system, with alerts a week before and on the day.',
   holdStock: 'Once the installer is booked, the order’s items are held: other orders see what is left. It warns, it never blocks.',
   autoDelivery: 'Once the warehouse has confirmed the stock. From then on the order can no longer be revised.',
+  deliveryAtBooking: 'Instead of 24 hours before: as soon as a technician and a date are set on the Planning Board. Until then no delivery order can be made by hand; taking the job off the board removes the draft.',
   signedDelivery: 'The store marks it collected; it is delivered when the customer signs. A customer who refuses goes to Management.',
   autoInvoice: 'Billing checks it and releases it. Once per delivery order, for orders with installation.',
   receiptsPayInvoices: 'The oldest receipt first, on the oldest invoice. A deposit waits for the invoice.',
@@ -236,6 +237,10 @@ async function save() {
       <div class="flex items-center justify-between gap-4 py-1">
         <span><span class="block text-[13px] font-bold">{{ data.labels.autoDelivery }}</span><span class="text-xs text-erp-subtle">{{ HINT.autoDelivery }}</span></span>
         <SwitchToggle v-model="draft.autoDelivery" :label="data.labels.autoDelivery" :disabled="!canManage" />
+      </div>
+      <div class="flex items-center justify-between gap-4 py-1 pl-4">
+        <span><span class="block text-[13px] font-bold">{{ data.labels.deliveryAtBooking }}</span><span class="text-xs text-erp-subtle">{{ HINT.deliveryAtBooking }}</span></span>
+        <SwitchToggle v-model="draft.deliveryAtBooking" :label="data.labels.deliveryAtBooking" :disabled="!canManage || !draft.autoDelivery" />
       </div>
       <div class="flex items-center justify-between gap-4 py-1">
         <span><span class="block text-[13px] font-bold">{{ data.labels.signedDelivery }}</span><span class="text-xs text-erp-subtle">{{ HINT.signedDelivery }}</span></span>
