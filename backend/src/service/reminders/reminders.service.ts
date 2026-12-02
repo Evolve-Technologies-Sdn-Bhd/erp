@@ -6,6 +6,7 @@ import type { Env } from '../../config/env';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { ClockService } from '../../platform/clock/clock.service';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { toQty } from '../../platform/http/decimal';
 import { BusinessRuleError, NotFoundError, StaleVersionError } from '../../platform/http/errors';
@@ -39,6 +40,7 @@ export class RemindersService implements OnApplicationShutdown {
     private readonly config: ConfigService<Env, true>,
     private readonly scheduler: SchedulerRegistry,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Called by ServiceModule when the module is on. */
@@ -118,22 +120,60 @@ export class RemindersService implements OnApplicationShutdown {
     return { dismissed: true };
   }
 
-  /** The hourly run, as the system, for every company with reminders due. */
+  /**
+   * Warranties ending soon (2 Dec 2026): for an item with *Notify to* set, everyone it names is told once per unit, that
+   * many days (30 when empty) before the unit's warranty ends. A role reaches whoever holds it at the unit's branch.
+   * Active warranties only; safe to run any number of times (each unit is marked when told).
+   */
+  async warrantyAlerts(ctx: RequestContext): Promise<number> {
+    const today = this.clock.today();
+    const rows = await this.prisma.svcWarranty.findMany({ where: { tenantId: ctx.tenantId, status: 'ACTIVE', endAlertedAt: null, endOn: { gte: day(today) } }, orderBy: { endOn: 'asc' } });
+    if (!rows.length) return 0;
+    const items = await this.masterData.findItems(ctx.tenantId, [...new Set(rows.map((r) => r.itemCode))]);
+    let told = 0;
+    for (const w of rows) {
+      const item = items.find((i) => i.code === w.itemCode);
+      if (!item?.warrantyNotifyTo) continue;
+      if (iso(w.endOn) > addDays(today, item.warrantyNotifyDays ?? 30)) continue;
+      const [kind, code] = item.warrantyNotifyTo.split(':');
+      if (!code) continue;
+      const to = kind === 'ROLE' ? await this.notifications.whoHasRole(ctx.tenantId, code, w.branchCode) : [code];
+      await this.prisma.$transaction(async (tx) => {
+        const taken = await tx.svcWarranty.updateMany({ where: { id: w.id, endAlertedAt: null }, data: { endAlertedAt: new Date() } });
+        if (taken.count === 0) return;
+        await this.notifications.send(tx, ctx, {
+          to, kind: 'service.warranty.ending', link: `/service/warranties?q=${encodeURIComponent(w.jobNo)}`, entityType: 'SVC_WARRANTY', entityId: w.id,
+          title: `Warranty ends ${shortDay(iso(w.endOn))}: ${w.itemCode}`,
+          body: `${w.customerName}${w.phone ? ` (${w.phone})` : ''}: ${w.itemName}${w.serialNo ? `, serial ${w.serialNo}` : ''}, installed by ${w.jobNo}.`,
+        });
+        told += 1;
+      });
+    }
+    return told;
+  }
+
+  /** The hourly run, as the system, for every company with reminders due or warranties to tell about. */
   private async runForAll(): Promise<void> {
     try {
       await asSystem(async () => {
         const today = this.clock.today();
-        const tenants = await this.prisma.svcReminder.findMany({
-          where: { status: 'UPCOMING', dueOn: { lte: day(addDays(today, LEAD_DAYS)) } }, distinct: ['tenantId'], select: { tenantId: true },
-        });
-        for (const { tenantId } of tenants) {
+        const [reminderTenants, warrantyTenants] = await Promise.all([
+          this.prisma.svcReminder.findMany({ where: { status: 'UPCOMING', dueOn: { lte: day(addDays(today, LEAD_DAYS)) } }, distinct: ['tenantId'], select: { tenantId: true } }),
+          this.prisma.svcWarranty.findMany({ where: { status: 'ACTIVE', endAlertedAt: null, endOn: { gte: day(today) } }, distinct: ['tenantId'], select: { tenantId: true } }),
+        ]);
+        const withReminders = new Set(reminderTenants.map((t) => t.tenantId));
+        for (const tenantId of new Set([...withReminders, ...warrantyTenants.map((t) => t.tenantId)])) {
           const branches = await this.masterData.listBranches(tenantId);
           const ctx: RequestContext = {
             tenantId, branchCode: branches[0]?.code ?? '', correlationId: `service-reminders-${Date.now()}`,
             user: { id: SYSTEM_USER.code, tenantId, code: SYSTEM_USER.code, name: SYSTEM_USER.name, email: '', roles: [], branchCodes: branches.map((b) => b.code), department: null, jobTitle: null },
           };
-          const { made } = await this.run(ctx);
-          if (made.length) this.logger.log(`Made ${made.length} service job(s) from reminders: ${made.map((m) => m.jobNo).join(', ')}`);
+          if (withReminders.has(tenantId)) {
+            const { made } = await this.run(ctx);
+            if (made.length) this.logger.log(`Made ${made.length} service job(s) from reminders: ${made.map((m) => m.jobNo).join(', ')}`);
+          }
+          const told = await this.warrantyAlerts(ctx);
+          if (told) this.logger.log(`Told about ${told} warranty end(s)`);
         }
       });
     } catch (error) {

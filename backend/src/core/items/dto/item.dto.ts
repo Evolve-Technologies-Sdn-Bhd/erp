@@ -129,6 +129,20 @@ class ItemFieldsDto {
   @Max(240, { message: 'Warranty is 1 to 240 months.' })
   warrantyMonths?: number | null;
 
+  /** Who is told before a unit's warranty ends (2 Dec 2026): ROLE:<code> or USER:<code>; empty: nobody. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @MaxLength(60)
+  warrantyNotifyTo?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null || value === undefined ? null : Number(value)))
+  @IsInt({ message: 'Days before is a whole number.' })
+  @Min(1, { message: 'Days before is 1 to 365.' })
+  @Max(365, { message: 'Days before is 1 to 365.' })
+  warrantyNotifyDays?: number | null;
+
   /** Off: no RFID tag (phase 5). Not sent: kept as it is. */
   @IsOptional()
   @IsBoolean()

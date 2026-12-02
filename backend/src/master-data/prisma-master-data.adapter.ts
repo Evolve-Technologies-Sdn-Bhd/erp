@@ -79,6 +79,8 @@ function toItem(row: MdmItem): MdItem {
     hasTag: row.hasTag,
     pictureId: row.pictureId ?? null,
     description: row.description ?? null,
+    warrantyNotifyTo: row.warrantyNotifyTo ?? null,
+    warrantyNotifyDays: row.warrantyNotifyDays ?? null,
     packSize: row.packSize.toFixed(4),
     isPurchasable: row.isPurchasable,
     isBuyToOrder: row.isBuyToOrder,
@@ -142,6 +144,10 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
   async listAreas(tenantId: string): Promise<string[]> {
     const rows = await this.prisma.mdmArea.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } });
     return rows.map((r) => r.name);
+  }
+
+  async listRoles(tenantId: string): Promise<{ code: string; name: string }[]> {
+    return this.prisma.sysRole.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { code: true, name: true } });
   }
 
   async listBranches(tenantId: string): Promise<MdBranch[]> {

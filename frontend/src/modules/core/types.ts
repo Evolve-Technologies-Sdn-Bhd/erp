@@ -120,6 +120,9 @@ export interface ItemInput {
   serviceIntervalMonths: number | null
   /** Warranty in months from the installation (phase 5). */
   warrantyMonths: number | null
+  /** Who is told before a unit's warranty ends (2 Dec 2026): ROLE:<code> or USER:<code>, and how many days before (empty: 30). */
+  warrantyNotifyTo?: string | null
+  warrantyNotifyDays?: number | null
   /** Off: no RFID tag (phase 5), so the warehouse system does not count it. */
   hasTag: boolean
   /** The picture shown when picking (phase 5): an uploaded file's id. */
@@ -157,6 +160,8 @@ export interface ItemFormOptions {
   classifications: { code: string; name: string }[]
   /** Active package categories (Reference lists), for the package form. */
   packageCategories: string[]
+  /** Who can be told before a unit's warranty ends (2 Dec 2026): roles and people. */
+  notifyChoices: { value: string; label: string }[]
 }
 
 export interface SupplierOption {

@@ -32,11 +32,15 @@ export class ServiceRemindersController {
     return this.reminders.list(ctx, query);
   }
 
-  /** Make jobs now: reminders due within 14 days become service jobs. The server also does this every hour. */
+  /**
+   * Make jobs now: reminders due within 14 days become service jobs, and warranties ending soon are told about
+   * (2 Dec 2026). The server also does this every hour.
+   */
   @Post('run')
   @RequirePermission(P.JOB_EDIT)
-  run(@CurrentContext() ctx: RequestContext) {
-    return this.reminders.run(ctx);
+  async run(@CurrentContext() ctx: RequestContext) {
+    const result = await this.reminders.run(ctx);
+    return { ...result, warrantiesTold: await this.reminders.warrantyAlerts(ctx) };
   }
 
   @Post(':id/dismiss')

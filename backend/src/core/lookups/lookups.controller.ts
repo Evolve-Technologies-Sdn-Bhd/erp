@@ -26,6 +26,7 @@ export class CoreLookupsController {
   async itemForm(@CurrentContext() ctx: RequestContext) {
     const tenantId = ctx.tenantId;
     const today = this.clock.todayDate();
+    const [roles, users] = await Promise.all([this.masterData.listRoles(tenantId), this.masterData.listUsers(tenantId)]);
     const [groups, uoms, taxes, packageCategories] = await Promise.all([
       this.prisma.mdmItemGroup.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true, codePrefix: true } }),
       this.prisma.mdmUom.findMany({ where: { tenantId, isActive: true }, orderBy: { code: 'asc' }, select: { code: true, name: true, decimals: true } }),
@@ -37,6 +38,11 @@ export class CoreLookupsController {
       /** A new item's code starts with its group's prefix (30 Nov 2026): { 'OUTDOOR-FILTER': 'OD-FL' }. */
       itemGroupPrefixes: Object.fromEntries(groups.filter((g) => g.codePrefix).map((g) => [g.name, g.codePrefix])),
       packageCategories: packageCategories.map((c) => c.name),
+      /** Who can be told before a unit's warranty ends (2 Dec 2026): a role (everyone holding it at the unit's branch) or a person. */
+      notifyChoices: [
+        ...roles.map((r) => ({ value: `ROLE:${r.code}`, label: `Role · ${r.name}` })),
+        ...users.filter((u) => u.isActive).map((u) => ({ value: `USER:${u.code}`, label: u.name })),
+      ],
       uoms,
       taxCodes: latestValidByKey(taxes, (t) => t.code, today).map((t) => ({ code: t.code, name: t.name, type: t.type, rate: t.rate.toFixed(4) })),
       classifications: EINVOICE_CLASSIFICATIONS,

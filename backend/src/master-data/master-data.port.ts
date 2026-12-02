@@ -94,6 +94,9 @@ export interface MdItem {
   pictureId: string | null;
   /** The item's longer description (30 Nov 2026), printed under it on the field sales invoice layout. */
   description: string | null;
+  /** Who is told before a unit's warranty ends (2 Dec 2026): ROLE:<code> or USER:<code>, and how many days before (null: 30). */
+  warrantyNotifyTo: string | null;
+  warrantyNotifyDays: number | null;
   status: 'ACTIVE' | 'BLOCKED' | 'DISCONTINUED';
 }
 
@@ -210,6 +213,8 @@ export interface MasterDataPort {
   findUserByCode(tenantId: string, code: string): Promise<MdUser | null>;
   listUsers(tenantId: string): Promise<MdUser[]>;
   listBranches(tenantId: string): Promise<MdBranch[]>;
+  /** The company's roles, for picking who is told (2 Dec 2026). */
+  listRoles(tenantId: string): Promise<{ code: string; name: string }[]>;
   /** The company the branch belongs to, for printouts; null when the branch is not known. */
   findCompanyOfBranch(tenantId: string, branchCode: string): Promise<MdCompany | null>;
   /** The active areas (Core's reference list), by name: where a customer is or an order's goods go (1 Dec 2026). */

@@ -69,6 +69,8 @@ const form = reactive({
   standardCost: '',
   serviceIntervalMonths: '',
   warrantyMonths: '',
+  warrantyNotifyTo: '',
+  warrantyNotifyDays: '',
   hasTag: true,
   pictureId: null as string | null,
   conversions: [] as ConversionRow[],
@@ -123,6 +125,8 @@ function fill(i: ItemDetail | null) {
       standardCost: i.standardCost === null ? '' : Number(i.standardCost).toFixed(2),
       serviceIntervalMonths: i.serviceIntervalMonths === null ? '' : String(i.serviceIntervalMonths),
       warrantyMonths: i.warrantyMonths === null ? '' : String(i.warrantyMonths),
+      warrantyNotifyTo: i.warrantyNotifyTo ?? '',
+      warrantyNotifyDays: i.warrantyNotifyDays == null ? '' : String(i.warrantyNotifyDays),
       hasTag: i.hasTag,
       pictureId: i.pictureId,
       conversions: i.conversions.map((c) => ({ key: nextKey++, fromUom: c.fromUom, toUom: c.toUom, factor: String(Number(c.factor)) })),
@@ -131,7 +135,7 @@ function fill(i: ItemDetail | null) {
     Object.assign(form, {
       code: '', name: '', description: '', itemGroup: '', type: 'STOCK', baseUom: '', barcode: '', einvoiceClassification: '', isPurchasable: true, isBuyToOrder: false,
       purchaseUom: '', purchaseTaxCode: '', preferredSupplier: null, reorderLevel: '', packSize: '1', isSellable: false, salesUom: '', salesTaxCode: '',
-      standardCost: '', serviceIntervalMonths: '', warrantyMonths: '', hasTag: true, pictureId: null, conversions: [],
+      standardCost: '', serviceIntervalMonths: '', warrantyMonths: '', warrantyNotifyTo: '', warrantyNotifyDays: '', hasTag: true, pictureId: null, conversions: [],
     })
   }
   saved.value = snapshot()
@@ -198,6 +202,8 @@ function body(): ItemInput {
     standardCost: canSeeCost.value ? form.standardCost.trim() || null : item.value?.standardCost ?? null,
     serviceIntervalMonths: form.serviceIntervalMonths.trim() ? Number(form.serviceIntervalMonths.trim()) : null,
     warrantyMonths: form.warrantyMonths.trim() ? Number(form.warrantyMonths.trim()) : null,
+    warrantyNotifyTo: form.warrantyNotifyTo || null,
+    warrantyNotifyDays: form.warrantyNotifyTo && form.warrantyNotifyDays.trim() ? Number(form.warrantyNotifyDays.trim()) : null,
     hasTag: form.hasTag,
     pictureId: form.pictureId,
     conversions: form.conversions.map((c) => ({ fromUom: c.fromUom, toUom: c.toUom, factor: c.factor.trim() })),
@@ -423,8 +429,18 @@ const showStatus = (a: ItemAction) => !isNew.value && editable.value && (can(a) 
             <FormField data-tour="core:warranty" label="Warranty (months)" for="warrantyMonths" :error="errors.warrantyMonths">
               <input id="warrantyMonths" v-model="form.warrantyMonths" class="erp-input" inputmode="numeric" placeholder="No warranty" :disabled="!editable" />
             </FormField>
+            <!-- 2 Dec 2026: who is told before a unit's warranty ends -->
+            <FormField data-tour="core:warranty-notify" label="Notify to" for="warrantyNotifyTo" :error="errors.warrantyNotifyTo">
+              <select id="warrantyNotifyTo" v-model="form.warrantyNotifyTo" class="erp-input" :disabled="!editable || !form.warrantyMonths.trim()">
+                <option value="">Nobody</option>
+                <option v-for="c in options?.notifyChoices ?? []" :key="c.value" :value="c.value">{{ c.label }}</option>
+              </select>
+            </FormField>
+            <FormField label="Days before it ends" for="warrantyNotifyDays" :error="errors.warrantyNotifyDays">
+              <input id="warrantyNotifyDays" v-model="form.warrantyNotifyDays" class="erp-input" inputmode="numeric" placeholder="30" :disabled="!editable || !form.warrantyNotifyTo" />
+            </FormField>
           </div>
-          <span class="text-xs text-erp-muted">Warranty: from the installation day. Service registers the unit when its installation is complete; it is active once the order is fully paid.</span>
+          <span class="text-xs text-erp-muted">Warranty: from the installation day. Service registers the unit when its installation is complete; it is active once the order is fully paid. Notify to: told once per unit, in Alerts, that many days before its warranty ends (a role: whoever holds it at the unit's branch).</span>
           <span class="text-xs text-erp-muted">Service every: a filter or part to change after installation. Service reminds the office and makes the job 14 days before it is due.</span>
           <span v-if="canSeeCost" class="text-xs text-erp-muted">Standard cost gives the estimated margin on quotations. Only the Sales Manager sees it.</span>
         </section>

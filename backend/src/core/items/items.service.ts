@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { MdmItem } from '@prisma/client';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec } from '../../platform/http/decimal';
@@ -55,6 +56,8 @@ const record = (row: MdmItem): ItemRecord => ({
   standardCost: row.standardCost,
   serviceIntervalMonths: row.serviceIntervalMonths,
   warrantyMonths: row.warrantyMonths,
+  warrantyNotifyTo: row.warrantyNotifyTo,
+  warrantyNotifyDays: row.warrantyNotifyDays,
   hasTag: row.hasTag,
   status: row.status,
 });
@@ -68,11 +71,13 @@ export class ItemsService {
     private readonly usage: RecordUsageRegistry,
     private readonly query: ItemsQuery,
     private readonly pictures: CorePictures,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async create(ctx: RequestContext, dto: CreateItemDto) {
     const tenantId = ctx.tenantId;
     const { errors } = await this.preview(ctx, dto, null, []);
+    errors.push(...(await this.notifyErrors(tenantId, dto.warrantyNotifyTo)));
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.ITEM, null, null, dto.pictureId ?? null);
     if (picture.error) errors.push(picture.error);
     if (errors.length) throw new ValidationFailedError(errors);
@@ -104,7 +109,7 @@ export class ItemsService {
     const beforeConversions = await this.prisma.mdmUomConversion.findMany({ where: { tenantId, itemCode: before.code } });
     const preview = await this.preview(ctx, dto, before, beforeConversions);
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.ITEM, before.id, before.pictureId, dto.pictureId);
-    const errors = [...preview.errors, ...(picture.error ? [picture.error] : [])];
+    const errors = [...preview.errors, ...(picture.error ? [picture.error] : []), ...(await this.notifyErrors(tenantId, dto.warrantyNotifyTo))];
     if (errors.length) throw new ValidationFailedError(errors);
     if (preview.conflict) throw new BusinessRuleError('BASE_UNIT_IN_USE', preview.conflict);
 
@@ -237,6 +242,16 @@ export class ItemsService {
   }
 
   /** The columns a save writes. "Same as base unit" is stored as no purchase or sales unit. */
+  /** Notify to is a role or a person the company has (2 Dec 2026). */
+  private async notifyErrors(tenantId: string, notifyTo: string | null | undefined): Promise<FieldError[]> {
+    if (!notifyTo) return [];
+    const [kind, code] = notifyTo.split(':');
+    const known = kind === 'ROLE' ? (await this.masterData.listRoles(tenantId)).some((r) => r.code === code)
+      : kind === 'USER' ? (await this.masterData.listUsers(tenantId)).some((u) => u.code === code && u.isActive)
+      : false;
+    return known ? [] : [{ field: 'warrantyNotifyTo', message: 'Pick a role or a person from the list.' }];
+  }
+
   private data(dto: ItemInput) {
     const purchaseTaxCode = dto.purchaseTaxCode || dto.salesTaxCode || '';
     return {
@@ -261,6 +276,8 @@ export class ItemsService {
       standardCost: dto.standardCost ? dec(dto.standardCost) : null,
       serviceIntervalMonths: dto.serviceIntervalMonths ?? null,
       warrantyMonths: dto.warrantyMonths ?? null,
+      // Not sent (an import): kept as it is.
+      ...(dto.warrantyNotifyTo !== undefined && { warrantyNotifyTo: dto.warrantyNotifyTo ?? null, warrantyNotifyDays: dto.warrantyNotifyTo ? (dto.warrantyNotifyDays ?? null) : null }),
       ...(dto.hasTag !== undefined && { hasTag: dto.hasTag }),
     };
   }

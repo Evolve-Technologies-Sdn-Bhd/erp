@@ -724,6 +724,8 @@ model MdmItem {
   einvoiceClassification String?       @db.VarChar(10) // LHDN classification code (SRS FR-MST-008)
   serviceIntervalMonths  Int? // a filter or part to change every so many months after installation (phase 5, F6)
   warrantyMonths         Int? // warranty from the installation, in months (phase 5); null: none
+  warrantyNotifyTo       String?  @db.VarChar(60) // ROLE:<code> or USER:<code>: told before a unit's warranty ends (2 Dec 2026)
+  warrantyNotifyDays     Int? // how many days before; null: 30
   description            String?       @db.Text // a longer description beside the name (a client, 30 Nov 2026); never on documents
   hasTag                 Boolean  @default(true) // off: no RFID tag, so the warehouse system does not count it and it is never called short (phase 5)
   pictureId              String?       @db.Char(36) // sys_attachment: the picture shown when picking (phase 5)
@@ -3305,6 +3307,7 @@ model SvcWarranty {
   status         String    @default("PENDING") @db.VarChar(10) // PENDING (not fully paid), ACTIVE, VOID
   activatedAt    DateTime? @db.DateTime(3)
   voidReason     String?   @db.VarChar(300)
+  endAlertedAt   DateTime? @db.DateTime(3) // when the item's Notify to was told the warranty ends soon (2 Dec 2026)
   version        Int       @default(1)
   createdAt      DateTime  @default(now()) @db.DateTime(3)
   updatedAt      DateTime  @updatedAt @db.DateTime(3)

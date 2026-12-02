@@ -39,6 +39,8 @@ export const ITEM_LABELS: Record<string, string> = {
   standardCost: 'Standard cost',
   serviceIntervalMonths: 'Service every (months)',
   warrantyMonths: 'Warranty (months)',
+  warrantyNotifyTo: 'Warranty: notify to',
+  warrantyNotifyDays: 'Warranty: days before it ends',
   hasTag: 'Has an RFID tag',
   conversions: 'Conversions',
 };
@@ -154,6 +156,8 @@ export interface ItemRecord {
   standardCost: DecimalInput | null;
   serviceIntervalMonths: number | null;
   warrantyMonths: number | null;
+  warrantyNotifyTo: string | null;
+  warrantyNotifyDays: number | null;
   hasTag: boolean;
   status: string;
 }
@@ -194,6 +198,8 @@ export function itemSnapshot(item: ItemRecord, conversions: Conversion[]) {
     standardCost: qty(item.standardCost),
     serviceIntervalMonths: item.serviceIntervalMonths,
     warrantyMonths: item.warrantyMonths,
+    warrantyNotifyTo: item.warrantyNotifyTo,
+    warrantyNotifyDays: item.warrantyNotifyDays,
     hasTag: item.hasTag,
     status: item.status,
     conversions: conversions.map((c) => ({ fromUom: c.fromUom, toUom: c.toUom, factor: dec(c.factor).toString() })),

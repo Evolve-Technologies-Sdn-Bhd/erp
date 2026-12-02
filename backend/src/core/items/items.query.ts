@@ -170,6 +170,8 @@ export class ItemsQuery {
       reorderLevel: qty(item.reorderLevel),
       serviceIntervalMonths: item.serviceIntervalMonths,
       warrantyMonths: item.warrantyMonths,
+      warrantyNotifyTo: item.warrantyNotifyTo,
+      warrantyNotifyDays: item.warrantyNotifyDays,
       hasTag: item.hasTag,
       pictureId: item.pictureId,
       pictureUrl: pictureUrl(item.pictureId),
