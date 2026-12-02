@@ -52,7 +52,9 @@ const router = createRouter({
       meta: { title: 'Page not found', layout: 'bare' },
     },
   ],
-  scrollBehavior: () => ({ top: 0 }),
+  // Back and forward return to where the person was; a change of filters, tabs or search on the same page keeps its
+  // place (2 Dec 2026: typing in a list's filter jumped to the top); opening another page starts at the top.
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
 })
 
 router.afterEach((to) => {
