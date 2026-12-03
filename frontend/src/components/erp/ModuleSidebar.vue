@@ -586,7 +586,8 @@ button.lib-tile:hover {
   background: var(--w-26);
 }
 .lib-tile.is-active {
-  background: var(--erp-card);
+  /* White in both themes: the sidebar keeps its module colour in dark mode, unlike the cards (3 Dec 2026). */
+  background: var(--erp-on-dark);
   color: var(--mod-active);
   box-shadow: 0 4px 14px var(--k-20);
 }
@@ -606,7 +607,8 @@ button.lib-tile:hover {
   color: var(--erp-on-dark);
 }
 .lib-sub-link.is-active {
-  background: var(--erp-card);
+  /* White in both themes, like the tile above. */
+  background: var(--erp-on-dark);
   color: var(--mod-active);
   font-weight: 600;
   text-shadow: none;
