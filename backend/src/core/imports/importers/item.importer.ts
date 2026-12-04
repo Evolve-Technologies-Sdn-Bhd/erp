@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../../master-data/master-data.port';
 import type { MdmItem, MdmUomConversion } from '@prisma/client';
 import type { RequestContext } from '../../../platform/context/request-context';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
@@ -31,6 +32,12 @@ function requestOf(i: MdmItem, conversions: Conversion[]): Record<string, unknow
     salesUom: i.salesUom,
     salesTaxCode: i.salesTaxCode,
     standardCost: i.standardCost?.toString() ?? null,
+    description: i.description,
+    serviceIntervalMonths: i.serviceIntervalMonths,
+    warrantyMonths: i.warrantyMonths,
+    warrantyNotifyTo: i.warrantyNotifyTo,
+    warrantyNotifyDays: i.warrantyNotifyDays,
+    hasTag: i.hasTag,
     conversions: conversions.map((c) => ({ ...c, factor: String(c.factor) })),
   };
 }
@@ -46,6 +53,7 @@ export class ItemImporter implements Importer {
   constructor(
     private readonly prisma: PrismaService,
     private readonly items: ItemsService,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async plan(ctx: RequestContext, rows: Record<string, string>[]): Promise<PlannedRow[]> {
@@ -67,6 +75,12 @@ export class ItemImporter implements Importer {
     const tax = finder(taxes, (t) => [t.code]);
     const supplier = finder(suppliers, (s) => [s.code]);
     const dupes = duplicateOf(codes);
+    // Warranty notify to: a role (its code or name) or a person (their code or name), as the item form offers them.
+    const [roles, users] = await Promise.all([this.masterData.listRoles(tenantId), this.masterData.listUsers(tenantId)]);
+    const notify = finder(
+      [...roles.map((r) => ({ value: `ROLE:${r.code}`, keys: [r.code, r.name, `Role · ${r.name}`] })), ...users.filter((u) => u.isActive).map((u) => ({ value: `USER:${u.code}`, keys: [u.code, u.name] }))],
+      (n) => n.keys,
+    );
 
     const planned: PlannedRow[] = [];
     for (const [i, row] of rows.entries()) {
@@ -118,6 +132,13 @@ export class ItemImporter implements Importer {
       text('reorderLevel', 'reorderLevel', parseAmount);
       text('packSize', 'packSize', parseAmount);
       text('standardCost', 'standardCost', parseAmount);
+      // Added since the import was built (5 Dec 2026).
+      text('description', 'description');
+      text('serviceEvery', 'serviceIntervalMonths');
+      text('warranty', 'warrantyMonths');
+      text('notifyDays', 'warrantyNotifyDays');
+      yesNo('hasTag', 'hasTag', 'Has an RFID tag');
+      pick('notifyTo', notify, 'Warranty notify to % is not a role or a person in Configuration.', (n) => (plain.warrantyNotifyTo = n.value));
 
       const display = {
         code: before ? code : `New · ${code}`,

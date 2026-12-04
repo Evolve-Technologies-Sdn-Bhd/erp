@@ -6,7 +6,7 @@ import { dec } from '../../platform/http/decimal';
 import { BusinessRuleError, StaleVersionError, ValidationFailedError, type FieldError } from '../../platform/http/errors';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { CORE_ENTITY, CORE_EVENT } from '../core.constants';
-import { diffRecord } from '../shared/audit.rules';
+import { type FieldChange, diffRecord } from '../shared/audit.rules';
 import { CoreRecordsService } from '../shared/core-records.service';
 import { CorePictures } from '../shared/pictures.service';
 import { itemUnits } from '../price-lists/price-lists.rules';
@@ -70,6 +70,28 @@ export class PackagesService {
       return row.id;
     });
     return this.query.detail(ctx, id);
+  }
+
+  /**
+   * What saving this request would do, without saving (the import's Check, 5 Dec 2026): the form's own problems and
+   * the changed fields. The picture is left out: an import never sends one.
+   */
+  async preview(ctx: RequestContext, dto: CreatePackageDto | UpdatePackageDto, before: MdmPackage | null): Promise<{ errors: FieldError[]; changes: FieldChange[] }> {
+    const items = this.lines(dto.items, true);
+    const gifts = this.lines(dto.gifts, false);
+    const extras = this.extras(dto, before);
+    const errors = await this.check(ctx, dto, items, gifts, extras.category, before?.category ?? null);
+    if (!before) {
+      const [taken, deleted] = await Promise.all([
+        this.prisma.mdmPackage.findUnique({ where: { tenantId_code: { tenantId: ctx.tenantId, code: (dto as CreatePackageDto).code } }, select: { name: true } }),
+        this.prisma.sysActivity.findFirst({ where: { tenantId: ctx.tenantId, entityType: CORE_ENTITY.PACKAGE, docNo: (dto as CreatePackageDto).code, action: 'deleted' }, select: { id: true } }),
+      ]);
+      if (taken) errors.unshift({ field: 'code', message: `${(dto as CreatePackageDto).code} is already the code of ${taken.name}.` });
+      if (deleted) errors.unshift({ field: 'code', message: `${(dto as CreatePackageDto).code} belonged to a package that was deleted. Codes are never used again.` });
+      return { errors, changes: diffRecord(null, this.audit(dto, items, gifts, extras), LABELS) };
+    }
+    const old = await this.query.lines(ctx.tenantId, [before.code]);
+    return { errors, changes: diffRecord(this.auditOf(before, old.items, old.gifts), this.audit(dto, items, gifts, extras), LABELS) };
   }
 
   /** An ended package is kept as it was; a scheduled or running one can still change. */

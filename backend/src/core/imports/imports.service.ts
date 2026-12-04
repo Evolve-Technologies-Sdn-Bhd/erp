@@ -8,6 +8,7 @@ import { IMPORT_KIND_DEFINITIONS } from './import-kinds';
 import { CustomerImporter } from './importers/customer.importer';
 import { problemOf, type Importer, type ImportOptions, type PlannedRow } from './importers/importer';
 import { ItemImporter } from './importers/item.importer';
+import { PackageImporter } from './importers/package.importer';
 import { PriceImporter } from './importers/price.importer';
 import { SupplierImporter } from './importers/supplier.importer';
 import { checkSummary, loadSummary, matchColumns, MAX_BYTES, MAX_ROWS, parseCsv, type ImportKind } from './imports.rules';
@@ -34,8 +35,9 @@ export class ImportsService {
     suppliers: SupplierImporter,
     items: ItemImporter,
     prices: PriceImporter,
+    packages: PackageImporter,
   ) {
-    this.importers = { customers, suppliers, items, prices };
+    this.importers = { customers, suppliers, items, prices, packages };
   }
 
   /** What can be imported, with the template's columns and the Check table's columns. */
@@ -62,7 +64,7 @@ export class ImportsService {
           const code = await p.apply!();
           if (p.status === 'new') {
             status = 'added';
-            p.result = read.importer.numbering || kind === 'items' ? `Added ${code}` : 'Added';
+            p.result = read.importer.numbering || kind === 'items' || kind === 'packages' ? `Added ${code}` : 'Added';
             if (read.importer.numbering) p.display = { ...p.display, code };
             p.code = code;
           } else {

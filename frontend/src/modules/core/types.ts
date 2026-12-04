@@ -527,7 +527,7 @@ export interface WarehouseDetail {
   refusals: { delete?: string; deactivate?: string; branch?: string }
 }
 
-export type ImportKind = 'customers' | 'suppliers' | 'items' | 'prices'
+export type ImportKind = 'customers' | 'suppliers' | 'items' | 'prices' | 'packages'
 /** After Check: new, update, unchanged or problem. After Load: added, updated, unchanged or problem. */
 export type ImportRowStatus = 'new' | 'update' | 'unchanged' | 'problem' | 'added' | 'updated'
 

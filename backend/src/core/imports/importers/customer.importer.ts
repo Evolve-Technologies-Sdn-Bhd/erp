@@ -7,7 +7,7 @@ import { CORE_DOC_TYPE } from '../../core.constants';
 import { CORE_PERMISSIONS as P } from '../../core.permissions';
 import { CreateCustomerDto, UpdateCustomerDto } from '../../customers/dto/customer.dto';
 import { CustomersService } from '../../customers/customers.service';
-import { duplicateOf, keptCodeProblem, parseAmount } from '../imports.rules';
+import { duplicateOf, keptCodeProblem, parseAmount, parseYesNo } from '../imports.rules';
 import { amountText, finder, outcome, problem, validateDto, type Importer, type ImportOptions, type PlannedRow } from './importer';
 import { lookalikeInput, looksText } from '../../customers/customers.rules';
 import { CustomerTransfersService } from '../../customers/transfers.service';
@@ -119,6 +119,12 @@ export class CustomerImporter implements Importer {
       text('serviceTaxNo', 'serviceTaxNo');
       text('einvoiceEmail', 'einvoiceEmail');
       text('contact', 'contactName');
+      // Visible to all branches (A7), added to the import on 5 Dec 2026.
+      if (v('allBranches')) {
+        const yes = parseYesNo(v('allBranches'));
+        if (yes === undefined) errors.push('Visible to all branches must be Yes or No.');
+        else plain.visibleToAllBranches = yes;
+      }
       text('email', 'email');
       text('phone', 'phone');
       text('billingAddress', 'billingAddress');
