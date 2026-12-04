@@ -14,8 +14,12 @@ export type ItemType = (typeof ITEM_TYPES)[number];
 export const TYPE_LABEL: Record<ItemType, string> = { STOCK: 'Stock', NON_STOCK: 'Non-stock', SERVICE: 'Service', ASSET: 'Asset' };
 export const STATUS_LABEL: Record<ItemStatus, string> = { ACTIVE: 'Active', BLOCKED: 'Blocked', DISCONTINUED: 'Discontinued' };
 
-/** FB-OAK-01: capitals, digits and hyphens, 2 to 30 characters. Typed once; it never changes. */
-export const ITEM_CODE = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
+/**
+ * Any characters, 1 to 30, with no space or line break at the start or end (3 Dec 2026, the client's codes such as
+ * OC-BK+CLEAN+-COMBO). Typed once; it never changes. Codes are compared without regard to case.
+ */
+export const ITEM_CODE = /^\S(?:[^\r\n\t]{0,28}\S)?$/u;
+export const ITEM_CODE_MESSAGE = 'The code is 1 to 30 characters, with no space at the start or end.';
 
 /** Field labels for the before-and-after audit, in the order the form shows them. */
 export const ITEM_LABELS: Record<string, string> = {

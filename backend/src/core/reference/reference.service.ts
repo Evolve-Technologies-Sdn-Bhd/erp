@@ -9,9 +9,9 @@ import type { ReferenceEntryDto, UpdateReferenceEntryDto } from './dto/reference
 import { ReferenceQuery, referenceTable, type ReferenceRow } from './reference.query';
 import { daysChangeError, LIST_WORDS, REFERENCE_LABELS, referenceDeleteRefusal, renameError, type ReferenceList } from './reference.rules';
 
-const audit = (row: Pick<ReferenceRow, 'name' | 'days' | 'codePrefix' | 'isActive'>) => ({ name: row.name, days: row.days, codePrefix: row.codePrefix ?? undefined, isActive: row.isActive ? 'Active' : 'Inactive' });
-/** Item groups only: the code prefix of new items. Not sent: kept. */
-const prefixOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'item-groups' && dto.codePrefix !== undefined ? { codePrefix: dto.codePrefix ?? null } : {});
+const audit = (row: Pick<ReferenceRow, 'name' | 'days' | 'code' | 'isActive'>) => ({ name: row.name, code: row.code ?? undefined, days: row.days, isActive: row.isActive ? 'Active' : 'Inactive' });
+/** Areas only: the short code. Not sent: kept. */
+const codeOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'areas' && dto.code !== undefined ? { code: dto.code ?? null } : {});
 
 /** C12 commands: add, change and delete an entry. One transaction each, with activity and an mdm.reference.* event. */
 @Injectable()
@@ -26,9 +26,10 @@ export class ReferenceService {
     const tenantId = ctx.tenantId;
     const days = this.days(list, dto);
     await this.unique(ctx, list, dto.name, days, null);
+    await this.areaCode(ctx, list, dto.code ?? null, null);
     await this.prisma.$transaction(async (tx) => {
       const row = await referenceTable(tx, list).create({
-        data: { tenantId, name: dto.name, ...(days !== undefined && { days }), ...prefixOf(list, dto), createdBy: ctx.user.code, updatedBy: ctx.user.code },
+        data: { tenantId, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), createdBy: ctx.user.code, updatedBy: ctx.user.code },
       });
       await this.records.record(tx, ctx, {
         entityType: CORE_ENTITY.REFERENCE,
@@ -51,9 +52,10 @@ export class ReferenceService {
     const before = await this.query.load(ctx, list, id);
     if (before.version !== dto.version) throw new StaleVersionError();
     const days = list === 'credit-terms' ? this.days(list, dto) : undefined;
-    const after = { ...before, name: dto.name, ...(days !== undefined && { days }), ...prefixOf(list, dto), isActive: dto.isActive };
+    const after = { ...before, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), isActive: dto.isActive };
     const changes = diffRecord(audit(before), audit(after), REFERENCE_LABELS);
     if (!changes.length) return this.query.lists(ctx);
+    await this.areaCode(ctx, list, after.code ?? null, id);
     if (after.name !== before.name || after.days !== before.days) {
       const use = await this.query.useOf(tenantId, list, before);
       const rename = after.name !== before.name ? renameError(list, before.name, use) : null;
@@ -65,7 +67,7 @@ export class ReferenceService {
     await this.prisma.$transaction(async (tx) => {
       const saved = await referenceTable(tx, list).updateMany({
         where: { id, tenantId, version: dto.version },
-        data: { name: after.name, ...(days !== undefined && { days }), ...prefixOf(list, dto), isActive: after.isActive, version: { increment: 1 }, updatedBy: ctx.user.code },
+        data: { name: after.name, ...(days !== undefined && { days }), ...codeOf(list, dto), isActive: after.isActive, version: { increment: 1 }, updatedBy: ctx.user.code },
       });
       if (saved.count === 0) throw new StaleVersionError();
       await this.records.record(tx, ctx, {
@@ -104,6 +106,14 @@ export class ReferenceService {
       });
     });
     return this.query.lists(ctx);
+  }
+
+  /** An area needs its short code, one per company (3 Dec 2026): document numbers carry it. */
+  private async areaCode(ctx: RequestContext, list: ReferenceList, code: string | null, exceptId: string | null): Promise<void> {
+    if (list !== 'areas') return;
+    if (!code) throw ValidationFailedError.field('code', 'Give the area a short code, like KL.');
+    const same = await this.prisma.mdmArea.findFirst({ where: { tenantId: ctx.tenantId, code, ...(exceptId && { id: { not: exceptId } }) } });
+    if (same) throw ValidationFailedError.field('code', `${code} is already the code of “${same.name}”.`);
   }
 
   /** A credit term needs its days; the other lists have none. */

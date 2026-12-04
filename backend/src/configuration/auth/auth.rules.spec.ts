@@ -35,6 +35,8 @@ describe('sign-in', () => {
   it('locks a network address after the same number of failures, and says when to try again in Malaysia time', () => {
     expect(addressLocked(4, 5)).toBe(false);
     expect(addressLocked(5, 5)).toBe(true);
+    expect(addressLocked(29, 30)).toBe(false);
+    expect(addressLocked(30, 30)).toBe(true);
     expect(klTime(at('2026-10-15T02:30:00Z'))).toBe('10:30');
     expect(accountLockedMessage(at('2026-10-15T02:30:00Z'))).toBe('This account is locked after too many wrong passwords. Try again after 10:30, or ask an administrator.');
     expect(addressLockedMessage(15)).toBe('Too many wrong passwords from this network. Try again in 15 minutes.');

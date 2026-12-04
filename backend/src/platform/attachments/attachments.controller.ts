@@ -42,12 +42,12 @@ export class AttachmentsController {
 
   @Get(':id')
   get(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return this.attachments.get(ctx.tenantId, id);
+    return this.attachments.get(ctx, id);
   }
 
   @Get(':id/download')
   async download(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string): Promise<StreamableFile> {
-    const file = await this.attachments.openForDownload(ctx.tenantId, id);
+    const file = await this.attachments.openForDownload(ctx, id);
     return new StreamableFile(file.stream, {
       type: file.mimeType,
       length: file.size,

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma, SalOrderVoucher, SalSalesOrderLine } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort, type MdCustomer } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
@@ -43,6 +44,7 @@ type BuiltLine = {
 export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly payments: InvoicePayments,
     private readonly query: InvoicesQuery,
     private readonly numbering: NumberingService,
@@ -74,7 +76,7 @@ export class InvoicesService {
     const deliveries = await this.deliveriesFor(ctx.tenantId, lines.map((l) => l.soLineId!));
 
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.INVOICE, { date: docDate, branchCode: order.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.INVOICE, { date: docDate, branchCode: order.branchCode, areaCode: this.areas.of(ctx.tenantId, order.customerCode, order.deliveryArea) });
       const row = await tx.salInvoice.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', kind: 'FROM_ORDER', branchCode: order.branchCode,
@@ -109,7 +111,7 @@ export class InvoicesService {
     const credit = await this.credit.check(ctx.tenantId, { customer, docType: CREDIT_DOC.INVOICE, thisDocument: toMoney(built.totals.total), branchCode });
 
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.INVOICE, { date: docDate, branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.INVOICE, { date: docDate, branchCode, areaCode: this.areas.of(ctx.tenantId, customer.code) });
       const row = await tx.salInvoice.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', kind: 'DIRECT', branchCode,

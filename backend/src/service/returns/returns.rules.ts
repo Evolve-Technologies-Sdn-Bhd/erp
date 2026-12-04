@@ -1,4 +1,5 @@
-import { dec } from '../../platform/http/decimal';
+import type { Prisma } from '@prisma/client';
+import { dec, type DecimalInput } from '../../platform/http/decimal';
 import type { FieldError } from '../../platform/http/errors';
 
 /**
@@ -47,6 +48,25 @@ export function returnErrors(lines: ReturnLine[], items: { itemCode: string; qty
   });
   if (new Set(lines.map((l) => l.itemCode)).size !== lines.length) errors.push({ field: 'returns', message: 'Each item once.' });
   return errors;
+}
+
+/**
+ * What was installed (4 Dec 2026): the job's goods less what the installer brings back, one item at a time from its last
+ * line, so returned goods get no warranty and no service reminder. A line brought back whole is left out.
+ */
+export function installedItems<T extends { itemCode: string; qty: DecimalInput }>(items: T[], back: { itemCode: string; qty: string }[]): (T & { qty: Prisma.Decimal })[] {
+  const out = items.map((i) => ({ ...i, qty: dec(i.qty) }));
+  for (const b of back) {
+    let left = dec(b.qty);
+    for (let k = out.length - 1; k >= 0 && left.gt(0); k -= 1) {
+      const line = out[k]!;
+      if (line.itemCode !== b.itemCode || !line.qty.gt(0)) continue;
+      const take = left.lt(line.qty) ? left : line.qty;
+      line.qty = line.qty.sub(take);
+      left = left.sub(take);
+    }
+  }
+  return out.filter((i) => i.qty.gt(0));
 }
 
 /** What the store counted: good and damaged, together not more than what was said to come back. */

@@ -22,7 +22,7 @@ import { JobStockService } from '../stock/job-stock.service';
 import { WarrantyService } from '../warranty/warranty.service';
 import { ASSESSMENT_LABEL, assessErrors, claimRefusal, partErrors, WARRANTY_STATE_LABEL, warrantyMonthsFor, type Assessment } from '../warranty/warranty.rules';
 import type { AssessJobDto, WarrantyJobDto } from '../warranty/warranty.dto';
-import { returnErrors } from '../returns/returns.rules';
+import { installedItems, returnErrors } from '../returns/returns.rules';
 import { reminderJobNote, remindersFrom } from '../reminders/reminder.rules';
 import type { SvcReminder } from '@prisma/client';
 import type { JobWithItems } from './jobs.query';
@@ -111,8 +111,8 @@ export class JobsService {
       contactName: order.contactName ?? customer?.contactName ?? null, phone: order.contactPhone ?? customer?.phone ?? null,
       siteAddress: order.deliveryAddress ?? customer?.deliveryAddress ?? null, postcode: order.postcode, state: order.state, area: customer?.area ?? null,
       source: 'SALES_ORDER', salesOrderId, salesOrderNo: order.soNo, preferredDate: order.preferredDate, afterStock: order.afterStock, note: null, siteType: order.siteType,
-      preferredDate2: order.preferredDate2, deliveryArea: order.deliveryArea,
-      agentCode: order.agentCode, agentName: order.agentName, warehouseCode: order.warehouseCode,
+      preferredDate2: order.preferredDate2, deliveryArea: order.deliveryArea, preferredPeriod: order.preferredPeriod, preferredPeriod2: order.preferredPeriod2, salesOrderDate: order.salesOrderDate,
+      agentCode: order.agentCode, agentName: order.agentName, salesGroup: order.salesGroup, warehouseCode: order.warehouseCode,
     }, lines, `Created from ${order.soNo}`);
   }
 
@@ -292,7 +292,13 @@ export class JobsService {
   async record(ctx: RequestContext, id: string, dto: RecordVisitDto) {
     const job = await this.query.load(ctx.tenantId, id);
     this.require(job.stage as JobStage, 'record', `${job.docNo} must be booked before its visit is recorded.`);
-    const photos = (await this.attachments.listFor(ctx.tenantId, SVC_ENTITY.JOB, job.id)).filter((a) => a.mimeType.startsWith('image/')).length;
+    // Photos of this visit only (4 Dec 2026): a job postponed before keeps the earlier visit's photos, which do not count.
+    // Activity lines are on the business clock, so the files' own time is put on it too before comparing.
+    const [files, lastPostponed] = await Promise.all([
+      this.attachments.listFor(ctx.tenantId, SVC_ENTITY.JOB, job.id),
+      this.prisma.sysActivity.findFirst({ where: { tenantId: ctx.tenantId, entityType: SVC_ENTITY.JOB, entityId: job.id, action: 'postponed' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+    ]);
+    const photos = files.filter((a) => a.mimeType.startsWith('image/') && (!lastPostponed || this.clock.asBusiness(new Date(a.createdAt)) > lastPostponed.createdAt)).length;
     const errors = visitErrors(dto, photos);
     if (dto.nextDate && dto.nextDate < this.clock.today()) errors.push({ field: 'nextDate', message: 'The new date cannot be in the past.' });
     // Parts coming back (phase 5): of a visit that happened; a postponed job's goods are checked in on their delivery order.
@@ -317,6 +323,8 @@ export class JobsService {
     const packageMonths = new Map(packages.flatMap((p) => (p ? p.items.map((i) => [`${p.code}|${i.itemCode}`, i.warrantyMonths ?? null] as const) : [])));
     // Parts the warehouse added are not what the customer bought: no warranty, no reminder.
     const bought = { ...job, items: job.items.filter((i) => !i.extra) };
+    // What stayed at the customer (4 Dec 2026): goods brought back get no warranty and no reminder.
+    const installed = { ...bought, items: installedItems(bought.items, back) };
     const { pickAndSign } = await this.jobStock.setting(ctx.tenantId);
     // Where the warehouse picks and signs, the goods of a postponed job come back to be received.
     const picked = dto.result === 'POSTPONED' && pickAndSign && job.stockConfirmedAt ? await this.masterData.findItems(ctx.tenantId, [...new Set(job.items.map((i) => i.itemCode))]) : null;
@@ -324,7 +332,7 @@ export class JobsService {
     await this.prisma.$transaction(async (tx) => {
       if (dto.result === 'POSTPONED') {
         await this.bump(tx, ctx, job.id, dto.version, {
-          stage: 'NOT_BOOKED', ...FREE_SLOT, result: 'POSTPONED', resultReason: reason, postponedCount: { increment: 1 }, overdueSince: null,
+          stage: 'NOT_BOOKED', ...FREE_SLOT, result: 'POSTPONED', resultReason: reason, postponedCount: { increment: 1 }, overdueSince: null, postponedOn: job.jobDate,
           ...(dto.nextDate && { preferredDate: day(dto.nextDate), afterStock: false }),
         }, 'BOOKED');
         await this.log(tx, ctx, job.id, job.docNo, 'postponed', `Postponed, recorded by ${by}; waiting to be booked again${dto.nextDate ? `, the customer asks for ${shortDay(dto.nextDate)}` : ''}${overdueSince ? ` (it was overdue since ${momentText(overdueSince)})` : ''}`, reason);
@@ -372,10 +380,10 @@ export class JobsService {
       // The warranty register (phase 5): a complete installation registers its units from the visit day.
       if (dto.result === 'COMPLETE' && job.jobType === 'INSTALLATION') {
         const itemMonths = new Map(items.map((i) => [i.code, i.warrantyMonths]));
-        const registered = await this.warranties.register(tx, ctx, bought, job.jobDate ? isoDay(job.jobDate) : this.clock.today(), (l) => warrantyMonthsFor(l, itemMonths, packageMonths));
+        const registered = await this.warranties.register(tx, ctx, installed, job.jobDate ? isoDay(job.jobDate) : this.clock.today(), (l) => warrantyMonthsFor(l, itemMonths, packageMonths));
         if (registered) await this.log(tx, ctx, job.id, job.docNo, 'warranty_registered', `Warranty registered: ${registered}`);
       }
-      if (dto.result === 'COMPLETE') await this.startReminders(tx, ctx, bought, intervals);
+      if (dto.result === 'COMPLETE') await this.startReminders(tx, ctx, installed, intervals);
       await this.outbox.publish(tx, ctx, [{
         name: SVC_EVENT.JOB_DONE, aggregateType: SVC_ENTITY.JOB, aggregateId: job.id,
         payload: {
@@ -487,11 +495,11 @@ export class JobsService {
       where: { id: job.id },
       data: {
         contactName: order.contactName ?? job.contactName, siteAddress: order.deliveryAddress ?? job.siteAddress, postcode: order.postcode, state: order.state,
-        agentCode: order.agentCode ?? job.agentCode, agentName: order.agentName ?? job.agentName, warehouseCode: order.warehouseCode ?? job.warehouseCode,
+        agentCode: order.agentCode ?? job.agentCode, agentName: order.agentName ?? job.agentName, salesGroup: order.salesGroup ?? job.salesGroup, warehouseCode: order.warehouseCode ?? job.warehouseCode,
         // While not booked the revised order's preferred date and site stand; once booked the office keeps what it booked.
         ...(order.contactPhone && { phone: order.contactPhone }),
         deliveryArea: order.deliveryArea,
-        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, preferredDate2: order.preferredDate2 ? day(order.preferredDate2) : null, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }) }),
+        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, preferredDate2: order.preferredDate2 ? day(order.preferredDate2) : null, preferredPeriod: order.preferredPeriod, preferredPeriod2: order.preferredPeriod2, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }) }),
         items: {
           deleteMany: { extra: false }, // parts the warehouse added stay
           create: order.lines.map((l, i) => ({
@@ -586,8 +594,8 @@ export class JobsService {
       siteAddress: string | null; postcode?: string | null; state?: string | null; area: string | null; source: 'SALES_ORDER' | 'MANUAL'; salesOrderId?: string; salesOrderNo?: string;
       preferredDate: string | null; afterStock?: boolean; note: string | null; followUpOfId?: string; followUpOfNo?: string; reminderId?: string;
       siteType?: string | null; warrantyId?: string | null; categoryCode?: string | null;
-      preferredDate2?: string | null; deliveryArea?: string | null;
-      agentCode?: string | null; agentName?: string | null; warehouseCode?: string | null;
+      preferredDate2?: string | null; deliveryArea?: string | null; preferredPeriod?: string | null; preferredPeriod2?: string | null; salesOrderDate?: string | null;
+      agentCode?: string | null; agentName?: string | null; salesGroup?: string | null; warehouseCode?: string | null;
     },
     lines: { itemCode: string; itemName: string; qty: string; uomCode: string; packageCode?: string | null }[],
     message: string,
@@ -599,9 +607,10 @@ export class JobsService {
         tenantId: ctx.tenantId, docNo, jobType: j.jobType, stage: 'NOT_BOOKED', branchCode: j.branchCode,
         customerCode: j.customerCode, customerName: j.customerName, contactName: j.contactName, phone: j.phone, siteAddress: j.siteAddress,
         postcode: j.postcode ?? null, state: j.state ?? null, area: j.area, source: j.source,
-        agentCode: j.agentCode ?? null, agentName: j.agentName ?? null, warehouseCode: j.warehouseCode ?? null, salesOrderId: j.salesOrderId ?? null, salesOrderNo: j.salesOrderNo ?? null,
+        agentCode: j.agentCode ?? null, agentName: j.agentName ?? null, salesGroup: j.salesGroup ?? null, warehouseCode: j.warehouseCode ?? null, salesOrderId: j.salesOrderId ?? null, salesOrderNo: j.salesOrderNo ?? null,
         preferredDate: j.preferredDate ? day(j.preferredDate) : null, afterStock: j.afterStock ?? false, note: j.note,
         preferredDate2: j.preferredDate2 ? day(j.preferredDate2) : null, deliveryArea: j.deliveryArea ?? null,
+        preferredPeriod: j.preferredPeriod ?? null, preferredPeriod2: j.preferredPeriod2 ?? null, salesOrderDate: j.salesOrderDate ? day(j.salesOrderDate) : null,
         followUpOfId: j.followUpOfId ?? null, followUpOfNo: j.followUpOfNo ?? null, reminderId: j.reminderId ?? null, siteType: j.siteType ?? null, warrantyId: j.warrantyId ?? null, categoryCode: j.categoryCode ?? null,
         createdBy: ctx.user.code, updatedBy: ctx.user.code,
         items: { create: lines.map((l, i) => ({ tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: l.itemName, qty: dec(l.qty), uomCode: l.uomCode, packageCode: l.packageCode ?? null })) },

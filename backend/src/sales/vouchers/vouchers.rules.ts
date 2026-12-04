@@ -26,6 +26,8 @@ export function voucherStatus(v: VoucherDates, uses: number, on: string): Vouche
 const NO = /^[A-Z0-9][A-Z0-9@._-]{1,29}$/;
 const MONEY = /^\d{1,15}(\.\d{1,2})?$/;
 
+export type VoucherKind = 'VOUCHER' | 'REBATE';
+
 export interface VoucherFields {
   voucherNo: string;
   description: string;
@@ -33,7 +35,22 @@ export interface VoucherFields {
   validFrom: string;
   validUntil: string | null;
   maxUses: number | null;
+  /** 3 Dec 2026, the client's answers: a cash rebate shares the list; either may be limited. */
+  kind: VoucherKind;
+  /** null: every area; else the areas' short codes. */
+  areaCodes: string[] | null;
+  /** null: every branch. */
+  branchCodes: string[] | null;
+  /** null: any order; else only with these packages, off their price. A cash rebate always names some. */
+  packageCodes: string[] | null;
 }
+
+/** "KL,JH" ↔ ['KL', 'JH']; empty is null (no limit). */
+export const listOf = (v: string | null | undefined): string[] | null => {
+  const items = (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return items.length ? items : null;
+};
+export const joinList = (v: readonly string[] | null | undefined): string | null => (v && v.length ? [...new Set(v.map((x) => x.trim()).filter(Boolean))].join(',') : null);
 
 export const cleanVoucherNo = (v: string) => v.trim().toUpperCase();
 
@@ -45,6 +62,9 @@ export function voucherErrors(v: VoucherFields, used: { uses: number; voucherNo:
   if (!MONEY.test(v.amount.trim()) || dec(v.amount.trim()).lte(0)) errors.push({ field: 'amount', message: 'Amount more than 0, like 50.00.' });
   if (v.validUntil && v.validUntil < v.validFrom) errors.push({ field: 'validUntil', message: 'The last day cannot be before the first.' });
   if (v.maxUses !== null && (!Number.isInteger(v.maxUses) || v.maxUses < 1)) errors.push({ field: 'maxUses', message: 'A whole number of 1 or more, or leave it empty for no limit.' });
+  if (v.areaCodes !== null && !v.areaCodes.length) errors.push({ field: 'areaCodes', message: 'Pick at least one area, or untick Area.' });
+  if (v.branchCodes !== null && !v.branchCodes.length) errors.push({ field: 'branchCodes', message: 'Pick at least one branch, or untick Branch.' });
+  if (v.kind === 'REBATE' && !v.packageCodes?.length) errors.push({ field: 'packageCodes', message: 'Pick the packages the cash rebate is for.' });
   if (used && used.uses > 0) {
     const orders = `${used.uses} ${used.uses === 1 ? 'order uses' : 'orders use'} it`;
     if (cleanVoucherNo(v.voucherNo) !== used.voucherNo) errors.push({ field: 'voucherNo', message: `${orders}: its number stays.` });
@@ -52,6 +72,32 @@ export function voucherErrors(v: VoucherFields, used: { uses: number; voucherNo:
     if (v.maxUses !== null && v.maxUses < used.uses) errors.push({ field: 'maxUses', message: `${orders} already.` });
   }
   return errors;
+}
+
+/** The order a voucher is asked for (3 Dec 2026): its area's short code, branch and packages. */
+export interface OrderFacts {
+  areaCode: string | null;
+  branchCode: string;
+  packageCodes: string[];
+}
+
+export interface VoucherLimits {
+  areaCodes: string[] | null;
+  branchCodes: string[] | null;
+  packageCodes: string[] | null;
+}
+
+/**
+ * Why this order cannot take a limited voucher, or null (3 Dec 2026). Limited by area and by branch, the order must
+ * match both; one limited to packages needs one of them on the order.
+ */
+export function limitRefusal(no: string, v: VoucherLimits, order: OrderFacts): string | null {
+  if (v.areaCodes && (!order.areaCode || !v.areaCodes.includes(order.areaCode))) {
+    return order.areaCode ? `${no} is only for ${v.areaCodes.join(', ')}; this order is in ${order.areaCode}.` : `${no} is only for ${v.areaCodes.join(', ')}. Pick the order's delivery area first.`;
+  }
+  if (v.branchCodes && !v.branchCodes.includes(order.branchCode)) return `${no} is only for ${v.branchCodes.join(', ')}; this order is from ${order.branchCode}.`;
+  if (v.packageCodes && !v.packageCodes.some((p) => order.packageCodes.includes(p))) return `${no} is only with ${v.packageCodes.join(', ')}. Add one of them first.`;
+  return null;
 }
 
 /** Why an order of this date cannot take a voucher, or null. */
@@ -67,29 +113,53 @@ export function cannotUse(no: string, v: (VoucherDates & { uses: number }) | nul
 /** "2 of 50", "2", for the list. */
 export const usesText = (uses: number, maxUses: number | null) => (maxUses === null ? String(uses) : `${uses} of ${maxUses}`);
 
-export interface ListedVoucher extends VoucherDates {
+export interface ListedVoucher extends VoucherDates, VoucherLimits {
   voucherNo: string;
   description: string;
   amount: Prisma.Decimal;
   uses: number;
+  kind: VoucherKind;
 }
 
 /**
- * The order's vouchers as the list has them: number, name and amount from the list, the tax they lower as asked. One
- * the order already has stays as it is, even when it has ended since.
+ * The order's vouchers and cash rebates as the list has them: number, name, amount and kind from the list, the tax they
+ * lower as asked, and for one limited to packages the package it comes off (the only one on the order, or the one
+ * asked). One the order already has stays as it is, even when it has ended since. `uses` counts other orders' uses;
+ * uses on this order are added as they come.
  */
-export function fromList<V extends { voucherNo: string; amount: DecimalInput; description?: string | null; taxCode?: string | null }>(
-  asked: V[], listed: ListedVoucher[], kept: { voucherNo: string; amount: DecimalInput; description: string }[], orderDate: string,
+export function fromList<V extends { voucherNo: string; amount: DecimalInput; description?: string | null; taxCode?: string | null; kind?: string | null; packageCode?: string | null }>(
+  asked: V[], listed: ListedVoucher[], kept: { voucherNo: string; amount: DecimalInput; description: string; kind?: string; packageCode?: string | null }[], orderDate: string, order: OrderFacts,
 ): { vouchers: V[]; errors: FieldError[] } {
   const errors: FieldError[] = [];
+  const keptLeft = [...kept];
+  const usedHere = new Map<string, number>();
   const vouchers = asked.map((v, i) => {
     const no = cleanVoucherNo(v.voucherNo);
-    const had = kept.find((k) => k.voucherNo === no);
-    if (had) return { ...v, voucherNo: no, amount: had.amount, description: had.description };
-    const row = listed.find((x) => x.voucherNo === no) ?? null;
-    const why = no ? cannotUse(no, row, orderDate) : 'Pick a voucher from the list.';
-    if (why) errors.push({ field: `vouchers[${i}].voucherNo`, message: why });
-    return row ? { ...v, voucherNo: no, amount: row.amount, description: row.description } : v;
+    const kind = v.kind === 'REBATE' ? 'REBATE' : 'VOUCHER';
+    const at = keptLeft.findIndex((k) => k.voucherNo === no && (k.kind ?? 'VOUCHER') === kind && (!v.packageCode || (k.packageCode ?? null) === v.packageCode));
+    if (at >= 0) {
+      const had = keptLeft.splice(at, 1)[0]!;
+      return { ...v, voucherNo: no, kind, amount: had.amount, description: had.description, packageCode: had.packageCode ?? null };
+    }
+    const row = listed.find((x) => x.voucherNo === no && x.kind === kind) ?? null;
+    const word = kind === 'REBATE' ? 'cash rebate' : 'voucher';
+    const notListed = row ? null : no ? `${no} is not on the ${word} list. Pick one from the list.` : `Pick a ${word} from the list.`;
+    const counted = row ? { ...row, uses: row.uses + (usedHere.get(no) ?? 0) } : null;
+    const why = notListed ?? cannotUse(no, counted, orderDate) ?? limitRefusal(no, row!, order);
+    if (why) {
+      errors.push({ field: `vouchers[${i}].voucherNo`, message: why });
+      return v;
+    }
+    usedHere.set(no, (usedHere.get(no) ?? 0) + 1);
+    let packageCode: string | null = null;
+    if (row!.packageCodes) {
+      const onOrder = row!.packageCodes.filter((p) => order.packageCodes.includes(p));
+      if (v.packageCode && onOrder.includes(v.packageCode)) packageCode = v.packageCode;
+      else if (v.packageCode) errors.push({ field: `vouchers[${i}].packageCode`, message: `${no} is only with ${row!.packageCodes.join(', ')}.` });
+      else if (onOrder.length === 1) packageCode = onOrder[0]!;
+      else errors.push({ field: `vouchers[${i}].packageCode`, message: `Pick which package ${no} comes off: ${onOrder.join(' or ')}.` });
+    }
+    return { ...v, voucherNo: no, kind, amount: row!.amount, description: row!.description, packageCode };
   });
   return { vouchers, errors };
 }

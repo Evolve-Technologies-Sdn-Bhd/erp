@@ -68,6 +68,13 @@ export class SalesOrdersController {
     return this.orders.requestApproval(ctx, id, dto);
   }
 
+  /** The customer gets the released order by email (3 Dec 2026). */
+  @Post(':id/email')
+  @RequirePermission(P.VIEW)
+  email(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.email(ctx, id);
+  }
+
   @Post(':id/release')
   @RequirePermission(P.ORDER_RELEASE)
   release(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: VersionDto) {

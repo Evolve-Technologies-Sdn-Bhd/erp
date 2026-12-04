@@ -10,6 +10,7 @@ const RoleForm = () => import('./views/RoleFormView.vue')
 const Permissions = () => import('./views/PermissionsView.vue')
 const SignInSettings = () => import('./views/SignInSettingsView.vue')
 const PhoneApp = () => import('./views/PhoneAppView.vue')
+const EmailSending = () => import('./views/EmailSendingView.vue')
 const MyAccount = () => import('./views/MyAccountView.vue')
 const SecurityLog = () => import('./views/SecurityLogView.vue')
 const AuditTrail = () => import('./views/AuditTrailView.vue')
@@ -49,6 +50,8 @@ const SCREENS: ScreenDef[] = [
   { code: 'A10', path: '/config/permissions', name: 'config-permissions', title: 'Who can do what', group: 'access', item: 'permissions', step: 4, mockup: 'CfgPermissions.html', component: Permissions },
   { code: 'A14', path: '/config/sign-in-settings', name: 'config-sign-in-settings', title: 'Sign-in settings', group: 'security', item: 'sign-in-settings', step: 6, mockup: 'CfgSignInSettings.html', component: SignInSettings },
   { code: 'A15', path: '/config/phone-app', name: 'config-phone-app', title: 'Phone App', group: 'organisation', item: 'phone-app', step: 6, mockup: '', component: PhoneApp },
+  // Email Sending (3 Dec 2026, the client's decision): emails come from the company's addresses, never a user's.
+  { code: 'A16', path: '/config/email-sending', name: 'config-email-sending', title: 'Email Sending', group: 'organisation', item: 'email-sending', step: 6, mockup: '', component: EmailSending },
   { code: 'A12', path: '/config/security-log', name: 'config-security-log', title: 'Security log', group: 'security', item: 'security-log', step: 7, mockup: 'CfgSecurityLog.html', component: SecurityLog, permission: 'config.security.view' },
   { code: 'A13', path: '/config/audit', name: 'config-audit', title: 'Audit trail', group: 'security', item: 'audit', step: 7, mockup: 'CfgAudit.html', component: AuditTrail, permission: 'config.audit.view' },
   { code: 'A11', path: '/account', name: 'account', title: 'My account', group: 'account', item: 'account', step: 6, mockup: 'CfgMyAccount.html', component: MyAccount, permission: null },

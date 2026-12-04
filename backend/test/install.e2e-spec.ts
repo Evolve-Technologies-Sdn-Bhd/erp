@@ -55,7 +55,9 @@ describe('Client install (end to end, AUTH_MODE=jwt)', () => {
   const signIn = (password: string) => call('POST', 'auth/sign-in', { body: { identifier: CLIENT.admin.code, password } });
 
   beforeAll(async () => {
-    helpers = await import('./e2e-helpers');
+    // Loaded here, after the environment above is set (a require: these files run as CommonJS under Jest).
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    helpers = require('./e2e-helpers') as typeof import('./e2e-helpers');
     await removeTenant(prisma);
     helpers.reseed();
     installed = await installClient(prisma, CLIENT, 'http://localhost:5173/');

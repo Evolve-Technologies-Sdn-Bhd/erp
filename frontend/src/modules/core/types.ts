@@ -154,7 +154,6 @@ export interface ItemDetail extends ItemInput {
 export interface ItemFormOptions {
   itemGroups: string[]
   /** A new item's code starts with its group's prefix: { 'OUTDOOR-FILTER': 'OD-FL' }. */
-  itemGroupPrefixes: Record<string, string>
   uoms: { code: string; name: string; decimals: number }[]
   taxCodes: { code: string; name: string; type: string; rate: string }[]
   classifications: { code: string; name: string }[]
@@ -477,14 +476,15 @@ export interface TaxCodeDetail {
   refusals: { delete?: string; deactivate?: string }
 }
 
-export type ReferenceListKey = 'item-groups' | 'customer-categories' | 'areas' | 'credit-terms' | 'package-categories'
+export type ReferenceListKey = 'item-groups' | 'customer-categories' | 'areas' | 'credit-terms' | 'package-categories' | 'salesman-groups'
 
 export interface ReferenceEntry {
   id: string
   name: string
   days?: number
   /** Item groups (30 Nov 2026): a new item's code starts with it, like OD-FL. */
-  codePrefix?: string | null
+  /** Areas only (3 Dec 2026): the short code document numbers carry */
+  code?: string | null
   isActive: boolean
   version: number
   usedBy: string

@@ -53,6 +53,20 @@ model SysNumberSequence {
   @@map("sys_number_sequence")
 }
 
+/// A running number kept per area (3 Dec 2026): a format with {AREA} counts each area on its own, so QUO-KL2026110001 and
+/// QUO-JH2026110001 can both exist. The sequence row keeps the format and is locked first, so these never race.
+model SysNumberCounter {
+  id        String  @id @default(uuid()) @db.Char(36)
+  tenantId  String  @db.Char(36)
+  docType   String  @db.VarChar(20)
+  scopeKey  String  @db.VarChar(20) // the area's short code
+  nextValue Int     @default(1)
+  periodKey String? @db.VarChar(10) // the month nextValue belongs to, for a format that restarts monthly
+
+  @@unique([tenantId, docType, scopeKey])
+  @@map("sys_number_counter")
+}
+
 /// Who did what to which document. Shown in the Activity panel of every document.
 model SysActivity {
   id            String   @id @default(uuid()) @db.Char(36)
@@ -227,6 +241,8 @@ model SysEmailLog {
   templateKey String?  @db.VarChar(50)
   toAddress   String   @db.VarChar(500)
   ccAddress   String?  @db.VarChar(500)
+  fromAddress String?  @db.VarChar(150) // the company's address it comes from (3 Dec 2026); null while none is set
+  replyTo     String?  @db.VarChar(150)
   subject     String   @db.VarChar(300)
   body        String   @db.Text
   sentByCode  String   @db.VarChar(20)
@@ -313,6 +329,7 @@ model SysUser {
   email              String    @db.VarChar(150) // sign-in and reset links
   department         String?   @db.VarChar(50) // Production, Office …
   jobTitle           String?   @db.VarChar(50) // "Store", "Admin": shown as "Rahim · Store"
+  salesGroup         String?   @db.VarChar(50) // a sales agent's salesman group, from Core's list (3 Dec 2026)
   isActive           Boolean   @default(true)
   passwordHash       String?   @db.VarChar(255) // argon2id; null until a password is set (A5)
   passwordChangedAt  DateTime? @db.DateTime(3)
@@ -1921,7 +1938,6 @@ model MdmItemGroup {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
   name      String   @db.VarChar(50) // matches MdmItem.itemGroup
-  codePrefix String? @db.VarChar(12) // a new item's code starts with it, like OD-FL (30 Nov 2026); existing codes never change
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.DateTime(3)
   updatedAt DateTime @updatedAt @db.DateTime(3)
@@ -1952,6 +1968,7 @@ model MdmArea {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
   name      String   @db.VarChar(50) // matches MdmCustomer.area
+  code      String?  @db.VarChar(6) // short code for document numbers ({AREA}: QUO-KL2026110001), 3 Dec 2026
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.DateTime(3)
   updatedAt DateTime @updatedAt @db.DateTime(3)
@@ -1960,7 +1977,25 @@ model MdmArea {
   updatedBy String?  @db.VarChar(20)
 
   @@unique([tenantId, name])
+  @@unique([tenantId, code])
   @@map("mdm_area")
+}
+
+/// Salesman groups (3 Dec 2026, the client's teams: IWSB, JV-SOLUTION …): a reference list; each sales agent's user keeps
+/// the name, and a sales order keeps its agent's group as it was.
+model MdmSalesGroup {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @db.Char(36)
+  name      String   @db.VarChar(50) // matches SysUser.salesGroup
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+  version   Int      @default(1)
+  createdBy String?  @db.VarChar(20)
+  updatedBy String?  @db.VarChar(20)
+
+  @@unique([tenantId, name])
+  @@map("mdm_sales_group")
 }
 
 /// Package categories (phase 5): the tabs a salesperson picks packages under ("Outdoor", "Indoor", "Combo" …).
@@ -2198,6 +2233,7 @@ model SalSalesOrder {
   contactName       String?             @db.VarChar(100)
   agentCode         String              @db.VarChar(20)
   agentName         String              @db.VarChar(100)
+  salesGroup        String?             @db.VarChar(50) // the agent's salesman group when the order was made (3 Dec 2026)
   warehouseCode     String              @db.VarChar(20) // deliver from
   deliveryWantedBy  DateTime?           @db.Date
   promisedDate      DateTime?           @db.Date
@@ -2220,6 +2256,8 @@ model SalSalesOrder {
   paymentMethod     String?             @db.VarChar(12) // the method they intend: CASH, TRANSFER, DUITNOW, CARD, CARD_EPP, CHEQUE (phase 5)
   installDate       DateTime?           @db.Date // the customer's preferred installation date; the office books the slot
   installDate2      DateTime?           @db.Date // the customer's second choice of installation date (field order form, 1 Dec 2026)
+  installPeriod     String?             @db.VarChar(10) // MORNING or AFTERNOON for the preferred date: 12 noon divides them (3 Dec 2026)
+  installPeriod2    String?             @db.VarChar(10) // the same for the second choice
   deliveryArea      String?             @db.VarChar(50) // the area the goods go to, from Core's areas (field order form, 1 Dec 2026)
   salesTypeCode     String?             @db.VarChar(20) // Sales Type (1 Dec 2026): the company's own tag, required to release once it keeps a list
   installAfterStock Boolean             @default(false) // released with items short: installation is arranged when stock arrives
@@ -2363,9 +2401,11 @@ model SalOrderVoucher {
   taxAmount    Decimal       @db.Decimal(18, 2) // tax it takes off
   invoiceId    String?       @db.Char(36)
   invoiceNo    String?       @db.VarChar(30)
+  kind         String        @default("VOUCHER") @db.VarChar(10) // VOUCHER or REBATE (cash rebate), 3 Dec 2026
+  packageCode  String?       @db.VarChar(30) // the package it comes off, for one limited to packages; one row per set it is used on
   salesOrder   SalSalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
 
-  @@unique([salesOrderId, voucherNo])
+  @@index([salesOrderId, voucherNo])
   @@index([tenantId, voucherNo])
   @@index([tenantId, invoiceId])
   @@map("sal_order_voucher")
@@ -2380,7 +2420,12 @@ model SalVoucher {
   amount      Decimal   @db.Decimal(18, 2) // off, before tax
   validFrom   DateTime  @db.Date
   validUntil  DateTime? @db.Date // null: no end
-  maxUses     Int? // how many orders may use it; null: no limit
+  maxUses     Int? // how many uses it has (a voucher on two package sets counts twice); null: no limit
+  // 3 Dec 2026, the client's answers: a cash rebate is kept on the same list, and either may be limited.
+  kind         String   @default("VOUCHER") @db.VarChar(10) // VOUCHER or REBATE (Cash Rebates page)
+  areaCodes    String?  @db.VarChar(200) // limited to these areas' short codes (comma list); null: every area
+  branchCodes  String?  @db.VarChar(500) // limited to these branches (comma list); null: every branch
+  packageCodes String?  @db.VarChar(1000) // only with these packages, off their price (comma list); null: any order. A rebate always has some
   version     Int       @default(1)
   createdAt   DateTime  @default(now()) @db.DateTime(3)
   createdBy   String    @db.VarChar(20)
@@ -3199,6 +3244,10 @@ model SvcJob {
   salesOrderNo   String?      @db.VarChar(30)
   preferredDate  DateTime?    @db.Date // the customer asks for this day; the office books the slot
   preferredDate2 DateTime?    @db.Date // the customer's second choice, from the order (1 Dec 2026)
+  preferredPeriod  String?    @db.VarChar(10) // MORNING or AFTERNOON the customer asks for (3 Dec 2026)
+  preferredPeriod2 String?    @db.VarChar(10)
+  postponedOn    DateTime?    @db.Date // the day of the visit last postponed (3 Dec 2026)
+  salesOrderDate DateTime?    @db.Date // the order's date, for sorting the jobs waiting (3 Dec 2026)
   deliveryArea   String?      @db.VarChar(50) // the area the order's goods go to (1 Dec 2026)
   afterStock     Boolean      @default(false) // items were short at release: arranged when stock arrives
   note           String?      @db.Text // note to the installer
@@ -3220,6 +3269,7 @@ model SvcJob {
   // From the released order (phase 5): who sold it, for alerts, and the warehouse its stock comes from.
   agentCode      String?      @db.VarChar(20)
   agentName      String?      @db.VarChar(100)
+  salesGroup     String?      @db.VarChar(50) // the order's salesman group (3 Dec 2026)
   warehouseCode  String?      @db.VarChar(20)
   // The warehouse's check before the delivery order, and the delivery order Sales made (phase 5).
   stockConfirmedAt DateTime?   @db.DateTime(3)

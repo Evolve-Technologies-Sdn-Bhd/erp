@@ -74,7 +74,7 @@ describe('Official receipts (end to end)', () => {
   it('turns on, logged, and the order shows what it still owes', async () => {
     const on = await api.call<{ saved: string[] }>('PUT', 'sales/settings/sales-flow', 'ADM', { ...FLOW, useReceipts: true });
     expect(on.body.saved).toEqual(['Salespeople record payments as official receipts: Off → On']);
-    expect(await payments()).toEqual({ status: 'UNPAID', label: 'Unpaid', total: order.totals.total, verified: '0.00', waiting: '0.00', open: order.totals.total, receipts: [], canRecord: true, released: true });
+    expect(await payments()).toEqual({ status: 'UNPAID', label: 'Unpaid', total: order.totals.total, verified: '0.00', waiting: '0.00', open: order.totals.total, cancelled: '0.00', receipts: [], canRecord: true, released: true });
   });
 
   let deposit: Receipt;

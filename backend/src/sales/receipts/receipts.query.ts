@@ -11,6 +11,7 @@ import { buildStatusCounts, pageArgs, statusFromKey, toListResponse } from '../.
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { SALES_PERMISSIONS as P } from '../sales.permissions';
 import { SAL_ENTITY } from '../shared/sales.constants';
+import { OrderPayable } from '../shared/order-payable.service';
 import type { ReceiptListQueryDto } from './dto/receipt.dto';
 import {
   allowedReceiptActions, orderPayment, RECEIPT_KIND_LABEL, RECEIPT_METHOD_LABEL, RECEIPT_STATUS_LABEL, RECEIPT_STATUSES,
@@ -28,6 +29,7 @@ export class ReceiptsQuery {
     private readonly attachments: AttachmentsService,
     private readonly permissions: PermissionRegistry,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly payable: OrderPayable,
   ) {}
 
   async load(tenantId: string, id: string): Promise<SalReceipt> {
@@ -81,11 +83,13 @@ export class ReceiptsQuery {
       this.prisma.salSalesOrder.findFirst({ where: { tenantId: ctx.tenantId, id: r.salesOrderId }, select: { id: true, docNo: true, total: true, agentCode: true, agentName: true } }),
       this.prisma.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: r.salesOrderId }, select: { id: true, status: true, amount: true } }),
     ]);
-    const pay = orderPayment(order?.total ?? 0, siblings);
+    // What is left to pay after cancel orders (4 Dec 2026).
+    const owed = order ? (await this.payable.one(ctx.tenantId, order)).total : dec(0);
+    const pay = orderPayment(owed, siblings);
     // The printout (1 Dec 2026): the company of the branch, who paid and what the order still owes after this one.
     const [company, customer] = await Promise.all([this.masterData.findCompanyOfBranch(ctx.tenantId, r.branchCode), this.masterData.findCustomer(ctx.tenantId, r.customerCode)]);
     const otherVerified = siblings.filter((s) => s.id !== r.id && s.status === 'VERIFIED').reduce((sum, s) => sum.add(s.amount), dec(0));
-    const after = dec(order?.total ?? 0).sub(otherVerified).sub(r.amount);
+    const after = owed.sub(otherVerified).sub(r.amount);
     return {
       ...this.row(r),
       /** When it was recorded, on the business clock (the activity line), not the database's own time. */
@@ -99,7 +103,7 @@ export class ReceiptsQuery {
       cancelReason: r.cancelReason,
       proofs,
       order: order
-        ? { id: order.id, docNo: order.docNo, total: toMoney(order.total), payment: pay.status, paymentLabel: pay.label, verified: toMoney(pay.verified), waiting: toMoney(pay.waiting), open: toMoney(pay.open) }
+        ? { id: order.id, docNo: order.docNo, total: toMoney(owed), payment: pay.status, paymentLabel: pay.label, verified: toMoney(pay.verified), waiting: toMoney(pay.waiting), open: toMoney(pay.open) }
         : null,
       activity,
       print: {
@@ -117,12 +121,15 @@ export class ReceiptsQuery {
   async forOrder(ctx: RequestContext, order: Pick<SalSalesOrder, 'id' | 'status' | 'total'>) {
     if (!(await this.isOn(ctx.tenantId))) return null;
     const rows = await this.prisma.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: order.id }, orderBy: [{ createdAt: 'asc' }] });
-    const pay = orderPayment(order.total, rows);
+    // What is left to pay after cancel orders (4 Dec 2026): `total` is it, `cancelled` what cancel orders took off.
+    const owed = await this.payable.one(ctx.tenantId, order);
+    const pay = orderPayment(owed.total, rows);
     const released = ['RELEASED', 'PARTIAL', 'DONE'].includes(order.status);
     return {
       status: pay.status,
       label: pay.label,
-      total: toMoney(order.total),
+      total: toMoney(owed.total),
+      cancelled: toMoney(owed.cancelled),
       verified: toMoney(pay.verified),
       waiting: toMoney(pay.waiting),
       open: toMoney(pay.open),

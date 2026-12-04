@@ -1,4 +1,4 @@
-import { allowedReceiptActions, orderPayment, proofError, receiptErrors, receiptText } from './receipt.rules';
+import { allowedReceiptActions, orderPayment, payableOf, proofError, receiptErrors, receiptText } from './receipt.rules';
 
 describe('official receipts (phase 5)', () => {
   it('lets Account verify or send back a waiting receipt, but never the person who recorded it', () => {
@@ -45,5 +45,25 @@ describe('official receipts (phase 5)', () => {
 
   it('writes the activity line', () => {
     expect(receiptText({ kind: 'DEPOSIT', amount: '1500', method: 'CARD_EPP' })).toBe('Deposit RM 1,500.00 by card instalment (EPP)');
+  });
+});
+
+describe('payableOf (4 Dec 2026)', () => {
+  const line = (ordered: string, cancelled: string, amount: string, tax: string) => ({ orderedQty: ordered, cancelledQty: cancelled, amount, taxAmount: tax });
+
+  it('is the total while nothing is cancelled', () => {
+    const p = payableOf({ total: '1100.00', beforeTax: '1000.00' }, [line('2', '0', '1000.00', '100.00')]);
+    expect([p.total.toFixed(2), p.beforeTax.toFixed(2), p.cancelled.toFixed(2)]).toEqual(['1100.00', '1000.00', '0.00']);
+  });
+
+  it('takes off the cancelled share of each line, with its tax', () => {
+    const p = payableOf({ total: '1650.00', beforeTax: '1500.00' }, [line('2', '1', '1000.00', '100.00'), line('1', '0', '500.00', '50.00')]);
+    expect([p.total.toFixed(2), p.beforeTax.toFixed(2), p.cancelled.toFixed(2)]).toEqual(['1100.00', '1000.00', '550.00']);
+  });
+
+  it('is 0 for a fully cancelled order, even with a voucher off', () => {
+    const p = payableOf({ total: '1045.00', beforeTax: '950.00' }, [line('1', '1', '1000.00', '100.00')]);
+    expect([p.total.toFixed(2), p.beforeTax.toFixed(2)]).toEqual(['0.00', '0.00']);
+    expect(orderPayment(p.total, [{ status: 'VERIFIED', amount: '200.00' }]).open.toFixed(2)).toBe('0.00');
   });
 });

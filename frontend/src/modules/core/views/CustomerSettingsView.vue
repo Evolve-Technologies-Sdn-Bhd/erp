@@ -20,7 +20,7 @@ type Switch = 'namesInCapitals' | 'malaysianPhones' | 'simpleCredit' | 'areaNotB
 const SWITCHES: { key: Switch; label: string; hint: string }[] = [
   { key: 'namesInCapitals', label: 'Customer names in capitals', hint: 'However a name is typed, it is kept in capitals: CHONG CHEE HAN.' },
   { key: 'malaysianPhones', label: 'Malaysian phone numbers', hint: 'The phone is typed after a fixed +60 and kept as +60… A number already on file is named as soon as it is typed.' },
-  { key: 'areaNotBranch', label: 'Customers by area', hint: "The list and the form show the area. The branch follows the customer's sales agent by itself, so each branch still sees its own customers." },
+  { key: 'areaNotBranch', label: 'Customers by area', hint: "The list and the form show the area, and every customer needs one, also one a salesperson adds on an order. The branch follows the customer's sales agent by itself, so each branch still sees its own customers." },
   { key: 'simpleCredit', label: 'Simple credit', hint: "No overdue limit, no credit-checked choice and no price list on the customer: the company's own price list is used." },
 ]
 

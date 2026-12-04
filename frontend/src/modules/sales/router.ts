@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 import { SALES_REPORTS } from './menu'
+import { SHOW_CASH_SALES } from './features'
 
 const Placeholder = () => import('./views/PlaceholderView.vue')
 const Approvals = () => import('./views/ApprovalsView.vue')
@@ -109,6 +110,8 @@ const SCREENS: ScreenDef[] = [
   { code: 'S29', path: 'settings/credit-control', name: 'sales-credit-control', title: 'Credit Control', group: 'policies', item: 'credit-control', step: 9, mockup: 'Policies.html', component: CreditControl },
   { code: 'S34', path: 'settings/sales-flow', name: 'sales-flow', title: 'Sales Flow', group: 'policies', item: 'sales-flow', step: 9, mockup: 'FsPolicies.html', component: SalesFlow },
   { code: 'S37', path: 'settings/vouchers', name: 'sales-vouchers', title: 'Vouchers', group: 'policies', item: 'vouchers', step: 10, mockup: '', component: Vouchers },
+  // Cash Rebates (3 Dec 2026, the client's design): the voucher page for rebates, which come off chosen packages.
+  { code: 'S40', path: 'settings/cash-rebates', name: 'sales-cash-rebates', title: 'Cash Rebates', group: 'policies', item: 'cash-rebates', step: 10, mockup: '', component: Vouchers },
   // Sales Types (1 Dec 2026): the company's own order tags.
   { code: 'S39', path: 'settings/sales-types', name: 'sales-types', title: 'Sales Types', group: 'policies', item: 'sales-types', step: 10, mockup: '', component: SalesTypes },
   { code: 'S38', path: 'settings/targets', name: 'sales-targets', title: 'Sales Targets', group: 'policies', item: 'targets', step: 10, mockup: '', component: Targets },
@@ -139,7 +142,7 @@ export const salesRoutes: RouteRecordRaw[] = [
     meta: { code: 'S01', title: 'Sales home', module: 'sales', layout: 'module-home', mockup: 'Main.html' },
   },
   { path: '/sales/reports', redirect: '/sales/reports/by-customer' },
-  ...SCREENS.map(
+  ...SCREENS.filter((s) => SHOW_CASH_SALES || s.item !== 'cash-sales').map(
     (s): RouteRecordRaw => ({
       path: `/sales/${s.path}`,
       name: s.name,

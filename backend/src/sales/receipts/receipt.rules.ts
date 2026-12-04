@@ -62,6 +62,30 @@ export function orderPayment(total: DecimalInput, receipts: { status: string; am
   return { status, label: ORDER_PAYMENT_LABEL[status], verified, waiting, open: open.gt(0) ? open : dec(0) };
 }
 
+/**
+ * What the customer still has to pay for on an order (4 Dec 2026): its total less what cancel orders took off, each line's
+ * cancelled share of its amount and tax. A fully cancelled order with nothing delivered is 0, so it takes no payment.
+ * Vouchers stay with what is left. `beforeTax` is the same for the amount before tax (the Fully paid orders report).
+ */
+export function payableOf(
+  order: { total: DecimalInput; beforeTax?: DecimalInput },
+  lines: { orderedQty: DecimalInput; cancelledQty: DecimalInput; amount: DecimalInput; taxAmount: DecimalInput }[],
+): { total: Prisma.Decimal; beforeTax: Prisma.Decimal; cancelled: Prisma.Decimal } {
+  let net = dec(0);
+  let tax = dec(0);
+  for (const l of lines) {
+    const ordered = dec(l.orderedQty);
+    const cancelled = dec(l.cancelledQty);
+    if (!ordered.gt(0) || !cancelled.gt(0)) continue;
+    const share = cancelled.gte(ordered) ? dec(1) : cancelled.div(ordered);
+    net = net.add(dec(l.amount).mul(share).toDecimalPlaces(2));
+    tax = tax.add(dec(l.taxAmount).mul(share).toDecimalPlaces(2));
+  }
+  const floor = (v: Prisma.Decimal) => (v.gt(0) ? v : dec(0));
+  const total = floor(dec(order.total).sub(net).sub(tax));
+  return { total, beforeTax: floor(dec(order.beforeTax ?? 0).sub(net)), cancelled: dec(order.total).sub(total) };
+}
+
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const RM = (v: Prisma.Decimal) => `RM ${v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 

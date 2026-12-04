@@ -41,6 +41,12 @@ export class OrderListQueryDto extends ListQueryDto {
   @MaxLength(20)
   agent?: string;
 
+  /** The salesman group the order kept (3 Dec 2026). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  salesGroup?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(10)
@@ -116,6 +122,17 @@ export class OrderVoucherDto {
   @IsString()
   @MaxLength(20)
   taxCode?: string | null;
+
+  /** VOUCHER (default) or REBATE: a cash rebate from the cash rebate list (3 Dec 2026). */
+  @IsOptional()
+  @IsIn(['VOUCHER', 'REBATE'])
+  kind?: string | null;
+
+  /** For one limited to packages: the package it comes off (once per set). Left out with one such package on the order. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  packageCode?: string | null;
 }
 
 class OrderFieldsDto {
@@ -164,6 +181,15 @@ class OrderFieldsDto {
   @IsOptional()
   @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Second preferred date must look like 2026-10-02.' })
   installDate2?: string | null;
+
+  /** MORNING or AFTERNOON for the preferred date, and for the second (3 Dec 2026). Empty clears it. */
+  @IsOptional()
+  @IsIn(['', 'MORNING', 'AFTERNOON'], { message: 'Pick morning or afternoon.' })
+  installPeriod?: string | null;
+
+  @IsOptional()
+  @IsIn(['', 'MORNING', 'AFTERNOON'], { message: 'Pick morning or afternoon.' })
+  installPeriod2?: string | null;
 
   /** Field sales order form (1 Dec 2026): the area the goods go to, from Core's areas. Empty clears it. */
   @IsOptional()

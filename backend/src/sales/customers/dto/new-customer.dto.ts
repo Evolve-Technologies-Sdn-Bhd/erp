@@ -37,6 +37,13 @@ export class NewCustomerDto {
   @Matches(/^[A-Z0-9-]{4,30}$/, { message: 'An NRIC number is digits and hyphens, like 900101-01-1234.' })
   idNumber?: string | null;
 
+  /** The customer's area from Core's list (4 Dec 2026); required when Customer Settings keep customers by area. */
+  @IsOptional()
+  @Transform(blankToNull)
+  @IsString()
+  @MaxLength(50)
+  area?: string | null;
+
   /** Phase 5: the customers that look like this one (same name or same address) were checked and it is someone else. */
   @IsOptional()
   @IsBoolean()

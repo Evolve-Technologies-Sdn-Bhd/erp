@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, U
 import { IsOptional, Matches } from 'class-validator';
 import { CurrentContext, RequirePermission } from '../../platform/context/context.decorators';
 import type { RequestContext } from '../../platform/context/request-context';
+import { ValidationFailedError } from '../../platform/http/errors';
 import { ServiceOnGuard } from '../service-on.guard';
 import { SERVICE_PERMISSIONS as P } from '../service.permissions';
 import { GeneralSettingsDto, PersonDto, SlotGroupDto, UpdatePersonDto, UpdateSlotGroupDto } from '../settings/settings.dto';
@@ -14,6 +15,15 @@ class BoardDateQuery {
   date?: string;
 }
 
+/** Week and month views (3 Dec 2026). */
+class BoardRangeQuery {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'From must look like 2026-10-01.' })
+  from!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'To must look like 2026-10-31.' })
+  to!: string;
+}
+
 /** V02 · Planning Board — /api/v1/service/board. */
 @Controller('service/board')
 @UseGuards(ServiceOnGuard)
@@ -24,6 +34,15 @@ export class ServiceBoardController {
   @RequirePermission(P.VIEW)
   view(@CurrentContext() ctx: RequestContext, @Query() query: BoardDateQuery) {
     return this.board.board(ctx, query.date);
+  }
+
+  /** Booked jobs from one day to another, for the week and month views: 6 weeks at most. */
+  @Get('range')
+  @RequirePermission(P.VIEW)
+  range(@CurrentContext() ctx: RequestContext, @Query() query: BoardRangeQuery) {
+    const days = (Date.parse(`${query.to}T00:00:00Z`) - Date.parse(`${query.from}T00:00:00Z`)) / 86_400_000;
+    if (!(days >= 0 && days <= 42)) throw ValidationFailedError.field('to', 'Show at most 6 weeks, from a day to a later one.');
+    return this.board.range(ctx, query.from, query.to);
   }
 }
 

@@ -31,6 +31,7 @@ export class SalesNewCustomersService {
       address: dto.address,
       email: dto.email ?? null,
       idNumber: dto.idNumber ?? null,
+      area: dto.area ?? null,
       // The salesperson's branch, so the order stays in it; a sales agent becomes the customer's agent.
       branchCode: ctx.branchCode,
       agentCode: ctx.user.roles.includes(SAL_ROLE.AGENT) ? ctx.user.code : null,

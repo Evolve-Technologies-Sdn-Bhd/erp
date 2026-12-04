@@ -11,6 +11,8 @@ export interface NewOrderCustomer {
   email: string | null;
   /** NRIC or another ID number, when the customer gives it. */
   idNumber: string | null;
+  /** The customer's area, picked from Core's list (4 Dec 2026). */
+  area?: string | null;
   branchCode: string;
   /** The salesperson, when they are a sales agent; the customer then shows in their own customer list. */
   agentCode: string | null;

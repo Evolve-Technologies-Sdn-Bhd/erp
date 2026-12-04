@@ -173,7 +173,7 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
       'POST /auth/link',
       'POST /auth/reset',
     ];
-    /** Signed in, no permission: who you are, the launcher, your guided tours, your alerts, attachments (checked against their document), branch switch, My account, the dev-only receipt stub. */
+    /** Signed in, no permission: who you are, the launcher, your guided tours, your alerts, attachments (checked against their document), branch switch, My account. */
     const SIGNED_IN_ONLY = [
       'GET /me',
       'GET /me/modules',
@@ -189,7 +189,6 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
       'POST /attachments',
       'GET /attachments/:id',
       'GET /attachments/:id/download',
-      'POST /dev/finance/receipts',
       'POST /auth/switch-branch',
       'GET /account',
       'POST /account/password',
@@ -263,7 +262,7 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
     }, 180_000);
   });
 
-  it('locks an account after 5 wrong passwords, and a network address after 5 failures (FR-SEC-062)', async () => {
+  it('locks an account after 5 wrong passwords, and a network address only after 30 failures (FR-SEC-062)', async () => {
     await api.prisma.sysLoginAttempt.deleteMany({ where: { tenantId: TENANT_ID } });
     for (let i = 1; i <= 5; i++) expect((await signIn('SIT', `wrong-${i}`)).status).toBe(401);
     const sit = await api.prisma.sysUser.findFirstOrThrow({ where: { tenantId: TENANT_ID, code: 'SIT' } });
@@ -271,6 +270,10 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
     expect(sit.lockedUntil!.getTime() - Date.now()).toBeGreaterThan(14 * 60_000);
     expect(await api.prisma.sysSecurityEvent.count({ where: { tenantId: TENANT_ID, kind: 'LOCKED_OUT', userCode: 'SIT' } })).toBe(1);
 
+    // 4 Dec 2026: an office shares one address, so 5 failures lock the account but not everyone else at that address.
+    const colleague = await signIn('TWL');
+    expect(colleague.status).not.toBe(429);
+    for (let i = 1; i <= 25; i++) await signIn(`nobody-${i}`, 'wrong-password');
     const blockedAddress = await signIn('TWL');
     expect(blockedAddress.status).toBe(429);
     expect(blockedAddress.body).toEqual({ code: 'ADDRESS_LOCKED', message: 'Too many wrong passwords from this network. Try again in 15 minutes.' });

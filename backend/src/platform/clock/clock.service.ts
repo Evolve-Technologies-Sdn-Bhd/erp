@@ -22,6 +22,14 @@ export class ClockService {
     return this.fixedDate ? shiftToDate(real, this.fixedDate) : real;
   }
 
+  /**
+   * A moment the database stamped itself (a file's createdAt), on the business clock like activity lines: with DEV_TODAY
+   * set, its date is replaced the same way, so the two can be compared (4 Dec 2026).
+   */
+  asBusiness(moment: Date): Date {
+    return this.fixedDate ? shiftToDate(moment, this.fixedDate) : moment;
+  }
+
   /** Today in the business timezone, YYYY-MM-DD. */
   today(): string {
     return this.fixedDate ?? businessDate(new Date());

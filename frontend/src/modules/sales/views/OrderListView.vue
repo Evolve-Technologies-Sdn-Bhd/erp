@@ -30,7 +30,7 @@ const toast = useToast()
 const confirm = useConfirm()
 const { can, today } = useSession()
 
-const list = useListPage({ filterKeys: ['customer', 'agent', 'branch', 'preOrder', 'salesType'], fetch: salesOrdersApi.list })
+const list = useListPage({ filterKeys: ['customer', 'agent', 'salesGroup', 'branch', 'preOrder', 'salesType'], fetch: salesOrdersApi.list })
 // The person's branches: the Branch filter and column appear for someone working in more than one.
 const view = useViewBranch()
 const rows = computed(() => list.data.value?.items ?? [])
@@ -47,12 +47,15 @@ const TABS = [
 
 // ── Filters ──────────────────────────────────────────────────────────────────
 const agents = ref<{ code: string; name: string }[]>([])
+/** Core's salesman groups (3 Dec 2026): the filter and column show only where the company keeps them. */
+const salesGroups = ref<string[]>([])
 const branches = ref<{ code: string; name: string }[]>([])
 /** Sales Types (1 Dec 2026): a column and a filter once the company keeps any. */
 const salesTypes = ref<{ code: string; name: string; color: string }[]>([])
 onMounted(async () => {
-  const [a, b, t] = await Promise.all([salesLookupsApi.agents(), salesLookupsApi.branches(), salesLookupsApi.salesTypes().catch(() => ({ items: [] }))])
+  const [a, b, t, g] = await Promise.all([salesLookupsApi.agents(), salesLookupsApi.branches(), salesLookupsApi.salesTypes().catch(() => ({ items: [] })), salesLookupsApi.salesGroups().catch(() => ({ items: [] as string[] }))])
   agents.value = a.items
+  salesGroups.value = g.items
   branches.value = b.items
   salesTypes.value = t.items
 })
@@ -86,7 +89,7 @@ const selected = computed(() => (selection.value.length === 1 ? selection.value[
 const releasable = computed(() => selection.value.filter((s) => s.allowedActions.includes('release')))
 const canDo = (action: OrderListItem['allowedActions'][number]) => Boolean(selected.value?.allowedActions.includes(action))
 
-const activeFilters = computed(() => ['agent', 'branch', 'dateFrom', 'preOrder', 'salesType'].filter((k) => !!list.params.value[k]).length)
+const activeFilters = computed(() => ['agent', 'salesGroup', 'branch', 'dateFrom', 'preOrder', 'salesType'].filter((k) => !!list.params.value[k]).length)
 const showing = computed(() => {
   const d = list.data.value
   if (!d || !d.total) return ''
@@ -179,6 +182,10 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
         <option value="">All sales agents</option>
         <option v-for="a in agents" :key="a.code" :value="a.code">{{ a.name }}</option>
       </select>
+      <select v-if="salesGroups.length" class="erp-input" aria-label="Filter by salesman group" :value="list.params.value.salesGroup" @change="list.setFilter('salesGroup', ($event.target as HTMLSelectElement).value)">
+        <option value="">All salesman groups</option>
+        <option v-for="g in salesGroups" :key="g" :value="g">{{ g }}</option>
+      </select>
       <select class="erp-input" aria-label="Filter by branch" :value="list.params.value.branch" @change="list.setFilter('branch', ($event.target as HTMLSelectElement).value)">
         <option value="">All branches</option>
         <option v-for="b in branches" :key="b.code" :value="b.code">{{ b.name }}</option>
@@ -249,6 +256,9 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
         </template>
       </Column>
       <Column header="Sales agent" field="agentName" />
+      <Column v-if="salesGroups.length" header="Salesman group">
+        <template #body="{ data }: { data: OrderListItem }">{{ data.salesGroup ?? '—' }}</template>
+      </Column>
       <Column header="Total (RM)" class="erp-col-num">
         <template #body="{ data }: { data: OrderListItem }"><MoneyText :value="data.total" /></template>
       </Column>

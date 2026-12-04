@@ -851,7 +851,7 @@ describe('Core (end to end)', () => {
       it('shows the lists (the fifth, package categories, empty) with who uses each entry, and the look-alike groups', async () => {
         const all = await lists('AR');
         expect(all.canEdit).toBe(false);
-        expect(Object.fromEntries(Object.entries(all.lists).map(([k, v]) => [k, v.length]))).toEqual({ 'item-groups': 19, 'customer-categories': 6, areas: 2, 'credit-terms': 2, 'package-categories': 0 });
+        expect(Object.fromEntries(Object.entries(all.lists).map(([k, v]) => [k, v.length]))).toEqual({ 'item-groups': 19, 'customer-categories': 6, areas: 2, 'credit-terms': 2, 'package-categories': 0, 'salesman-groups': 0 });
         expect(all.lists['item-groups']!.slice(0, 4).map((e) => [e.name, e.usedBy])).toEqual([
           ['Beds', '1 item'],
           ['Cabinets', '1 item'],

@@ -21,6 +21,7 @@ import {
   Workflow,
 } from '@lucide/vue'
 import type { MenuGroup } from '../common/menu'
+import { SHOW_CASH_SALES } from './features'
 
 /** The reports on S05 (SalesReports.html), in the order of its tabs; fully paid orders where official receipts are used (phase 5). */
 export const SALES_REPORTS = [
@@ -58,7 +59,7 @@ export const SALES_MENU: MenuGroup[] = [
     items: [
       { key: 'proformas', label: 'Proforma Invoice', to: '/sales/proformas', icon: FileText },
       { key: 'invoices', label: 'Invoice', to: '/sales/invoices', icon: File },
-      { key: 'cash-sales', label: 'Cash Sales', to: '/sales/cash-sales', icon: Banknote },
+      ...(SHOW_CASH_SALES ? [{ key: 'cash-sales', label: 'Cash Sales', to: '/sales/cash-sales', icon: Banknote }] : []),
       { key: 'debit-notes', label: 'Debit Note', to: '/sales/debit-notes', icon: File },
       { key: 'returns', label: 'Sales Return', to: '/sales/returns', icon: Undo2 },
       // Phase 5: shown only with the Sales Flow switch "Salespeople record payments as official receipts".
@@ -75,6 +76,8 @@ export const SALES_MENU: MenuGroup[] = [
       { key: 'sales-flow', label: 'Sales Flow', to: '/sales/settings/sales-flow', icon: Workflow },
       // Phase 5: shown only with the Sales Flow switch "Vouchers come from the voucher list".
       { key: 'vouchers', label: 'Vouchers', to: '/sales/settings/vouchers?status=running', icon: Ticket },
+      // 3 Dec 2026: cash rebates for packages, on the voucher list's switch.
+      { key: 'cash-rebates', label: 'Cash Rebates', to: '/sales/settings/cash-rebates?status=running', icon: Ticket },
       // Phase 5: each branch's monthly target and its salespeople's share (the phone's Sales home shows it).
       { key: 'targets', label: 'Sales Targets', to: '/sales/settings/targets', icon: Target },
       // Sales Types (1 Dec 2026): the company's own order tags; once it keeps any, an order needs one to be released.

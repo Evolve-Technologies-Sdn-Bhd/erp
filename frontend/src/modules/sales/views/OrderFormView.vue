@@ -31,7 +31,7 @@ import ReceiptDialog from '../components/ReceiptDialog.vue'
 import { PAYMENT_GROUP, RECEIPT_GROUP } from './receipts'
 import { salesFlow } from '../flow'
 import { docRoute } from '../routes'
-import type { CustomerOption, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherOption } from '../types'
+import type { CustomerOption, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherKind, VoucherOption } from '../types'
 
 /** S11 · Sales order (SalesOrderForm.html) and S12 · Credit check failed (CreditApproval.html). */
 const route = useRoute()
@@ -101,8 +101,18 @@ interface EditVoucher {
   amount: string
   taxCode: string | null
   invoiceNo: string | null
+  /** A voucher or a cash rebate (3 Dec 2026), and the package it comes off when it is for packages */
+  kind: VoucherKind
+  packageCode: string | null
 }
 let nextKey = 1
+/** Morning or afternoon for a preferred installation date (3 Dec 2026): 12 noon divides them. */
+const PERIOD_OPTIONS = [
+  { value: '', label: 'Any time' },
+  { value: 'MORNING', label: 'Morning' },
+  { value: 'AFTERNOON', label: 'Afternoon' },
+] as const
+const PERIOD_LABEL: Record<string, string> = { MORNING: 'Morning', AFTERNOON: 'Afternoon' }
 const form = reactive({
   customer: null as CustomerOption | null,
   contactName: '',
@@ -116,6 +126,8 @@ const form = reactive({
   installOption: 'INSTALLATION' as InstallOption,
   installDate: '',
   installDate2: '',
+  installPeriod: '',
+  installPeriod2: '',
   deliveryArea: '',
   salesTypeCode: '',
   siteType: '',
@@ -158,7 +170,7 @@ const snapshot = () =>
   JSON.stringify({
     ...form,
     lines: form.lines.map((l) => (l.kind === 'package' ? { pkg: l.code, qty: l.qty, gift: l.giftItemCode } : { code: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })),
-    vouchers: form.vouchers.map((v) => ({ no: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode })),
+    vouchers: form.vouchers.map((v) => ({ no: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode, kind: v.kind, pkg: v.packageCode })),
   })
 const dirty = computed(() => snapshot() !== saved.value)
 
@@ -179,6 +191,8 @@ function fillForm(o: OrderDetail | null) {
     form.installOption = o.installation.option ?? 'INSTALLATION'
     form.installDate = o.installation.preferredDate ?? ''
     form.installDate2 = o.installDate2 ?? ''
+    form.installPeriod = o.installPeriod ?? ''
+    form.installPeriod2 = o.installPeriod2 ?? ''
     form.deliveryArea = o.deliveryArea ?? ''
     form.salesTypeCode = o.salesTypeCode ?? ''
     form.siteType = o.installation.siteType ?? ''
@@ -189,7 +203,7 @@ function fillForm(o: OrderDetail | null) {
     form.paymentMode = o.paymentMode ?? ''
     form.paymentMethod = o.paymentMethod ?? ''
     form.lines = toFormLines(o.lines)
-    form.vouchers = o.vouchers.map((v) => ({ key: nextKey++, voucherNo: v.voucherNo, description: v.description, amount: v.amount, taxCode: v.taxCode, invoiceNo: v.invoiceNo ?? null }))
+    form.vouchers = o.vouchers.map((v) => ({ key: nextKey++, voucherNo: v.voucherNo, description: v.description, amount: v.amount, taxCode: v.taxCode, invoiceNo: v.invoiceNo ?? null, kind: v.kind ?? 'VOUCHER', packageCode: v.packageCode ?? null }))
   } else {
     form.customer = null
     form.contactName = ''
@@ -203,6 +217,8 @@ function fillForm(o: OrderDetail | null) {
     form.installOption = 'INSTALLATION'
     form.installDate = ''
     form.installDate2 = ''
+    form.installPeriod = ''
+    form.installPeriod2 = ''
     form.deliveryArea = ''
     form.salesTypeCode = ''
     form.siteType = ''
@@ -457,7 +473,11 @@ const lineTaxes = computed(() => {
   }
   return out
 })
-const voucherTax = (v: EditVoucher) => v.taxCode ?? (lineTaxes.value.size === 1 ? [...lineTaxes.value.keys()][0]! : null)
+/** A voucher for a package lowers that package's tax (3 Dec 2026); any other the one picked, or the only one. */
+const voucherTax = (v: EditVoucher) => {
+  const pkg = v.packageCode ? form.lines.find((l): l is EditPackage => l.kind === 'package' && l.code === v.packageCode) : null
+  return pkg?.taxCode ?? v.taxCode ?? (lineTaxes.value.size === 1 ? [...lineTaxes.value.keys()][0]! : null)
+}
 const voucherPreviews = computed(() =>
   form.vouchers.map((v) => {
     const taxCode = voucherTax(v)
@@ -465,25 +485,57 @@ const voucherPreviews = computed(() =>
     return { key: v.key, taxCode, preview: MONEY.test(v.amount) && Number(v.amount) > 0 && rate !== undefined ? previewSaleLine('1', v.amount, '0', rate) : null }
   }),
 )
-/** Vouchers the order may take from the list, when the company controls them (phase 5). */
+/**
+ * Vouchers and cash rebates the order may take from the lists, when the company controls them (phase 5). Those this
+ * order cannot take (its area, branch or packages) come back greyed out with why (3 Dec 2026).
+ */
 const listedVouchers = ref<VoucherOption[]>([])
-async function loadVouchers() {
-  if (salesFlow.value.voucherControl) listedVouchers.value = (await salesLookupsApi.vouchers(form.docDate || undefined, isNew.value ? undefined : order.value?.id)).items
+const listedRebates = ref<VoucherOption[]>([])
+const orderPackages = computed(() => [...new Set(form.lines.filter((l): l is EditPackage => l.kind === 'package').map((l) => l.code))])
+async function loadVouchers(kind: VoucherKind = 'VOUCHER') {
+  if (!salesFlow.value.voucherControl) return
+  const branch = order.value?.branch.code ?? form.customer?.branchCode
+  const facts = branch ? { branch, customer: form.customer?.code, deliveryArea: form.deliveryArea || order.value?.deliveryArea || undefined, packages: orderPackages.value } : undefined
+  const items = (await salesLookupsApi.vouchers(form.docDate || undefined, isNew.value ? undefined : order.value?.id, kind, facts)).items
+  if (kind === 'REBATE') listedRebates.value = items
+  else listedVouchers.value = items
 }
-/** Those not on the order yet, for this row's list. */
-const vouchersFor = (v: EditVoucher) => listedVouchers.value.filter((x) => x.voucherNo === v.voucherNo || !form.vouchers.some((o) => o.voucherNo === x.voucherNo))
+const listFor = (v: EditVoucher) => (v.kind === 'REBATE' ? listedRebates.value : listedVouchers.value)
+/** This row's choices: those not on the order yet; one for packages may come again, once per set. */
+const vouchersFor = (v: EditVoucher) => listFor(v).filter((x) => x.voucherNo === v.voucherNo || x.packageCodes || !form.vouchers.some((o) => o.voucherNo === x.voucherNo && o.kind === v.kind))
+/** The packages on the order a picked voucher may come off (3 Dec 2026). */
+const packageChoices = (v: EditVoucher) => listFor(v).find((x) => x.voucherNo === v.voucherNo)?.packageCodes?.filter((p) => orderPackages.value.includes(p)) ?? []
 function pickVoucher(v: EditVoucher, no: string) {
-  const picked = listedVouchers.value.find((x) => x.voucherNo === no)
-  if (picked) Object.assign(v, { voucherNo: picked.voucherNo, description: picked.description, amount: picked.amount })
+  const picked = listFor(v).find((x) => x.voucherNo === no)
+  if (!picked || !picked.usable) return
+  const onOrder = picked.packageCodes?.filter((p) => orderPackages.value.includes(p)) ?? []
+  Object.assign(v, { voucherNo: picked.voucherNo, description: picked.description, amount: picked.amount, packageCode: onOrder.length === 1 ? onOrder[0]! : null })
 }
-async function addVoucher() {
-  await loadVouchers()
-  form.vouchers.push({ key: nextKey++, voucherNo: '', description: salesFlow.value.voucherControl ? '' : 'Cash voucher', amount: '', taxCode: null, invoiceNo: null })
+/** Emails the released order to the customer, saying first which company address it comes from (3 Dec 2026). */
+async function emailOrder() {
+  const o = order.value
+  if (!o) return
+  const sender = await salesLookupsApi.emailSender('ORDER_CONFIRMATION', o.branch.code)
+  confirm.require({
+    header: `Email ${o.docNo}?`,
+    message: `To ${o.customer.name}'s email in Master Data, from ${sender.from ?? 'no address yet: set it in Configuration › Email Sending'}.`,
+    acceptLabel: 'Email',
+    rejectLabel: 'Cancel',
+    accept: async () => {
+      const r = await salesOrdersApi.email(o.id)
+      toast.add({ severity: 'success', summary: `${o.docNo} emailed`, detail: `To ${r.sentTo}${r.from ? `, from ${r.from}` : ''}.`, life: 4000 })
+      await load()
+    },
+  })
+}
+async function addVoucher(kind: VoucherKind = 'VOUCHER') {
+  await loadVouchers(kind)
+  form.vouchers.push({ key: nextKey++, voucherNo: '', description: salesFlow.value.voucherControl ? '' : 'Cash voucher', amount: '', taxCode: null, invoiceNo: null, kind, packageCode: null })
 }
 function removeVoucher(key: number) {
   form.vouchers = form.vouchers.filter((v) => v.key !== key)
 }
-const voucherErrors = (i: number) => ['voucherNo', 'amount', 'taxCode'].map((k) => errors.value[`vouchers[${i}].${k}`]).filter((m): m is string => Boolean(m))
+const voucherErrors = (i: number) => ['voucherNo', 'amount', 'taxCode', 'packageCode'].map((k) => errors.value[`vouchers[${i}].${k}`]).filter((m): m is string => Boolean(m))
 const previewTotals = computed(() => {
   const ok = previews.value.filter((p) => p !== null)
   const gross = sumMoney(ok.map((p) => p!.grossAmount))
@@ -526,10 +578,12 @@ function validate(): boolean {
     if (l.discountPct && !/^\d{1,3}(\.\d{1,2})?$/.test(l.discountPct)) e[`lines[${i}].discountPct`] = 'Discount like 5 or 7.5.'
   })
   form.vouchers.forEach((v, i) => {
-    if (!v.voucherNo.trim()) e[`vouchers[${i}].voucherNo`] = salesFlow.value.voucherControl ? 'Pick a voucher from the list.' : 'Type the voucher number.'
+    const word = v.kind === 'REBATE' ? 'cash rebate' : 'voucher'
+    if (!v.voucherNo.trim()) e[`vouchers[${i}].voucherNo`] = salesFlow.value.voucherControl ? `Pick a ${word} from the list.` : 'Type the voucher number.'
     if (salesFlow.value.voucherControl && !v.voucherNo.trim()) return
     if (!MONEY.test(v.amount) || !(Number(v.amount) > 0)) e[`vouchers[${i}].amount`] = 'Amount more than 0, like 50.00.'
-    if (!voucherTax(v) && lineTaxes.value.size > 1) e[`vouchers[${i}].taxCode`] = 'Pick which tax the voucher lowers.'
+    if (packageChoices(v).length > 1 && !v.packageCode) e[`vouchers[${i}].packageCode`] = `Pick which package the ${word} comes off.`
+    else if (!voucherTax(v) && lineTaxes.value.size > 1) e[`vouchers[${i}].taxCode`] = `Pick which tax the ${word} lowers.`
   })
   if (askInstallation.value && postcodeError(form.deliveryPostcode.trim())) e.deliveryPostcode = postcodeError(form.deliveryPostcode.trim())
   errors.value = e
@@ -561,6 +615,9 @@ async function save(): Promise<OrderDetail | null> {
         installOption: form.installOption,
         installDate: form.installOption === 'INSTALLATION' ? form.installDate || null : null,
         ...(fieldForm.value && { installDate2: form.installOption === 'INSTALLATION' ? form.installDate2 || null : null }),
+        // Morning or afternoon goes with its date (3 Dec 2026); 12 noon divides them.
+        installPeriod: form.installOption === 'INSTALLATION' && form.installDate ? form.installPeriod || null : null,
+        ...(fieldForm.value && { installPeriod2: form.installOption === 'INSTALLATION' && form.installDate2 ? form.installPeriod2 || null : null }),
         siteType: form.installOption === 'INSTALLATION' ? form.siteType : '',
         jobCategory: form.installOption === 'INSTALLATION' ? form.jobCategory : '',
         deliveryPostcode: form.deliveryPostcode.trim(),
@@ -571,7 +628,7 @@ async function save(): Promise<OrderDetail | null> {
           ? { packageCode: l.code, qty: l.qty.trim(), giftItemCode: l.giftItemCode }
           : { itemCode: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct || '0' },
       ),
-      vouchers: form.vouchers.map((v) => ({ voucherNo: v.voucherNo.trim(), amount: v.amount, description: v.description.trim() || undefined, taxCode: voucherTax(v) })),
+      vouchers: form.vouchers.map((v) => ({ voucherNo: v.voucherNo.trim(), amount: v.amount, description: v.description.trim() || undefined, taxCode: voucherTax(v), kind: v.kind, packageCode: v.packageCode })),
     }
     const result = isNew.value ? await salesOrdersApi.create(body) : await salesOrdersApi.update(id.value, { ...body, version: order.value!.version })
     toast.add({ severity: 'success', summary: isNew.value ? `${result.docNo} saved as draft` : 'Draft saved', detail: result.activity.find((a) => a.action === 'credit_check')?.message, life: 3500 })
@@ -681,9 +738,6 @@ function backToEdit() {
   document.getElementById('so-lines')?.scrollIntoView({ behavior: 'smooth' })
 }
 
-function later(what: string) {
-  toast.add({ severity: 'info', summary: what, detail: 'This comes with a later Sales step.', life: 3000 })
-}
 /** Opens WhatsApp with the order's summary written for the customer. Nothing is sent until the person presses Send there. */
 function shareOnWhatsapp() {
   const share = order.value?.share
@@ -818,7 +872,7 @@ const viewRows = computed<ViewRow[]>(() => {
         </template>
         <template v-else-if="order && released">
           <RouterLink :to="`/sales/orders/${order.id}/print`" data-tour="so:print" class="erp-btn erp-btn-secondary">Print</RouterLink>
-          <button type="button" class="erp-btn erp-btn-secondary" @click="later('Email')">Email</button>
+          <button v-if="can('email')" type="button" class="erp-btn erp-btn-secondary" data-tour-sensitive @click="emailOrder">Email</button>
           <button v-if="order.share" type="button" data-tour="action:whatsapp" data-tour-sensitive class="erp-btn erp-btn-secondary" @click="shareOnWhatsapp">
             <MessageCircle :size="14" aria-hidden="true" />WhatsApp
           </button>
@@ -955,7 +1009,7 @@ const viewRows = computed<ViewRow[]>(() => {
           <!-- What the order takes from the customer and the person keying it: read only -->
           <dl class="m-0 grid grid-cols-4 gap-x-4 rounded-[10px] border border-erp-border bg-erp-head px-3.5 py-2.5 text-[13px]">
             <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Branch</dt><dd class="m-0 truncate font-medium">{{ order?.branch.name ?? '—' }}</dd></div>
-            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Sales agent</dt><dd class="m-0 truncate font-medium">{{ order?.agent.name ?? user?.name }}</dd></div>
+            <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Sales agent</dt><dd class="m-0 truncate font-medium">{{ order?.agent.name ?? user?.name }}<span v-if="order?.salesGroup" class="text-erp-muted"> · {{ order.salesGroup }}</span></dd></div>
             <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Currency · tax mode</dt><dd class="m-0 truncate font-medium">{{ order?.currency ?? 'MYR' }} · Exclusive</dd></div>
             <div class="flex min-w-0 flex-col gap-0.5"><dt class="text-xs text-erp-muted">Credit term</dt><dd class="m-0 truncate font-medium">{{ form.customer ? `${order?.creditTermDays ?? form.customer.creditTermDays} days` : '—' }}</dd></div>
           </dl>
@@ -1063,8 +1117,12 @@ const viewRows = computed<ViewRow[]>(() => {
                 @update:model-value="form.installDate = dateToIso($event)"
               />
               <div v-else class="erp-input-ro">
-                {{ order?.installation.option !== 'INSTALLATION' ? '—' : order.installation.preferredDate ? formatDate(order.installation.preferredDate) : order.installation.afterStock ? 'After stock arrives' : 'Not set' }}
+                {{ order?.installation.option !== 'INSTALLATION' ? '—' : order.installation.preferredDate ? formatDate(order.installation.preferredDate) : order.installation.afterStock ? 'After stock arrives' : 'Not set' }}{{ order?.installPeriod ? ` · ${PERIOD_LABEL[order.installPeriod]}` : '' }}
               </div>
+              <div v-if="editable" class="mt-1 flex gap-3 text-xs" role="radiogroup" aria-label="Time of day for the preferred date">
+                <label v-for="o in PERIOD_OPTIONS" :key="o.value" class="flex items-center gap-1"><input v-model="form.installPeriod" type="radio" :value="o.value" :disabled="form.installOption !== 'INSTALLATION' || !form.installDate" />{{ o.label }}</label>
+              </div>
+              <span v-if="errors.installPeriod" class="text-xs text-note-error-text">{{ errors.installPeriod }}</span>
             </FormField>
             <FormField v-if="fieldForm" label="Second preferred date" :error="errors.installDate2" for="so-install-date2">
               <DatePicker
@@ -1081,7 +1139,11 @@ const viewRows = computed<ViewRow[]>(() => {
                 :invalid="Boolean(errors.installDate2)"
                 @update:model-value="form.installDate2 = dateToIso($event)"
               />
-              <div v-else class="erp-input-ro">{{ order?.installDate2 ? formatDate(order.installDate2) : '—' }}</div>
+              <div v-else class="erp-input-ro">{{ order?.installDate2 ? formatDate(order.installDate2) : '—' }}{{ order?.installPeriod2 ? ` · ${PERIOD_LABEL[order.installPeriod2]}` : '' }}</div>
+              <div v-if="editable" class="mt-1 flex gap-3 text-xs" role="radiogroup" aria-label="Time of day for the second preferred date">
+                <label v-for="o in PERIOD_OPTIONS" :key="o.value" class="flex items-center gap-1"><input v-model="form.installPeriod2" type="radio" :value="o.value" :disabled="form.installOption !== 'INSTALLATION' || !form.installDate2" />{{ o.label }}</label>
+              </div>
+              <span v-if="errors.installPeriod2" class="text-xs text-note-error-text">{{ errors.installPeriod2 }}</span>
             </FormField>
             <p class="m-0 self-end pb-2 text-xs" :class="['col-span-2', editable && order?.installation.dateNeeded && !form.installDate && form.installOption === 'INSTALLATION' ? 'text-attention' : 'text-erp-muted']">
               <template v-if="order?.installBooking">Installer booked: {{ order.installBooking }}.</template>
@@ -1224,12 +1286,17 @@ const viewRows = computed<ViewRow[]>(() => {
                       <td class="text-erp-muted">{{ form.lines.length + i + 1 }}</td>
                       <td>
                         <template v-if="salesFlow.voucherControl">
-                          <div class="flex items-center gap-2"><StatusChip status="DRAFT" label="Voucher" group="draft" /><span class="font-bold">{{ v.description }}</span></div>
-                          <select v-if="!v.amount || vouchersFor(v).some((x) => x.voucherNo === v.voucherNo)" :value="v.voucherNo" class="erp-input mt-1 h-8 min-w-[220px] text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].voucherNo`])" :aria-label="`Voucher, line ${form.lines.length + i + 1}`" @change="pickVoucher(v, ($event.target as HTMLSelectElement).value)">
-                            <option value="" disabled>{{ vouchersFor(v).length ? 'Pick a voucher' : 'No voucher is running' }}</option>
-                            <option v-for="x in vouchersFor(v)" :key="x.voucherNo" :value="x.voucherNo">{{ x.voucherNo }} · {{ x.description }} · RM {{ formatMoney(x.amount) }}</option>
+                          <div class="flex items-center gap-2"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /><span class="font-bold">{{ v.description }}</span></div>
+                          <select v-if="!v.amount || vouchersFor(v).some((x) => x.voucherNo === v.voucherNo)" :value="v.voucherNo" class="erp-input mt-1 h-8 min-w-[220px] text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].voucherNo`])" :aria-label="`${v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'}, line ${form.lines.length + i + 1}`" @change="pickVoucher(v, ($event.target as HTMLSelectElement).value)">
+                            <option value="" disabled>{{ vouchersFor(v).length ? (v.kind === 'REBATE' ? 'Pick a cash rebate' : 'Pick a voucher') : (v.kind === 'REBATE' ? 'No cash rebate is running' : 'No voucher is running') }}</option>
+                            <option v-for="x in vouchersFor(v)" :key="x.voucherNo" :value="x.voucherNo" :disabled="!x.usable" :title="x.why ?? undefined">{{ x.voucherNo }} · {{ x.description }} · RM {{ formatMoney(x.amount) }}{{ x.why ? ` — ${x.why}` : '' }}</option>
                           </select>
                           <div v-else class="text-xs text-erp-muted">no. {{ v.voucherNo }}</div>
+                          <select v-if="packageChoices(v).length > 1" v-model="v.packageCode" class="erp-input mt-1 h-8 min-w-[220px] text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].packageCode`])" :aria-label="`Package it comes off, line ${form.lines.length + i + 1}`">
+                            <option :value="null" disabled>Pick the package it comes off</option>
+                            <option v-for="p in packageChoices(v)" :key="p" :value="p">{{ p }}</option>
+                          </select>
+                          <div v-else-if="v.packageCode" class="text-xs text-erp-muted">off {{ v.packageCode }}</div>
                         </template>
                         <template v-else>
                         <div class="flex items-center gap-2"><StatusChip status="DRAFT" label="Voucher" group="draft" /><input v-model="v.description" class="erp-cell min-w-[220px] text-left!" maxlength="100" :aria-label="`Voucher description, line ${form.lines.length + i + 1}`" /></div>
@@ -1244,7 +1311,8 @@ const viewRows = computed<ViewRow[]>(() => {
                       </td>
                       <td class="num text-erp-muted">—</td>
                       <td class="whitespace-nowrap">
-                        <select v-if="lineTaxes.size > 1" v-model="v.taxCode" class="erp-input h-8 w-auto text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].taxCode`])" :aria-label="`Tax the voucher lowers, line ${form.lines.length + i + 1}`">
+                        <template v-if="v.packageCode">{{ lineTaxes.get(voucherTax(v) ?? '')?.name ?? '—' }}</template>
+                        <select v-else-if="lineTaxes.size > 1" v-model="v.taxCode" class="erp-input h-8 w-auto text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].taxCode`])" :aria-label="`Tax the voucher lowers, line ${form.lines.length + i + 1}`">
                           <option :value="null" disabled>Pick the tax</option>
                           <option v-for="[code, t] in lineTaxes" :key="code" :value="code">{{ t.name }}</option>
                         </select>
@@ -1260,7 +1328,7 @@ const viewRows = computed<ViewRow[]>(() => {
                     <tr>
                       <td />
                       <td colspan="8" class="!pt-0 text-xs text-erp-muted">
-                        Lowers the amount taxed. The order's first invoice that covers it uses it; it never goes on a delivery order.
+                        {{ v.packageCode ? `Comes off ${v.packageCode} before tax.` : 'Lowers the amount taxed.' }} The order's first invoice that covers it uses it; it never goes on a delivery order.
                         <span v-for="m in voucherErrors(i)" :key="m" class="ml-2 text-note-error-text">{{ m }}</span>
                       </td>
                     </tr>
@@ -1307,10 +1375,10 @@ const viewRows = computed<ViewRow[]>(() => {
                     </td>
                   </tr>
                   </template>
-                  <tr v-for="v in order?.vouchers ?? []" :key="v.voucherNo">
+                  <tr v-for="(v, vi) in order?.vouchers ?? []" :key="`${v.voucherNo}-${vi}`">
                     <td>
-                      <div class="flex flex-wrap items-center gap-x-2 font-bold"><StatusChip status="DRAFT" label="Voucher" group="draft" /> {{ v.description }}</div>
-                      <div class="text-xs text-erp-muted">no. {{ v.voucherNo }}<template v-if="v.invoiceNo"> · used on {{ v.invoiceNo }}</template></div>
+                      <div class="flex flex-wrap items-center gap-x-2 font-bold"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /> {{ v.description }}</div>
+                      <div class="text-xs text-erp-muted">no. {{ v.voucherNo }}<template v-if="v.packageCode"> · off {{ v.packageCode }}</template><template v-if="v.invoiceNo"> · used on {{ v.invoiceNo }}</template></div>
                     </td>
                     <td class="erp-num">1</td>
                     <td colspan="3" />
@@ -1325,7 +1393,8 @@ const viewRows = computed<ViewRow[]>(() => {
           <div v-if="editable" class="flex gap-2">
             <button type="button" data-tour="action:add-item" class="erp-btn erp-btn-secondary" @click="openPicker"><Plus :size="14" aria-hidden="true" />Add item</button>
             <button type="button" data-tour="action:add-package" class="erp-btn erp-btn-secondary" @click="packagePickerOpen = true"><Gift :size="14" aria-hidden="true" />Add package</button>
-            <button type="button" data-tour="action:add-voucher" class="erp-btn erp-btn-secondary" :disabled="!form.lines.length" @click="addVoucher"><Ticket :size="14" aria-hidden="true" />Add voucher</button>
+            <button type="button" data-tour="action:add-voucher" class="erp-btn erp-btn-secondary" :disabled="!form.lines.length" @click="addVoucher('VOUCHER')"><Ticket :size="14" aria-hidden="true" />Add voucher</button>
+            <button v-if="salesFlow.voucherControl" type="button" class="erp-btn erp-btn-secondary" :disabled="!orderPackages.length" title="Cash rebates come off a package" @click="addVoucher('REBATE')"><Ticket :size="14" aria-hidden="true" />Add cash rebate</button>
           </div>
           <NoticeBanner v-if="order?.preOrder.isPreOrder" :kind="order.preOrder.stockArrived ? 'info' : 'warning'" data-tour="so:pre-order">
             <strong>{{ order.preOrder.label }}.</strong>
@@ -1498,6 +1567,7 @@ const viewRows = computed<ViewRow[]>(() => {
         <SideCard v-if="order?.payments && order.payments.released" data-tour="so:payments" title="Payments">
           <template #chip><StatusChip :status="order.payments.status" :label="order.payments.label" :group="PAYMENT_GROUP[order.payments.status]" /></template>
           <div class="flex flex-col text-[13px] erp-num">
+            <div v-if="Number(order.payments.cancelled ?? 0)" class="flex justify-between gap-3"><span class="text-erp-muted">Cancelled (cancel orders)</span><span>− {{ formatRm(order.payments.cancelled!) }}</span></div>
             <div class="flex justify-between gap-3"><span class="text-erp-muted">Verified</span><span>{{ formatRm(order.payments.verified) }}</span></div>
             <div v-if="Number(order.payments.waiting)" class="flex justify-between gap-3"><span class="text-erp-muted">Waiting for Account</span><span>{{ formatRm(order.payments.waiting) }}</span></div>
             <div class="flex justify-between gap-3 font-bold"><span>Still owed</span><span>{{ formatRm(order.payments.open) }}</span></div>

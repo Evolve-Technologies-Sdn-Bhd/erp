@@ -12,8 +12,18 @@ import App from './App.vue'
 import router from './router'
 import { applyTheme } from './composables/useTheme'
 import { installSelectMenus } from './components/erp/selectMenu'
+import { ApiError } from './api/http'
 
 applyTheme()
+
+/**
+ * A refusal from the API is shown as a toast by api/http.ts and then thrown, so a button's own code can react. A button
+ * that does not catch it would leave an "uncaught (in promise)" error behind (4 Dec 2026): the person has already seen
+ * the message, so it is not reported again.
+ */
+window.addEventListener('unhandledrejection', (event) => {
+  if (event.reason instanceof ApiError) event.preventDefault()
+})
 
 /**
  * PrimeVue for the heavy widgets (DataTable, Select, DatePicker, Dialog, Toast). Its primary colour points at

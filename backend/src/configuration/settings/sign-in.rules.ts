@@ -10,6 +10,11 @@ export interface SignInSettings {
   lockoutMinutes: number;
   /** Count failures per network address too (A14 "Count per"); off = per account only, for a shared office address. */
   lockoutPerAddress: boolean;
+  /**
+   * Failures from one network address that lock it (4 Dec 2026). Higher than the account's own limit: an office shares
+   * one address, so a few people mistyping must not lock everyone out, while someone trying many accounts still is.
+   */
+  lockoutAddressAttempts: number;
   /** SRS FR-SEC-065 */
   idleMinutes: number;
   /** How long a device stays signed in (rotating refresh token). */
@@ -30,6 +35,7 @@ export const SIGN_IN_DEFAULTS: Readonly<SignInSettings> = {
   lockoutAttempts: 5,
   lockoutMinutes: 15,
   lockoutPerAddress: true,
+  lockoutAddressAttempts: 30,
   idleMinutes: 30,
   refreshDays: 30,
   accessMinutes: 15,
@@ -63,9 +69,10 @@ export function readSignInSettings(rows: { key: string; value: unknown }[]): Sig
 }
 
 /** What the A14 form may set: whole numbers in sensible ranges, and two-factor roles that exist. */
-export const SETTING_LIMITS: Record<'passwordMinLength' | 'lockoutAttempts' | 'lockoutMinutes' | 'idleMinutes' | 'refreshDays' | 'linkMinutes', [number, number, string]> = {
+export const SETTING_LIMITS: Record<'passwordMinLength' | 'lockoutAttempts' | 'lockoutAddressAttempts' | 'lockoutMinutes' | 'idleMinutes' | 'refreshDays' | 'linkMinutes', [number, number, string]> = {
   passwordMinLength: [8, 64, 'Shortest password'],
   lockoutAttempts: [3, 20, 'Lock the account after'],
+  lockoutAddressAttempts: [5, 500, 'Lock a network address after'],
   lockoutMinutes: [1, 1440, 'Lock for'],
   idleMinutes: [5, 480, 'Sign out after no activity'],
   refreshDays: [1, 90, 'A device stays signed in'],
@@ -83,6 +90,9 @@ export function settingsErrors(s: SignInSettings, roleCodes: ReadonlySet<string>
   }
   if (!(PASSWORD_AGE_CHOICES as readonly (number | null)[]).includes(s.passwordMaxAgeDays)) errors.push({ field: 'passwordMaxAgeDays', message: 'Pick never, 90, 180 or 365 days.' });
   const unknown = s.twoFactorRoles.filter((r) => !roleCodes.has(r));
+  if (Number.isInteger(s.lockoutAddressAttempts) && Number.isInteger(s.lockoutAttempts) && s.lockoutAddressAttempts < s.lockoutAttempts) {
+    errors.push({ field: 'lockoutAddressAttempts', message: `A network address is shared by everyone in an office: lock it after at least as many wrong passwords as an account (${s.lockoutAttempts}).` });
+  }
   if (unknown.length) errors.push({ field: 'twoFactorRoles', message: `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a role' : 'are not roles'}.` });
   return errors;
 }
@@ -94,6 +104,7 @@ export const SETTING_LABELS: Record<keyof SignInSettings, string> = {
   lockoutAttempts: 'Lock after wrong passwords',
   lockoutMinutes: 'Lock for (minutes)',
   lockoutPerAddress: 'Count per network address too',
+  lockoutAddressAttempts: 'Lock a network address after wrong passwords',
   idleMinutes: 'Sign out after no activity (minutes)',
   refreshDays: 'A device stays signed in (days)',
   accessMinutes: 'Access token (minutes)',

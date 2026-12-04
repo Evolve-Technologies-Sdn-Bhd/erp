@@ -124,7 +124,7 @@ describe('Configuration (end to end)', () => {
       const res = await fetch(`${base}/core/reference/areas`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-dev-user': 'ADM', 'x-correlation-id': correlationId },
-        body: JSON.stringify({ name: 'Southern' }),
+        body: JSON.stringify({ name: 'Southern', code: 'STH' }),
       });
       expect(res.status).toBe(201);
       const rows = await api.prisma.sysActivity.findMany({ where: { tenantId: TENANT_ID, correlationId } });

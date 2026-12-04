@@ -20,7 +20,7 @@ const HIDDEN_WHEN_OFF: Record<keyof SalesFlowSwitches, string[]> = {
   installDateLater: [],
   agentsAddCustomers: [],
   fixedPrices: [],
-  voucherControl: ['vouchers'],
+  voucherControl: ['vouchers', 'cash-rebates'],
   priceRange: [],
   useReceipts: ['receipts', 'report-paid-orders'],
   reviseOrders: [],

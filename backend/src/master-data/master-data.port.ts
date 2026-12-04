@@ -20,6 +20,8 @@ export interface MdUser {
   department: string | null;
   /** "Store", "Admin" — shown next to the name on requests */
   jobTitle: string | null;
+  /** A sales agent's salesman group (Core's list, 3 Dec 2026); null when not set. */
+  salesGroup: string | null;
   isActive: boolean;
 }
 
@@ -219,6 +221,12 @@ export interface MasterDataPort {
   findCompanyOfBranch(tenantId: string, branchCode: string): Promise<MdCompany | null>;
   /** The active areas (Core's reference list), by name: where a customer is or an order's goods go (1 Dec 2026). */
   listAreas(tenantId: string): Promise<string[]>;
+  /** Customer Settings (C18) "Customers by area" is on: every customer needs an area, also one a salesperson adds (4 Dec 2026). */
+  customerAreaRequired(tenantId: string): Promise<boolean>;
+  /** Every area with its short code (3 Dec 2026), inactive ones too: a customer may still have one. */
+  listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]>;
+  /** The active salesman groups (Core's reference list), by name (3 Dec 2026). */
+  listSalesGroups(tenantId: string): Promise<string[]>;
   /** All suppliers, or only the given codes. */
   listSuppliers(tenantId: string, codes?: string[]): Promise<MdSupplier[]>;
   /** Active items that Purchase may buy. */

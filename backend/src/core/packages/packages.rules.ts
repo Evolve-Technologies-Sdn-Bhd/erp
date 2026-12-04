@@ -3,8 +3,8 @@ import type { FieldError } from '../../platform/http/errors';
 
 /** Package rules (C15, C16; CLAUDE.md → Phase 5). Pure functions, tested in packages.rules.spec.ts. */
 
-/** Capitals, digits, dashes and @ (codes kept from another system, like SET@2Y@FG), up to 30. */
-export const PACKAGE_CODE = /^[A-Z0-9][A-Z0-9@-]{1,29}$/;
+/** Like an item code since 3 Dec 2026: any characters, 1 to 30, no space at the start or end (CLEAN+@2Y@ALL-IN, SET@2Y@FG). */
+export const PACKAGE_CODE = /^\S(?:[^\r\n\t]{0,28}\S)?$/u;
 
 export const GIFT_RULES = ['NONE', 'ALWAYS', 'CHOOSE_ONE'] as const;
 export type GiftRule = (typeof GIFT_RULES)[number];

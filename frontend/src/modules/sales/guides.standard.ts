@@ -1,6 +1,7 @@
 import { account, addItem, admin, agent, approve, approveIt, askApproval, CUSTOMER, CUSTOMERS, deliveryOnly, INVOICE, newOrder, NEW_ORDER, openRequest, ORDER, ORDERS, pickCustomer, reject, release, salesManager, saveDraft, toOrders } from '@/tours/guide.sales'
 import { be, confirmText, openCore, openDoc, openFromHome, openModule, openPage, press, row, status } from '@/tours/guide.steps'
 import type { Guide, Tour, TourStep } from '@/tours/types'
+import { SHOW_CASH_SALES } from './features'
 
 /**
  * The standard Sales flow as guides: the Handbook's Sales journeys A–M, step for step (dev mode). Amounts are left to
@@ -609,4 +610,4 @@ const REPORTS: Tour = {
   ],
 }
 
-export const SALES_STANDARD_GUIDES: Tour[] = [ENQUIRY_TO_ORDER, QUOTATION_APPROVAL, OVER_LIMIT, PART_DELIVERY, INVOICE_APPROVALS, CANCEL_BALANCE, DEPOSIT, SALES_RETURN, DEBIT, CASH, BUY_TO_ORDER, FLOW_AND_POLICIES, REPORTS]
+export const SALES_STANDARD_GUIDES: Tour[] = [ENQUIRY_TO_ORDER, QUOTATION_APPROVAL, OVER_LIMIT, PART_DELIVERY, INVOICE_APPROVALS, CANCEL_BALANCE, DEPOSIT, SALES_RETURN, DEBIT, ...(SHOW_CASH_SALES ? [CASH] : []), BUY_TO_ORDER, FLOW_AND_POLICIES, REPORTS]

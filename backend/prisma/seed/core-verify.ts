@@ -89,11 +89,11 @@ export async function verifyCoreSeed(ctx: SeedCtx): Promise<Check[]> {
   const noEdit = { has: () => false } as never;
   const taxes10 = await new TaxCodesQuery(prisma as PrismaService, undefined as never, undefined as never, noEdit, clock).list(viewer);
   expect('Tax codes (rate · items buying · selling)', 'EXEMPT 0% · 6 · 0, SST10 10% · 31 · 17, SVC8 8% · 2 · 1', taxes10.codes.map((c) => `${c.code} ${c.rate} · ${c.buying} · ${c.selling}`).join(', '));
-  const reference = await new ReferenceQuery(prisma as PrismaService, noEdit).lists(viewer);
+  const reference = await new ReferenceQuery(prisma as PrismaService, noEdit, new PrismaMasterDataAdapter(prisma as PrismaService, clock)).lists(viewer);
   expect(
     'Reference lists (C12 tabs · Seating · 30 days)',
-    // The fifth tab, package categories (phase 5), starts empty.
-    '19 · 6 · 2 · 2 · 0 · 6 items · 6 customers · 10 suppliers',
+    // The fifth and sixth tabs, package categories (phase 5) and salesman groups (3 Dec 2026), start empty.
+    '19 · 6 · 2 · 2 · 0 · 0 · 6 items · 6 customers · 10 suppliers',
     [...Object.values(reference.lists).map((l) => l.length), reference.lists['item-groups'].find((e) => e.name === 'Seating')?.usedBy, reference.lists['credit-terms'].find((e) => e.days === 30)?.usedBy].join(' · '),
   );
   const stores = await new WarehousesQuery(prisma as PrismaService, undefined as never, undefined as never, noEdit, new PrismaMasterDataAdapter(prisma as PrismaService, clock)).list(viewer);

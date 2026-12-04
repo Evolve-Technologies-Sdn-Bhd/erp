@@ -88,6 +88,8 @@ export interface OrderListItem {
   customerName: string
   isBuyToOrder: boolean
   agentName: string
+  /** The agent's salesman group the order kept (3 Dec 2026) */
+  salesGroup: string | null
   /** Phase 5: "Pre-order · waiting for stock" or "· stock arrived"; null for other orders. */
   preOrder: { label: string; stockArrived: boolean } | null
   /** Sales Type (1 Dec 2026): name and chip colour; null when the order has none. */
@@ -163,7 +165,12 @@ export interface OrderVoucher {
   taxAmount: string
   /** The invoice that used it (orders only). */
   invoiceNo?: string | null
+  /** VOUCHER or REBATE (a cash rebate), and the package it comes off (3 Dec 2026) */
+  kind?: VoucherKind
+  packageCode?: string | null
 }
+
+export type VoucherKind = 'VOUCHER' | 'REBATE'
 
 /** The package a line belongs to: lines of one package share its group. */
 export interface OrderLinePackage {
@@ -186,6 +193,14 @@ export interface VoucherOption {
   validUntil: string | null
   /** Orders that may still use it; null for no limit. */
   left: number | null
+  kind: VoucherKind
+  /** Limits (3 Dec 2026); null for none */
+  areaCodes: string[] | null
+  branchCodes: string[] | null
+  packageCodes: string[] | null
+  /** False with why when this order cannot take it (shown greyed out) */
+  usable: boolean
+  why: string | null
 }
 
 /** S37 · a voucher on the list (phase 5). */
@@ -223,6 +238,10 @@ export interface VoucherRow {
   statusLabel: string
   version: number
   allowedActions: ('edit' | 'end' | 'delete')[]
+  kind: VoucherKind
+  areaCodes: string[] | null
+  branchCodes: string[] | null
+  packageCodes: string[] | null
 }
 export interface VoucherInput {
   voucherNo: string
@@ -231,6 +250,10 @@ export interface VoucherInput {
   validFrom: string
   validUntil: string | null
   maxUses: number | null
+  kind?: VoucherKind
+  areaCodes: string[] | null
+  branchCodes: string[] | null
+  packageCodes: string[] | null
   version?: number
 }
 
@@ -286,6 +309,8 @@ export interface OrderDetail {
   contactName: string | null
   branch: { code: string; name: string }
   agent: { code: string; name: string }
+  /** The agent's salesman group the order kept (3 Dec 2026) */
+  salesGroup: string | null
   warehouseCode: string
   deliveryWantedBy: string | null
   promisedDate: string | null
@@ -311,6 +336,9 @@ export interface OrderDetail {
   fieldOrderForm: boolean
   deliveryAtBooking: boolean
   installDate2: string | null
+  /** MORNING or AFTERNOON for each preferred date (3 Dec 2026) */
+  installPeriod?: 'MORNING' | 'AFTERNOON' | null
+  installPeriod2?: 'MORNING' | 'AFTERNOON' | null
   deliveryArea: string | null
   salesTypeCode: string | null
   salesType: SalesTypeChip | null
@@ -1526,7 +1554,10 @@ export interface ReceiptInput {
 export interface OrderPayments {
   status: OrderPaymentStatus
   label: string
+  /** What is left to pay after cancel orders (4 Dec 2026) */
   total: string
+  /** What cancel orders took off the order */
+  cancelled?: string
   verified: string
   waiting: string
   open: string
@@ -1556,6 +1587,8 @@ export interface NewCustomerInput {
   name: string
   phone: string
   address: string
+  /** Core's area by name (4 Dec 2026); required when Customer Settings keep customers by area */
+  area?: string | null
   email: string | null
   idNumber: string | null
 }
@@ -1655,6 +1688,8 @@ export interface ReportFilterOptions {
   branches: { code: string; name: string }[]
   agents: { code: string; name: string }[]
   groups: string[]
+  /** Core's active salesman groups (3 Dec 2026) */
+  salesGroups: string[]
 }
 
 export interface SalesByItemReport {
@@ -1809,7 +1844,9 @@ export interface PaidOrdersReport {
   periods: string[]
   kpis: { paid: { count: number; beforeTax: string; total: string }; agents: { count: number }; deposit: { count: number; amount: string }; unpaid: { count: number; amount: string } }
   byAgent: { agentCode: string; agentName: string; count: number; beforeTax: string; total: string }[]
-  rows: { id: string; docNo: string; docDate: string; paidOn: string; customerName: string; agentCode: string; agentName: string; branchCode: string; beforeTax: string; total: string }[]
+  /** Per salesman group the orders kept (3 Dec 2026); null is "No group" */
+  byGroup: { salesGroup: string | null; count: number; beforeTax: string; total: string }[]
+  rows: { id: string; docNo: string; docDate: string; paidOn: string; customerName: string; agentCode: string; agentName: string; salesGroup: string | null; branchCode: string; beforeTax: string; total: string }[]
   totals: { beforeTax: string; total: string }
   filters: ReportFilterOptions
   footnote: string

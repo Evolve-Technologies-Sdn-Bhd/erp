@@ -27,6 +27,11 @@ export class ReportFilterDto extends ReportScopeDto {
   period?: string;
 }
 
+/** Fully paid orders: also by the salesman group the orders kept (3 Dec 2026). */
+export class PaidOrdersFilterDto extends ReportFilterDto {
+  @IsOptional() @IsString() @MaxLength(50) salesGroup?: string;
+}
+
 export class ItemReportFilterDto extends ReportFilterDto {
   @IsOptional() @IsString() @MaxLength(60) itemGroup?: string;
 }
@@ -106,7 +111,7 @@ export class SalesReportsController {
   /** Phase 5: only fully paid orders earn commission. */
   @Get('paid-orders')
   @RequirePermission(P.VIEW)
-  paidOrdersReport(@CurrentContext() ctx: RequestContext, @Query() query: ReportFilterDto) {
+  paidOrdersReport(@CurrentContext() ctx: RequestContext, @Query() query: PaidOrdersFilterDto) {
     return this.paidOrders.report(ctx, query);
   }
 

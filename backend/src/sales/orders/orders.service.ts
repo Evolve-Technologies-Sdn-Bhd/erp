@@ -1,4 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SalesMailService } from '../shared/sales-mail.service';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma } from '@prisma/client';
 import { STOCK_PORT, type StockPort } from '../../integration/integration.ports';
 import { isCountedStock, MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
@@ -29,7 +31,7 @@ import { deliveryAreaFields, installationErrors, installationFields, jobCategory
 import { OrdersQuery, type OrderWithLines } from './orders.query';
 import { headerData, snapshotOf, type RevisionSnapshot } from './revision.snapshot';
 import { preOrderActivity, preOrderAtRelease } from './pre-order.rules';
-import { fieldOrderDate, salesTypeRefusal, secondDateErrors } from './field-order.rules';
+import { fieldOrderDate, salesTypeRefusal, secondDateErrors, periodErrors } from './field-order.rules';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -45,6 +47,7 @@ type PricedLine = { itemCode: string; unitPrice: Prisma.Decimal | string; discou
 export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: OrdersQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -57,6 +60,7 @@ export class OrdersService {
     private readonly heldStock: HeldStock,
     private readonly vouchers: VouchersService,
     private readonly priceRules: PriceRules,
+    private readonly mail: SalesMailService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
     @Inject(STOCK_PORT) private readonly stock: StockPort,
   ) {}
@@ -80,11 +84,12 @@ export class OrdersService {
     const customer = await this.docs.activeCustomer(ctx, dto.customerCode);
     const branchCode = this.docs.branchFor(ctx, customer);
     const lines = await this.buildLines(ctx, customer, branchCode, docDate, dto.lines, quoted);
-    const priced = await this.withVouchers(ctx.tenantId, lines.lines, await this.vouchers.forOrder(ctx, dto.vouchers ?? [], docDate, null));
+    const facts = await this.vouchers.orderFacts(ctx.tenantId, { branchCode, customerCode: customer.code, deliveryArea: dto.deliveryArea, packageCodes: lines.lines.map((l) => l.packageCode) });
+    const priced = await this.withVouchers(ctx.tenantId, lines.lines, await this.vouchers.forOrder(ctx, dto.vouchers ?? [], docDate, null, facts));
     const built = { ...lines, totals: priced.totals, vouchers: priced.vouchers };
     const credit = await this.credit.check(ctx.tenantId, { customer, docType: CREDIT_DOC.SALES_ORDER, thisDocument: toMoney(built.totals.total), branchCode });
     const install = await this.installation(ctx.tenantId, docDate, { option: dto.installOption, date: dto.installDate, postcode: dto.deliveryPostcode, state: dto.deliveryState, siteType: dto.siteType, jobCategory: dto.jobCategory });
-    const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, null);
+    const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, installPeriod: dto.installPeriod, installPeriod2: dto.installPeriod2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, null);
     const warehouseCode = await this.docs.warehouseFor(ctx, branchCode);
     const agent = await this.docs.agentFor(ctx, customer);
     return { dto, docDate, customer, branchCode, built, credit, warehouseCode, agent, install, extra };
@@ -99,18 +104,20 @@ export class OrdersService {
   ): Promise<{ id: string; docNo: string }> {
     const { dto, docDate, customer, branchCode, built, credit, warehouseCode, install, extra } = prepared;
     const agent = source.agent ?? prepared.agent;
-    const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.ORDER, { date: docDate, branchCode });
+    // The agent's salesman group as it is now (3 Dec 2026): the order keeps it if the agent later moves to another group.
+    const salesGroup = (await this.masterData.findUserByCode(ctx.tenantId, agent.code))?.salesGroup ?? null;
+    const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.ORDER, { date: docDate, branchCode, areaCode: this.areas.of(ctx.tenantId, customer.code, extra.deliveryArea) });
     const order = await tx.salSalesOrder.create({
       data: {
         tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode, orderTypeCode: dto.orderTypeCode ?? (built.anyBuyToOrder ? 'BTO' : 'STD'),
         customerId: customer.id, customerCode: customer.code, customerName: customer.name, contactName: dto.contactName?.trim() || customer.contactName,
-        agentCode: agent.code, agentName: agent.name, warehouseCode, deliveryWantedBy: dto.deliveryWantedBy ? day(dto.deliveryWantedBy) : null,
+        agentCode: agent.code, agentName: agent.name, salesGroup, warehouseCode, deliveryWantedBy: dto.deliveryWantedBy ? day(dto.deliveryWantedBy) : null,
         currency: 'MYR', taxMode: 'EXCLUSIVE', creditTermDays: customer.creditTermDays, priceListCode: customer.priceListCode,
         customerPoRef: dto.customerPoRef?.trim() || null, project: dto.project?.trim() || null,
         deliveryAddress: dto.deliveryAddress?.trim() || customer.deliveryAddress, remarks: dto.remarks?.trim() || null,
         installOption: install.installOption, installDate: install.installDate ? day(install.installDate) : null, siteType: install.siteType, jobCategory: install.jobCategory,
         deliveryPostcode: install.deliveryPostcode, deliveryState: install.deliveryState,
-        installDate2: extra.installDate2 ? day(extra.installDate2) : null, deliveryArea: extra.deliveryArea, salesTypeCode: extra.salesTypeCode,
+        installDate2: extra.installDate2 ? day(extra.installDate2) : null, installPeriod: extra.installPeriod, installPeriod2: extra.installPeriod2, deliveryArea: extra.deliveryArea, salesTypeCode: extra.salesTypeCode,
         contactPhone: dto.contactPhone?.trim() || null, billingName: dto.billingName?.trim() || null, billingAddress: dto.billingAddress?.trim() || null,
         paymentMode: dto.paymentMode || null, paymentMethod: dto.paymentMethod || null,
         quotationId: source.quotationId ?? null, quotationNo: source.quotationNo ?? null, enquiryNo: source.enquiryNo ?? null,
@@ -144,16 +151,19 @@ export class OrdersService {
     const branchCode = customerChanged ? this.docs.branchFor(ctx, customer) : order.branchCode;
     const built = dto.lines ? await this.buildLines(ctx, customer, branchCode, docDate, dto.lines, order.lines) : null;
     // New lines or vouchers price the vouchers again: they lower the tax of the lines they are on (phase 5).
+    const facts = dto.vouchers
+      ? await this.vouchers.orderFacts(ctx.tenantId, { branchCode, customerCode: customer.code, deliveryArea: dto.deliveryArea !== undefined ? dto.deliveryArea : order.deliveryArea, packageCodes: (built?.lines ?? order.lines).map((l) => l.packageCode) })
+      : null;
     const priced = built || dto.vouchers
-      ? await this.withVouchers(ctx.tenantId, built?.lines ?? order.lines, dto.vouchers ? await this.vouchers.forOrder(ctx, dto.vouchers, docDate, order) : order.vouchers.map((v) => ({ voucherNo: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode })))
+      ? await this.withVouchers(ctx.tenantId, built?.lines ?? order.lines, dto.vouchers && facts ? await this.vouchers.forOrder(ctx, dto.vouchers, docDate, order, facts) : order.vouchers.map((v) => ({ voucherNo: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode, kind: v.kind, packageCode: v.packageCode })))
       : null;
     // A new customer brings their own address: the postcode and state go with it unless typed again.
     const install = await this.installation(
       ctx.tenantId, docDate, { option: dto.installOption, date: dto.installDate, postcode: dto.deliveryPostcode, state: dto.deliveryState, siteType: dto.siteType, jobCategory: dto.jobCategory },
       { option: order.installOption, date: order.installDate ? iso(order.installDate) : null, siteType: order.siteType, jobCategory: order.jobCategory, ...(customerChanged && dto.deliveryAddress === undefined ? { postcode: null, state: null } : { postcode: order.deliveryPostcode, state: order.deliveryState }) },
     );
-    const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, {
-      installDate2: order.installDate2 ? iso(order.installDate2) : null, deliveryArea: order.deliveryArea, salesTypeCode: order.salesTypeCode,
+    const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, installPeriod: dto.installPeriod, installPeriod2: dto.installPeriod2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, {
+      installDate2: order.installDate2 ? iso(order.installDate2) : null, installPeriod: order.installPeriod, installPeriod2: order.installPeriod2, deliveryArea: order.deliveryArea, salesTypeCode: order.salesTypeCode,
     });
     const total = priced ? priced.totals.total : order.total;
     const credit = await this.credit.check(ctx.tenantId, { customer, docType: CREDIT_DOC.SALES_ORDER, thisDocument: toMoney(total), branchCode, excludeOrderId: order.id });
@@ -174,7 +184,7 @@ export class OrdersService {
         ...(dto.remarks !== undefined && { remarks: dto.remarks.trim() || null }),
         installOption: install.installOption, installDate: install.installDate ? day(install.installDate) : null, siteType: install.siteType, jobCategory: install.jobCategory,
         deliveryPostcode: install.deliveryPostcode, deliveryState: install.deliveryState,
-        installDate2: extra.installDate2 ? day(extra.installDate2) : null, deliveryArea: extra.deliveryArea, salesTypeCode: extra.salesTypeCode,
+        installDate2: extra.installDate2 ? day(extra.installDate2) : null, installPeriod: extra.installPeriod, installPeriod2: extra.installPeriod2, deliveryArea: extra.deliveryArea, salesTypeCode: extra.salesTypeCode,
         // Phase 5: left out on a save, each stays; empty clears it.
         ...(dto.contactPhone !== undefined && { contactPhone: dto.contactPhone?.trim() || null }),
         ...(dto.billingName !== undefined && { billingName: dto.billingName?.trim() || null }),
@@ -340,6 +350,8 @@ export class OrdersService {
     await this.prisma.$transaction(async (tx) => {
       // A revision goes out again under the same number; the order keeps its first release (phase 5).
       const first = !order.releasedAt;
+      // Vouchers from the list (4 Dec 2026): a draft does not hold one, so its uses are counted again now, under a lock.
+      await this.vouchers.checkAtRelease(tx, ctx.tenantId, order.id, order.vouchers);
       await this.bump(tx, ctx, order.id, version, {
         installAfterStock: install.afterStock, revisingSince: null, isPreOrder: pre.isPreOrder, preOrderShort: pre.note,
         status: 'RELEASED', ...(first && { releasedAt: now, releasedByCode: ctx.user.code, releasedByName: ctx.user.name }),
@@ -359,16 +371,16 @@ export class OrdersService {
         name: SAL_EVENT.ORDER_RELEASED, aggregateType: SAL_ENTITY.ORDER, aggregateId: order.id,
         payload: {
           soNo: order.docNo, revision: order.revisionNo, docDate: iso(order.docDate), branchCode: order.branchCode, customerCode: customer.code, customerName: customer.name,
-          agentCode: order.agentCode, agentName: order.agentName,
+          agentCode: order.agentCode, agentName: order.agentName, salesGroup: order.salesGroup,
           contactName: order.contactName, contactPhone: order.contactPhone, deliveryAddress: order.deliveryAddress, deliveryPostcode: order.deliveryPostcode, deliveryState: order.deliveryState,
           total: toMoney(order.total), deliveryWantedBy: order.deliveryWantedBy ? iso(order.deliveryWantedBy) : null, warehouseCode: order.warehouseCode,
           salesType: order.salesTypeCode, deliveryArea: order.deliveryArea,
           lines: order.lines.map((l) => ({ lineNo: l.lineNo, itemCode: l.itemCode, uomCode: l.uomCode, qty: toQty(l.orderedQty), isBuyToOrder: l.isBuyToOrder, lineKind: l.lineKind, packageCode: l.packageCode })),
           preOrder: pre.isPreOrder,
           installation: order.installOption
-            ? { option: order.installOption, preferredDate: order.installDate ? iso(order.installDate) : null, preferredDate2: order.installDate2 ? iso(order.installDate2) : null, afterStock: install.afterStock, siteType: order.siteType, category: order.jobCategory }
+            ? { option: order.installOption, preferredDate: order.installDate ? iso(order.installDate) : null, preferredDate2: order.installDate2 ? iso(order.installDate2) : null, period: order.installPeriod, period2: order.installPeriod2, afterStock: install.afterStock, siteType: order.siteType, category: order.jobCategory }
             : null,
-          vouchers: order.vouchers.map((v) => ({ voucherNo: v.voucherNo, amount: toMoney(v.amount), taxCode: v.taxCode, taxAmount: toMoney(v.taxAmount) })),
+          vouchers: order.vouchers.map((v) => ({ voucherNo: v.voucherNo, amount: toMoney(v.amount), taxCode: v.taxCode, taxAmount: toMoney(v.taxAmount), kind: v.kind, packageCode: v.packageCode })),
         },
       }]);
     });
@@ -467,14 +479,20 @@ export class OrdersService {
     tenantId: string,
     docDate: string,
     install: { installOption: string | null; installDate: string | null },
-    input: { installDate2?: string | null; deliveryArea?: string | null; salesTypeCode?: string | null },
-    current: { installDate2: string | null; deliveryArea: string | null; salesTypeCode: string | null } | null,
+    input: { installDate2?: string | null; installPeriod?: string | null; installPeriod2?: string | null; deliveryArea?: string | null; salesTypeCode?: string | null },
+    current: { installDate2: string | null; installPeriod: string | null; installPeriod2: string | null; deliveryArea: string | null; salesTypeCode: string | null } | null,
   ) {
     const pick = (sent: string | null | undefined, kept: string | null | undefined) => (sent === undefined ? (kept ?? null) : sent || null);
     const installDate2 = install.installOption === 'INSTALLATION' ? pick(input.installDate2, current?.installDate2) : null;
     const deliveryArea = pick(input.deliveryArea === undefined ? undefined : (input.deliveryArea?.trim() ?? null), current?.deliveryArea);
     const salesTypeCode = pick(input.salesTypeCode === undefined ? undefined : (input.salesTypeCode?.trim().toUpperCase() ?? null), current?.salesTypeCode);
-    const errors = secondDateErrors({ installOption: install.installOption, date1: install.installDate, date2: installDate2, docDate });
+    const installing = install.installOption === 'INSTALLATION';
+    const installPeriod = installing && install.installDate ? pick(input.installPeriod, current?.installPeriod) : null;
+    const installPeriod2 = installing && installDate2 ? pick(input.installPeriod2, current?.installPeriod2) : null;
+    const errors = [
+      ...secondDateErrors({ installOption: install.installOption, date1: install.installDate, date2: installDate2, docDate }),
+      ...periodErrors({ installOption: install.installOption, date1: install.installDate, period1: input.installPeriod || null, date2: installDate2, period2: input.installPeriod2 || null }),
+    ];
     if (deliveryArea && deliveryArea !== current?.deliveryArea && !(await this.masterData.listAreas(tenantId)).includes(deliveryArea)) {
       errors.push({ field: 'deliveryArea', message: 'Pick the delivery area from the list.' });
     }
@@ -482,7 +500,7 @@ export class OrdersService {
       errors.push({ field: 'salesTypeCode', message: 'Pick the sales type from the list.' });
     }
     if (errors.length) throw new ValidationFailedError(errors);
-    return { installDate2, deliveryArea, salesTypeCode };
+    return { installDate2, installPeriod, installPeriod2, deliveryArea, salesTypeCode };
   }
 
   /** Prices the order's vouchers against its lines and works out the totals with them (phase 5, F1 part 4). */
@@ -517,6 +535,28 @@ export class OrdersService {
     }
   }
 
+
+  /**
+   * Emails a released order to the customer (3 Dec 2026, the client's feedback): the Order confirmation template, from
+   * the company's address for orders (Configuration › Email Sending). Logged until the mail service is connected.
+   */
+  async email(ctx: RequestContext, id: string) {
+    const order = await this.query.load(ctx.tenantId, id);
+    this.require(await this.actionsFor(ctx, order), 'email', 'Release the order before emailing it.');
+    const customer = await this.masterData.findCustomer(ctx.tenantId, order.customerCode);
+    if (!customer?.email) throw new BusinessRuleError('NO_EMAIL', `${order.customerName} has no email address in Master Data.`);
+    const agent = await this.masterData.findUserByCode(ctx.tenantId, order.agentCode);
+    const sent = await this.prisma.$transaction(async (tx) => {
+      const r = await this.mail.send(tx, ctx, {
+        templateKey: 'ORDER_CONFIRMATION', entityType: SAL_ENTITY.ORDER, entityId: order.id, docNo: order.docNo, to: customer.email!, agentEmail: agent?.email, branchCode: order.branchCode,
+        vars: { 'contact.name': order.contactName ?? customer.name, 'document.number': order.docNo, 'document.total': toMoney(order.total), 'document.customer_ref': order.customerPoRef ?? '—', 'agent.name': order.agentName, 'agent.phone': '' },
+      });
+      if (!r) throw new BusinessRuleError('TEMPLATE_OFF', 'The Order confirmation email is switched off in Email Templates.');
+      await this.log(tx, ctx, order.id, order.docNo, 'emailed', `Emailed to ${customer.email}${r.from ? ` from ${r.from}` : ''}`);
+      return r;
+    });
+    return { sentTo: customer.email, from: sent.from };
+  }
 
   private async actionsFor(ctx: RequestContext, order: OrderWithLines) {
     return this.query.actionsWithRevision(ctx, order, await this.query.liveCredit(ctx, order), (await this.query.priceCheck(ctx.tenantId, order)).needs);

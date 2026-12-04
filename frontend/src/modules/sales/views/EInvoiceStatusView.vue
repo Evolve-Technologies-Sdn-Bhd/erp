@@ -12,6 +12,7 @@ import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
 import { formatDayMonth, formatMonthName, formatMonthYear, formatRm } from '@/utils/format'
 import { salesReportsApi } from '../api/sales'
+import { SHOW_CASH_SALES } from '../features'
 import type { EInvoiceState } from '../types'
 
 /** S05 · e-Invoice status (SRS FR-EIV-010): every document that needs an LHDN e-Invoice, and where it stands. */
@@ -22,7 +23,7 @@ const TYPES = [
   { value: 'invoice', label: 'Invoices' },
   { value: 'debit-note', label: 'Debit notes' },
   { value: 'credit-note', label: 'Credit notes' },
-  { value: 'cash-sale', label: 'Cash sales' },
+  ...(SHOW_CASH_SALES ? [{ value: 'cash-sale', label: 'Cash sales' }] : []),
 ]
 const SHOW = [
   { value: '', label: 'Waiting for LHDN' },
@@ -67,7 +68,7 @@ function exportCsv() {
     <FilterSelect label="Show" :model-value="filters.show ?? ''" :options="SHOW" @update:model-value="setFilter('show', $event)" />
   </div>
 
-  <div class="grid grid-cols-4 gap-4 max-lg:not-print:grid-cols-2">
+  <div class="grid gap-4 max-lg:not-print:grid-cols-2" :class="SHOW_CASH_SALES ? 'grid-cols-4' : 'grid-cols-3'">
     <KpiCard
       label="Waiting for LHDN"
       tone="warning"
@@ -84,6 +85,7 @@ function exportCsv() {
       :loading="loading && !report"
     />
     <KpiCard
+      v-if="SHOW_CASH_SALES"
       label="Consolidated e-Invoice"
       :value="report?.kpis.consolidated ? plural(report.kpis.consolidated.count, 'cash sale', 'cash sales') : '—'"
       :sub="report?.kpis.consolidated ? `${formatMonthName(report.kpis.consolidated.month)} · ${formatRm(report.kpis.consolidated.amount)} · due ${formatDayMonth(report.kpis.consolidated.due)}` : 'No cash sales'"
@@ -118,7 +120,7 @@ function exportCsv() {
     </div>
   </section>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
+  <section v-if="report && SHOW_CASH_SALES" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
     <h2 class="m-0 text-[15px] font-bold">Consolidated e-Invoices for cash sales</h2>
     <table class="erp-table">
       <thead><tr><th>Month</th><th class="num">Cash sales</th><th class="num">Amount (RM)</th><th>Due</th><th>e-Invoice</th></tr></thead>

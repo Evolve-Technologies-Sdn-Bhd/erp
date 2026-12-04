@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EMAIL_SENDERS_KEY, readSenders, resolveSender } from '../../platform/mail/mail-sender.rules';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { PermissionRegistry } from '../../platform/context/permission.registry';
 import type { RequestContext } from '../../platform/context/request-context';
@@ -371,6 +372,8 @@ export class SettingsService {
     if (!t) throw new NotFoundError('Email template');
     const tenant = await this.prisma.sysTenant.findUnique({ where: { id: tenantId }, select: { name: true } });
     const vars = sampleValues({ name: ctx.user.name, email: ctx.user.email }, tenant?.name ?? '');
+    const setting = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: EMAIL_SENDERS_KEY } } });
+    const sender = resolveSender(readSenders(setting?.value), `PURCHASE_${t.key}`, ctx.branchCode);
     await this.prisma.sysEmailLog.create({
       data: {
         tenantId,
@@ -380,6 +383,8 @@ export class SettingsService {
         templateKey: t.key,
         toAddress: ctx.user.email,
         ccAddress: null,
+        fromAddress: sender.from,
+        replyTo: sender.replyTo,
         subject: `[Test] ${renderTemplate(t.subject, vars)}`,
         body: renderTemplate(t.body, vars),
         sentByCode: ctx.user.code,

@@ -4,10 +4,10 @@ interface Settings { namesInCapitals: boolean; malaysianPhones: boolean; simpleC
 interface Customer { id: string; code: string; name: string; phone: string | null; branchCode: string; area: string | null; priceListCode: string; creditTermDays: number; creditLimit: string | null; overdueLimit: string | null; creditScope: string | null; version: number; activity: { message: string }[] }
 
 /**
- * Customer Settings (C18, a client's customer slides, 30 Nov 2026) and item code prefixes per item group. With
+ * Customer Settings (C18, a client's customer slides, 30 Nov 2026), area codes and salesman groups (3 Dec 2026). With
  * everything off Core is unchanged (the other Core tests); here every setting is on.
  */
-describe('Core: Customer Settings and item code prefixes (end to end)', () => {
+describe('Core: Customer Settings, area codes and salesman groups (end to end)', () => {
   let api: Api;
   let settings: Settings;
 
@@ -34,7 +34,7 @@ describe('Core: Customer Settings and item code prefixes (end to end)', () => {
     const on = { namesInCapitals: true, malaysianPhones: true, simpleCredit: true, areaNotBranch: true, newCreditTermDays: 7, newCreditLimit: '10000', version: 0 };
     expect(await api.call('PUT', 'core/settings/customers', 'ADM', on)).toMatchObject({ status: 400, body: { errors: [{ field: 'newCreditTermDays' }] } });
     expect((await api.call('POST', 'core/reference/credit-terms', 'ADM', { name: 'OPEN A/C 7 DAYS', days: 7 })).status).toBe(201);
-    if (!(await api.prisma.mdmArea.findFirst({ where: { name: 'Johor' } }))) expect((await api.call('POST', 'core/reference/areas', 'ADM', { name: 'Johor' })).status).toBe(201);
+    if (!(await api.prisma.mdmArea.findFirst({ where: { name: 'Johor' } }))) expect((await api.call('POST', 'core/reference/areas', 'ADM', { name: 'Johor', code: 'JH' })).status).toBe(201);
     const saved = await api.call<Settings>('PUT', 'core/settings/customers', 'ADM', on);
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({ namesInCapitals: true, newCreditTermDays: 7, newCreditLimit: '10000.00', version: 1, allowedActions: ['edit'] });
@@ -77,20 +77,44 @@ describe('Core: Customer Settings and item code prefixes (end to end)', () => {
 
   it('gives a customer a salesperson adds on an order the company’s new-customer credit', async () => {
     expect((await api.call('PUT', 'sales/settings/sales-flow', 'ADM', { useEnquiries: true, officeDraftsQuotations: true, askInstallation: false, agentsAddCustomers: true })).status).toBe(200);
-    const r = await api.call<{ code: string; creditTermDays: number; creditLimit: string | null }>('POST', 'sales/customers', 'AR', { name: 'Tan Mei Ling', phone: '012-777 8888', address: '12 Jalan Mawar, 81200 Johor Bahru' });
+    const typed = { name: 'Tan Mei Ling', phone: '012-777 8888', address: '12 Jalan Mawar, 81200 Johor Bahru' };
+    // Customers by area (4 Dec 2026): the salesperson picks the customer's area, next to the field when missing.
+    expect(await api.get<{ customerRequired: boolean }>('sales/lookups/areas')).toMatchObject({ customerRequired: true });
+    expect(await api.call('POST', 'sales/customers', 'AR', typed)).toMatchObject({ status: 400, body: { errors: [{ field: 'area', message: "Pick the customer's area." }] } });
+    expect(await api.call('POST', 'sales/customers', 'AR', { ...typed, area: 'Nowhere' })).toMatchObject({ status: 400, body: { errors: [{ field: 'area', message: 'Pick the area from the list.' }] } });
+    const r = await api.call<{ code: string; creditTermDays: number; creditLimit: string | null }>('POST', 'sales/customers', 'AR', { ...typed, area: 'Johor' });
     expect(r.status).toBe(201);
     const row = await api.prisma.mdmCustomer.findFirstOrThrow({ where: { code: r.body.code } });
-    expect(row).toMatchObject({ name: 'TAN MEI LING', phone: '+60127778888', creditTermDays: 7, branchCode: 'HQ' });
+    expect(row).toMatchObject({ name: 'TAN MEI LING', phone: '+60127778888', creditTermDays: 7, branchCode: 'HQ', area: 'Johor' });
     expect(row.creditLimit?.toNumber()).toBe(10000);
   });
 
-  it('starts a new item’s code with its group’s prefix', async () => {
-    const groups = await api.get<{ lists: { 'item-groups': { id: string; name: string; version: number; codePrefix: string | null }[] } }>('core/reference');
-    const group = groups.lists['item-groups'][0]!;
-    expect(await api.call('PATCH', `core/reference/item-groups/${group.id}`, 'ADM', { name: group.name, codePrefix: 'od uf', isActive: true, version: group.version })).toMatchObject({ status: 400 });
-    const saved = await api.call<{ lists: { 'item-groups': { name: string; codePrefix: string | null }[] } }>('PATCH', `core/reference/item-groups/${group.id}`, 'ADM', { name: group.name, codePrefix: 'od-fl', isActive: true, version: group.version });
-    expect(saved.body.lists['item-groups'].find((g) => g.name === group.name)?.codePrefix).toBe('OD-FL');
-    const form = await api.get<{ itemGroupPrefixes: Record<string, string> }>('core/lookups/item-form');
-    expect(form.itemGroupPrefixes[group.name]).toBe('OD-FL');
+  it('gives every area a short code for document numbers, one per company (3 Dec 2026)', async () => {
+    expect(await api.call('POST', 'core/reference/areas', 'ADM', { name: 'Kuala Lumpur' })).toMatchObject({ status: 400, body: { errors: [{ field: 'code' }] } });
+    expect(await api.call('POST', 'core/reference/areas', 'ADM', { name: 'Kuala Lumpur', code: 'k l' })).toMatchObject({ status: 400, body: { errors: [{ field: 'code' }] } });
+    const saved = await api.call<{ lists: { areas: { id: string; name: string; code: string | null; version: number }[] } }>('POST', 'core/reference/areas', 'ADM', { name: 'Kuala Lumpur', code: 'kl' });
+    expect(saved.status).toBe(201);
+    const kl = saved.body.lists.areas.find((a) => a.name === 'Kuala Lumpur')!;
+    expect(kl.code).toBe('KL');
+    expect(await api.call('POST', 'core/reference/areas', 'ADM', { name: 'Klang Valley', code: 'KL' })).toMatchObject({ status: 400, body: { errors: [{ field: 'code', message: 'KL is already the code of “Kuala Lumpur”.' }] } });
+    const renamed = await api.call<{ lists: { areas: { name: string; code: string | null }[] } }>('PATCH', `core/reference/areas/${kl.id}`, 'ADM', { name: 'Kuala Lumpur', code: 'KUL', isActive: true, version: kl.version });
+    expect(renamed.body.lists.areas.find((a) => a.name === 'Kuala Lumpur')?.code).toBe('KUL');
+  });
+
+  it('keeps salesman groups on a list, and a sales agent needs one once the list has any (3 Dec 2026)', async () => {
+    const user = await api.prisma.sysUser.findFirstOrThrow({ where: { code: 'AR' }, include: { roles: { include: { role: true } }, branches: { include: { branch: true } } } });
+    const form = { name: user.name, email: user.email, jobTitle: user.jobTitle, department: user.department, roles: user.roles.map((r) => ({ roleCode: r.role.code })), branches: user.branches.map((b) => b.branch.code), defaultBranch: user.branches.find((b) => b.isDefault)?.branch.code };
+    // No list yet: an agent saves without a group, as before.
+    const before = await api.call<{ version: number }>('PATCH', `config/users/${user.id}`, 'ADM', { ...form, version: user.version });
+    expect(before.status).toBe(200);
+    expect((await api.call('POST', 'core/reference/salesman-groups', 'ADM', { name: 'IWSB' })).status).toBe(201);
+    expect(await api.call('PATCH', `config/users/${user.id}`, 'ADM', { ...form, version: before.body.version })).toMatchObject({ status: 400, body: { errors: [{ field: 'salesGroup', message: 'Pick the salesman group of this sales agent.' }] } });
+    expect(await api.call('PATCH', `config/users/${user.id}`, 'ADM', { ...form, salesGroup: 'JV-GLOBAL', version: before.body.version })).toMatchObject({ status: 400, body: { errors: [{ field: 'salesGroup' }] } });
+    const saved = await api.call<{ salesGroup: string | null }>('PATCH', `config/users/${user.id}`, 'ADM', { ...form, salesGroup: 'IWSB', version: before.body.version });
+    expect(saved).toMatchObject({ status: 200, body: { salesGroup: 'IWSB' } });
+    const lists = await api.get<{ lists: { 'salesman-groups': { name: string; usedBy: string; refusals: { delete?: string } }[] } }>('core/reference');
+    expect(lists.lists['salesman-groups']).toEqual([expect.objectContaining({ name: 'IWSB', usedBy: '1 user', refusals: expect.objectContaining({ delete: expect.stringContaining('cannot be deleted') }) })]);
+    const lookups = await api.get<{ salesGroups: string[] }>('config/users/lookups');
+    expect(lookups.salesGroups).toEqual(['IWSB']);
   });
 });

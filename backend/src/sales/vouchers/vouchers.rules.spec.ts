@@ -1,8 +1,15 @@
 import { dec } from '../../platform/http/decimal';
-import { cannotUse, fromList, usesText, voucherErrors, voucherStatus, type VoucherFields } from './vouchers.rules';
+import { cannotUse, fromList, joinList, limitRefusal, listOf, usesText, voucherErrors, voucherStatus, type ListedVoucher, type OrderFacts, type VoucherFields } from './vouchers.rules';
 
-const fields = (over: Partial<VoucherFields> = {}): VoucherFields => ({ voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00', validFrom: '2026-10-01', validUntil: '2026-10-31', maxUses: 2, ...over });
-const listed = { voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: dec('50'), validFrom: '2026-10-01', validUntil: '2026-10-31', maxUses: 2, uses: 0 };
+const fields = (over: Partial<VoucherFields> = {}): VoucherFields => ({
+  voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00', validFrom: '2026-10-01', validUntil: '2026-10-31', maxUses: 2,
+  kind: 'VOUCHER', areaCodes: null, branchCodes: null, packageCodes: null, ...over,
+});
+const listed: ListedVoucher = {
+  voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: dec('50'), validFrom: '2026-10-01', validUntil: '2026-10-31', maxUses: 2, uses: 0,
+  kind: 'VOUCHER', areaCodes: null, branchCodes: null, packageCodes: null,
+};
+const order: OrderFacts = { areaCode: 'KL', branchCode: 'HQ', packageCodes: ['OC4@2Y@ALL-IN'] };
 
 describe('the voucher list', () => {
   it('says where a voucher stands on a day', () => {
@@ -36,14 +43,65 @@ describe('the voucher list', () => {
   });
 
   it('takes the name and amount from the list, not from what was typed', () => {
-    expect(fromList([{ voucherNo: 'cv-50', amount: '999', description: 'Mine', taxCode: 'SST10' }], [listed], [], '2026-10-05')).toEqual({
-      vouchers: [{ voucherNo: 'CV-50', amount: dec('50'), description: 'Cash voucher RM 50', taxCode: 'SST10' }], errors: [],
+    expect(fromList([{ voucherNo: 'cv-50', amount: '999', description: 'Mine', taxCode: 'SST10' }], [listed], [], '2026-10-05', order)).toEqual({
+      vouchers: [{ voucherNo: 'CV-50', kind: 'VOUCHER', amount: dec('50'), description: 'Cash voucher RM 50', taxCode: 'SST10', packageCode: null }], errors: [],
     });
-    expect(fromList([{ voucherNo: 'X-1', amount: '10' }], [listed], [], '2026-10-05').errors).toEqual([{ field: 'vouchers[0].voucherNo', message: 'X-1 is not on the voucher list. Pick one from the list.' }]);
+    expect(fromList([{ voucherNo: 'X-1', amount: '10' }], [listed], [], '2026-10-05', order).errors).toEqual([{ field: 'vouchers[0].voucherNo', message: 'X-1 is not on the voucher list. Pick one from the list.' }]);
   });
 
   it('keeps one the order already has, even when it has ended', () => {
     const kept = [{ voucherNo: 'OLD-1', amount: '30.00', description: 'Old voucher' }];
-    expect(fromList([{ voucherNo: 'OLD-1', amount: '999' }], [listed], kept, '2026-12-01')).toEqual({ vouchers: [{ voucherNo: 'OLD-1', amount: '30.00', description: 'Old voucher' }], errors: [] });
+    expect(fromList([{ voucherNo: 'OLD-1', amount: '999' }], [listed], kept, '2026-12-01', order)).toEqual({
+      vouchers: [{ voucherNo: 'OLD-1', kind: 'VOUCHER', amount: '30.00', description: 'Old voucher', packageCode: null }], errors: [],
+    });
+  });
+});
+
+describe('voucher limits and cash rebates (3 Dec 2026)', () => {
+  it('keeps limits as comma lists, empty for none', () => {
+    expect(listOf('KL, JH')).toEqual(['KL', 'JH']);
+    expect(listOf('')).toBeNull();
+    expect(joinList(['KL', 'JH', 'KL'])).toBe('KL,JH');
+    expect(joinList([])).toBeNull();
+  });
+
+  it('needs the areas or branches ticked, and a cash rebate its packages', () => {
+    expect(voucherErrors(fields({ areaCodes: [], branchCodes: [] })).map((e) => e.field)).toEqual(['areaCodes', 'branchCodes']);
+    expect(voucherErrors(fields({ kind: 'REBATE', packageCodes: null })).map((e) => e.message)).toEqual(['Pick the packages the cash rebate is for.']);
+    expect(voucherErrors(fields({ kind: 'REBATE', packageCodes: ['OC4@2Y@ALL-IN'] }))).toEqual([]);
+  });
+
+  it('takes an order that matches every limit set, area and branch both', () => {
+    const limits = { areaCodes: ['KL', 'JH'], branchCodes: ['HQ'], packageCodes: null };
+    expect(limitRefusal('EV-50', limits, order)).toBeNull();
+    expect(limitRefusal('EV-50', limits, { ...order, areaCode: 'PN' })).toBe('EV-50 is only for KL, JH; this order is in PN.');
+    expect(limitRefusal('EV-50', limits, { ...order, areaCode: null })).toBe('EV-50 is only for KL, JH. Pick the order\'s delivery area first.');
+    expect(limitRefusal('EV-50', limits, { ...order, branchCode: 'CHM' })).toBe('EV-50 is only for HQ; this order is from CHM.');
+    expect(limitRefusal('EV-50', { areaCodes: null, branchCodes: null, packageCodes: ['SET@2Y'] }, order)).toBe('EV-50 is only with SET@2Y. Add one of them first.');
+  });
+
+  it('puts a package voucher on the package, once per use, and counts each use', () => {
+    const pkg: ListedVoucher = { ...listed, voucherNo: 'PV-50', packageCodes: ['OC4@2Y@ALL-IN'], maxUses: 3, uses: 2 };
+    expect(fromList([{ voucherNo: 'PV-50', amount: '0' }, { voucherNo: 'PV-50', amount: '0' }], [{ ...pkg, uses: 0 }], [], '2026-10-05', order).vouchers.map((v) => (v as { packageCode?: string | null }).packageCode)).toEqual(['OC4@2Y@ALL-IN', 'OC4@2Y@ALL-IN']);
+    const asked: { voucherNo: string; amount: string; packageCode?: string | null }[] = [{ voucherNo: 'PV-50', amount: '0' }, { voucherNo: 'PV-50', amount: '0' }];
+    const two = fromList(asked, [pkg], [], '2026-10-05', order);
+    // Two uses left of three? One: the first goes on the package, the second is refused as used up.
+    expect(two.vouchers[0]?.packageCode).toBe('OC4@2Y@ALL-IN');
+    expect(two.errors).toEqual([{ field: 'vouchers[1].voucherNo', message: 'PV-50 is used up: 3 of 3 orders.' }]);
+  });
+
+  it('asks which package when more than one on the order takes it', () => {
+    const pkg: ListedVoucher = { ...listed, voucherNo: 'PV-50', packageCodes: ['A', 'B'] };
+    const both = { ...order, packageCodes: ['A', 'B'] };
+    expect(fromList([{ voucherNo: 'PV-50', amount: '0' }], [pkg], [], '2026-10-05', both).errors).toEqual([{ field: 'vouchers[0].packageCode', message: 'Pick which package PV-50 comes off: A or B.' }]);
+    expect(fromList([{ voucherNo: 'PV-50', amount: '0', packageCode: 'B' }], [pkg], [], '2026-10-05', both).vouchers[0]?.packageCode).toBe('B');
+  });
+
+  it('finds a cash rebate only on the rebate list', () => {
+    const rebate: ListedVoucher = { ...listed, voucherNo: 'CR-100', amount: dec('100'), kind: 'REBATE', packageCodes: ['OC4@2Y@ALL-IN'] };
+    expect(fromList([{ voucherNo: 'CR-100', amount: '0' }], [rebate], [], '2026-10-05', order).errors[0]?.message).toBe('CR-100 is not on the voucher list. Pick one from the list.');
+    expect(fromList([{ voucherNo: 'CR-100', amount: '0', kind: 'REBATE' }], [rebate], [], '2026-10-05', order).vouchers).toEqual([
+      { voucherNo: 'CR-100', kind: 'REBATE', amount: dec('100'), description: 'Cash voucher RM 50', packageCode: 'OC4@2Y@ALL-IN' },
+    ]);
   });
 });

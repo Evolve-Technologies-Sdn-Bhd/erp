@@ -366,6 +366,39 @@ export interface BoardJob extends JobTimingView {
   busyEnd: number
   extendedText: string | null
   salesOrderNo?: string | null
+  /** What the block shows, and what moving it to another person needs (3 Dec 2026). */
+  siteAddress?: string | null
+  agentName?: string | null
+  salesGroup?: string | null
+  slotGroupCode?: string | null
+  version?: number
+}
+
+/** A booked job in the week and month views (3 Dec 2026). */
+export interface RangeJob extends JobTimingView {
+  id: string
+  docNo: string
+  date: string
+  personId: string | null
+  jobType: JobType
+  typeLabel: string
+  customerName: string
+  salesOrderNo: string | null
+  siteAddress: string | null
+  start: number
+  end: number
+  slotText: string
+  stage: JobStage
+  stageLabel: string
+  salesGroup: string | null
+}
+
+export interface BoardRange {
+  from: string
+  to: string
+  today: string
+  people: { id: string; name: string }[]
+  jobs: RangeJob[]
 }
 
 export interface BoardWaiting extends JobTimingView {
@@ -383,6 +416,18 @@ export interface BoardWaiting extends JobTimingView {
   asksForThisDay: boolean
   missingForBooking: string[]
   missingText: string | null
+  /** The card led by the sales order (3 Dec 2026, the client's feedback) */
+  salesOrderDate?: string | null
+  agentName?: string | null
+  salesGroup?: string | null
+  siteAddress?: string | null
+  goods?: string
+  preferredDate2?: string | null
+  preferredPeriod?: 'MORNING' | 'AFTERNOON' | null
+  preferredPeriodLabel?: string | null
+  preferredPeriod2?: 'MORNING' | 'AFTERNOON' | null
+  /** Postponed at a visit and waiting to be booked again */
+  postponed?: { on: string | null; reason: string | null; count: number } | null
 }
 
 export interface Board {
@@ -391,8 +436,10 @@ export interface Board {
   today: string
   /** Where the clock is, when the board shows today. */
   nowMinutes: number | null
-  people: (Person & { jobs: BoardJob[]; unfinished: { id: string; docNo: string; why: string }[] })[]
+  people: (Person & { jobs: BoardJob[]; unfinished: { id: string; docNo: string; salesOrderNo?: string | null; why: string }[] })[]
   slotGroups: SlotGroup[]
+  /** Core's salesman groups (3 Dec 2026) */
+  salesGroups?: string[]
   notBooked: BoardWaiting[]
 }
 

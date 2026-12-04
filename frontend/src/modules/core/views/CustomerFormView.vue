@@ -359,7 +359,8 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
             </FormField>
             <FormField label="Area" for="area" :error="errors.area">
               <select id="area" v-model="form.area" class="erp-input" :disabled="!detailsEditable">
-                <option value="">—</option>
+                <!-- Customers by area (C18): every customer needs one (4 Dec 2026) -->
+                <option value="" :disabled="cs.areaNotBranch">{{ cs.areaNotBranch ? 'Pick the area' : '—' }}</option>
                 <option v-if="form.area && !options.areas.includes(form.area)" :value="form.area">{{ form.area }}</option>
                 <option v-for="a in options.areas" :key="a" :value="a">{{ a }}</option>
               </select>

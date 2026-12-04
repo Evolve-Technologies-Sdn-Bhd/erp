@@ -31,6 +31,11 @@ export class UpdateSignInSettingsDto {
   @IsBoolean()
   lockoutPerAddress?: boolean;
 
+  /** Failures from one network address that lock it (4 Dec 2026). */
+  @IsOptional()
+  @IsInt({ message: 'Lock a network address after: a whole number.' })
+  lockoutAddressAttempts?: number;
+
   @IsOptional()
   @IsInt({ message: 'Sign out after no activity: a whole number of minutes.' })
   idleMinutes?: number;

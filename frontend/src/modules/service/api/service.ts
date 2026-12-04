@@ -1,9 +1,6 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
-import type {
-  Board, ClaimDetail, ClaimInput, ClaimPeriod, ClaimRow, EligibleJob, JobDetail, JobInput, JobPhoto, JobRow, PersonRole, ReminderRow, ServiceCustomerOption, ServiceHome,
-  Assessment, ReturnedPart, ServiceSettings, StockDay, VisitInput, Warranty,
-} from '../types'
+import type { Board, ClaimDetail, ClaimInput, ClaimPeriod, ClaimRow, EligibleJob, JobDetail, JobInput, JobPhoto, JobRow, PersonRole, ReminderRow, ServiceCustomerOption, ServiceHome, Assessment, ReturnedPart, ServiceSettings, StockDay, VisitInput, Warranty, BoardRange } from '../types'
 
 /** The Service module's API (phase 5, F3) — /api/v1/service. */
 export const serviceApi = {
@@ -13,6 +10,8 @@ export const serviceApi = {
   /** Any active stock item, also one not for sale: the parts the warehouse adds. */
   stockItems: (q: string) => api<{ items: { code: string; name: string; uomCode: string }[] }>('/service/lookups/items', { query: { q, stock: '1' } }),
   board: (date?: string) => api<Board>('/service/board', { query: { date } }),
+  /** Booked jobs from one day to another, for the week and month views (3 Dec 2026). */
+  boardRange: (from: string, to: string) => api<BoardRange>('/service/board/range', { query: { from, to } }),
   settings: () => api<ServiceSettings>('/service/settings'),
   saveGeneral: (body: { warehouseConfirms: boolean; pickAndSign?: boolean; warrantyLocation?: string }) => api<ServiceSettings>('/service/settings/general', { method: 'PUT', body }),
   addPerson: (body: PersonInput) => api<ServiceSettings>('/service/settings/people', { method: 'POST', body }),

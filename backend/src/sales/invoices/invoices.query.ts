@@ -414,7 +414,7 @@ export class InvoicesQuery {
         rounding: toMoney(inv.rounding),
         total: toMoney(inv.total),
       },
-      vouchers: vouchers.map((v) => ({ voucherNo: v.voucherNo, description: v.description, amount: toMoney(v.amount), taxCode: v.taxCode, taxName: taxName(v.taxCode), taxAmount: toMoney(v.taxAmount) })),
+      vouchers: vouchers.map((v) => ({ voucherNo: v.voucherNo, description: v.description, amount: toMoney(v.amount), taxCode: v.taxCode, taxName: taxName(v.taxCode), taxAmount: toMoney(v.taxAmount), kind: v.kind, packageCode: v.packageCode })),
       amounts: {
         total: toMoney(inv.total),
         credited: toMoney(inv.creditedAmount),

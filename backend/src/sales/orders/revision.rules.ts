@@ -124,8 +124,14 @@ export function revisionChanges(before: RevisionContent, after: RevisionContent)
   }
   for (const [k, l] of was) if (!now.has(k)) changes.push(`Removed ${l.label}`);
 
-  const vWas = new Map(before.vouchers.map((v) => [v.voucherNo, v.amount]));
-  const vNow = new Map(after.vouchers.map((v) => [v.voucherNo, v.amount]));
+  // A voucher used on several package sets (3 Dec 2026) is compared by its total off.
+  const byNo = (vs: { voucherNo: string; amount: string }[]) => {
+    const out = new Map<string, string>();
+    for (const v of vs) out.set(v.voucherNo, dec(out.get(v.voucherNo) ?? '0').add(dec(v.amount)).toFixed(2));
+    return out;
+  };
+  const vWas = byNo(before.vouchers);
+  const vNow = byNo(after.vouchers);
   for (const [no, amount] of vNow) {
     const old = vWas.get(no);
     const text = old === undefined ? `Voucher ${no} added (${rm(amount)} off)` : !dec(old).eq(dec(amount)) ? `Voucher ${no} ${rm(old)} → ${rm(amount)} off` : null;

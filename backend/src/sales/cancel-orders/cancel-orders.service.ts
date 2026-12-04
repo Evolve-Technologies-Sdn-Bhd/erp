@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma, SalSalesOrderLine } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { ClockService } from '../../platform/clock/clock.service';
@@ -29,6 +30,7 @@ const qtyText = (v: Prisma.Decimal) => toQty(v).replace(/\.0+$/, '');
 export class CancelOrdersService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: CancelOrdersQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -49,7 +51,7 @@ export class CancelOrdersService {
     const docDate = dto.docDate ?? this.clock.today();
 
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.CANCEL_ORDER, { date: docDate, branchCode: order.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.CANCEL_ORDER, { date: docDate, branchCode: order.branchCode, areaCode: this.areas.of(ctx.tenantId, order.customerCode, order.deliveryArea) });
       const row = await tx.salCancelOrder.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode: order.branchCode,

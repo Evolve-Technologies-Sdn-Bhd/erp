@@ -100,7 +100,8 @@ export class AuthService {
       const fromAddress = await this.prisma.sysLoginAttempt.count({
         where: { tenantId, ipAddress: ip, success: false, reason: { in: ['WRONG_PASSWORD', 'UNKNOWN_USER', 'WRONG_CODE'] }, createdAt: { gte: since } },
       });
-      if (addressLocked(fromAddress, settings.lockoutAttempts)) {
+      // Its own, higher limit (4 Dec 2026): a shared office address is not locked by a few people mistyping.
+      if (addressLocked(fromAddress, settings.lockoutAddressAttempts)) {
         await attempt(false, 'ADDRESS_LOCKED', null);
         throw fail(HttpStatus.TOO_MANY_REQUESTS, 'ADDRESS_LOCKED', addressLockedMessage(settings.lockoutMinutes));
       }

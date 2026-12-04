@@ -17,6 +17,10 @@ export interface VoucherInput {
   description?: string | null;
   /** Which tax the voucher lowers. Needed only when the document has items under more than one tax code. */
   taxCode?: string | null;
+  /** VOUCHER or REBATE (a cash rebate, 3 Dec 2026); a voucher when not said. */
+  kind?: string | null;
+  /** The package it comes off (3 Dec 2026): then it lowers that package's price only, and may be used once per set. */
+  packageCode?: string | null;
 }
 
 /** A voucher ready to keep: its tax code and rate, and the tax it takes off. */
@@ -27,11 +31,17 @@ export interface PricedVoucher {
   taxCode: string;
   taxRate: Prisma.Decimal;
   taxAmount: Prisma.Decimal;
+  kind: string;
+  packageCode: string | null;
 }
 
 export interface TaxedLine extends SaleLineTotals {
   taxCode: string;
   taxRate: Prisma.Decimal;
+  /** A package's item or gift line (phase 5): its package, its place on the document and its sets. */
+  packageCode?: string | null;
+  packageGroup?: number | null;
+  packageQty?: DecimalInput | null;
 }
 
 export interface VoucherTotals extends SaleTotals {
@@ -39,6 +49,25 @@ export interface VoucherTotals extends SaleTotals {
 }
 
 export const DEFAULT_VOUCHER_DESCRIPTION = 'Voucher';
+export const DEFAULT_REBATE_DESCRIPTION = 'Cash rebate';
+
+/** A package on the document (3 Dec 2026): its amount before tax over every set, its sets and the tax of its items. */
+export function packagesOn(lines: TaxedLine[]): Map<string, { amount: Prisma.Decimal; sets: Prisma.Decimal; taxCode: string; rate: Prisma.Decimal }> {
+  const out = new Map<string, { amount: Prisma.Decimal; sets: Prisma.Decimal; taxCode: string; rate: Prisma.Decimal; groups: Set<number> }>();
+  for (const l of lines) {
+    if (!l.packageCode) continue;
+    const e = out.get(l.packageCode) ?? { amount: dec(0), sets: dec(0), taxCode: l.taxCode, rate: l.taxRate, groups: new Set<number>() };
+    e.amount = e.amount.add(l.amount);
+    if (l.amount.gt(0)) Object.assign(e, { taxCode: l.taxCode, rate: l.taxRate });
+    const group = l.packageGroup ?? -1;
+    if (!e.groups.has(group)) {
+      e.groups.add(group);
+      e.sets = e.sets.add(dec(l.packageQty ?? 1));
+    }
+    out.set(l.packageCode, e);
+  }
+  return new Map([...out].map(([code, { groups: _g, ...rest }]) => [code, rest]));
+}
 const money = (v: Prisma.Decimal) => v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /** Amount before tax under each tax code, with its rate: what vouchers may lower. */
@@ -53,32 +82,64 @@ export function netByTax(lines: TaxedLine[]): Map<string, { rate: Prisma.Decimal
 }
 
 /**
- * Checks the vouchers against the document's lines and prices them. A voucher needs a number (not twice on one
- * document) and an amount above 0; it lowers one tax code's items, and together the vouchers on a tax code cannot
- * be more than those items before tax. Errors use `vouchers[i].field`.
+ * Checks the vouchers against the document's lines and prices them. A voucher needs a number and an amount above 0. One
+ * that is not for a package is on a document once; it lowers one tax code's items, and together the vouchers on a tax
+ * code cannot be more than those items before tax. One for a package (3 Dec 2026) comes off that package: once per set
+ * at most, each use no more than one set's price, and together the vouchers and cash rebates on it no more than the
+ * package before tax. Errors use `vouchers[i].field`.
  */
 export function priceVouchers(input: VoucherInput[], lines: TaxedLine[], taxNames: Map<string, string> = new Map()): { vouchers: PricedVoucher[]; errors: FieldError[] } {
   const errors: FieldError[] = [];
   const net = netByTax(lines);
+  const packages = packagesOn(lines);
   const codes = [...net.keys()];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const used = new Map<string, Prisma.Decimal>();
+  const onPackage = new Map<string, Prisma.Decimal>();
   const vouchers: PricedVoucher[] = [];
   input.forEach((v, i) => {
     const at = `vouchers[${i}]`;
     const no = v.voucherNo.trim().toUpperCase();
-    if (!no) errors.push({ field: `${at}.voucherNo`, message: 'Type the voucher number.' });
-    else if (seen.has(no)) errors.push({ field: `${at}.voucherNo`, message: `Voucher ${no} is on this order twice.` });
-    seen.add(no);
+    const kind = v.kind === 'REBATE' ? 'REBATE' : 'VOUCHER';
+    const word = kind === 'REBATE' ? 'cash rebate' : 'voucher';
+    const pkgCode = v.packageCode?.trim() || null;
+    const pkg = pkgCode ? (packages.get(pkgCode) ?? null) : null;
+    const key = `${no}|${pkgCode ?? ''}`;
+    const times = (seen.get(key) ?? 0) + 1;
+    seen.set(key, times);
+    if (!no) errors.push({ field: `${at}.voucherNo`, message: `Type the ${word} number.` });
+    else if (!pkgCode && times > 1) errors.push({ field: `${at}.voucherNo`, message: `${kind === 'REBATE' ? 'Cash rebate' : 'Voucher'} ${no} is on this order twice.` });
+    else if (pkg && dec(times).gt(pkg.sets)) errors.push({ field: `${at}.voucherNo`, message: `${no} can be used once per set of ${pkgCode}: ${pkg.sets.toFixed(0)} on this order.` });
     const amount = dec(v.amount);
-    if (amount.lte(0)) errors.push({ field: `${at}.amount`, message: 'The voucher amount must be more than 0.' });
-    const asked = v.taxCode?.trim() || null;
-    let taxCode: string | null = asked;
-    if (!codes.length) errors.push({ field: `${at}.amount`, message: 'Add the items before the voucher.' });
-    else if (asked && !net.has(asked)) errors.push({ field: `${at}.taxCode`, message: `No item on this order is under ${asked}. Pick ${codes.join(' or ')}.` });
-    else if (!asked && codes.length > 1) errors.push({ field: `${at}.taxCode`, message: `Pick which tax the voucher lowers: ${codes.join(' or ')}.` });
-    else taxCode = asked ?? codes[0]!;
+    if (amount.lte(0)) errors.push({ field: `${at}.amount`, message: `The ${word} amount must be more than 0.` });
+    if (pkgCode && !pkg) {
+      errors.push({ field: `${at}.packageCode`, message: `${no} comes off ${pkgCode}. Add the package to the order first.` });
+      return;
+    }
+    let taxCode: string | null;
+    if (pkg) taxCode = pkg.taxCode;
+    else {
+      const asked = v.taxCode?.trim() || null;
+      taxCode = null;
+      if (!codes.length) errors.push({ field: `${at}.amount`, message: `Add the items before the ${word}.` });
+      else if (asked && !net.has(asked)) errors.push({ field: `${at}.taxCode`, message: `No item on this order is under ${asked}. Pick ${codes.join(' or ')}.` });
+      else if (!asked && codes.length > 1) errors.push({ field: `${at}.taxCode`, message: `Pick which tax the ${word} lowers: ${codes.join(' or ')}.` });
+      else taxCode = asked ?? codes[0]!;
+    }
     if (!taxCode || !net.has(taxCode) || amount.lte(0)) return;
+    if (pkg) {
+      const oneSet = roundMoney(pkg.amount.div(pkg.sets.gt(0) ? pkg.sets : dec(1)));
+      if (amount.gt(oneSet)) {
+        errors.push({ field: `${at}.amount`, message: `${no} cannot be more than one set of ${pkgCode} before tax (${money(oneSet)}).` });
+        return;
+      }
+      const onIt = (onPackage.get(pkgCode!) ?? dec(0)).add(amount);
+      onPackage.set(pkgCode!, onIt);
+      if (onIt.gt(pkg.amount)) {
+        errors.push({ field: `${at}.amount`, message: `Vouchers and cash rebates cannot be more than ${pkgCode} before tax (${money(pkg.amount)}).` });
+        return;
+      }
+    }
     const { rate, amount: base } = net.get(taxCode)!;
     const total = (used.get(taxCode) ?? dec(0)).add(amount);
     used.set(taxCode, total);
@@ -87,8 +148,8 @@ export function priceVouchers(input: VoucherInput[], lines: TaxedLine[], taxName
       return;
     }
     vouchers.push({
-      voucherNo: no, description: v.description?.trim() || DEFAULT_VOUCHER_DESCRIPTION, amount: roundMoney(amount), taxCode, taxRate: rate,
-      taxAmount: roundMoney(roundMoney(amount).mul(rate)),
+      voucherNo: no, description: v.description?.trim() || (kind === 'REBATE' ? DEFAULT_REBATE_DESCRIPTION : DEFAULT_VOUCHER_DESCRIPTION), amount: roundMoney(amount), taxCode, taxRate: rate,
+      taxAmount: roundMoney(roundMoney(amount).mul(rate)), kind, packageCode: pkg ? pkgCode : null,
     });
   });
   return { vouchers: errors.length ? [] : vouchers, errors };

@@ -15,6 +15,7 @@ export const USER_LABELS: Record<string, string> = {
   email: 'Email',
   jobTitle: 'Job title',
   department: 'Department',
+  salesGroup: 'Salesman group',
   roles: 'Roles',
   branches: 'Branches',
   defaultBranch: 'Default branch',
@@ -29,6 +30,19 @@ export interface RoleRow {
 }
 
 /** Each role picked from the list, once, with Until on or after From (rule 4); an active user has at least one (rule 3). */
+/**
+ * Salesman group (3 Dec 2026, the client's teams): picked from Core's list. A user holding a sales-agent role (a role
+ * with an agent data scope) needs one once the company keeps a list; a group taken off the list stays on whoever has it.
+ */
+export function salesGroupErrors(group: string | null, holdsAgentRole: boolean, activeGroups: readonly string[], kept: string | null): FieldError[] {
+  if (group) {
+    const known = activeGroups.some((g) => g.toLowerCase() === group.toLowerCase()) || (kept !== null && kept.toLowerCase() === group.toLowerCase());
+    return known ? [] : [{ field: 'salesGroup', message: `${group} is not on the salesman group list. Pick one from the list.` }];
+  }
+  if (holdsAgentRole && activeGroups.length) return [{ field: 'salesGroup', message: 'Pick the salesman group of this sales agent.' }];
+  return [];
+}
+
 export function roleRowErrors(rows: readonly RoleRow[], roleNames: ReadonlyMap<string, string>): FieldError[] {
   if (!rows.length) return [{ field: 'roles', message: 'Give the user at least one role.' }];
   const errors: FieldError[] = [];

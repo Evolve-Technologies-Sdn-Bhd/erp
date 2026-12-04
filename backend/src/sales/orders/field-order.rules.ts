@@ -26,6 +26,21 @@ export function secondDateErrors(p: { installOption: string | null; date1: strin
   return [];
 }
 
+/** Morning or afternoon for a preferred installation date (3 Dec 2026): 12 noon divides them, by when the slot starts. */
+export const INSTALL_PERIODS = ['MORNING', 'AFTERNOON'] as const;
+export const INSTALL_PERIOD_LABEL: Record<string, string> = { MORNING: 'Morning', AFTERNOON: 'Afternoon' };
+
+/** A time of day goes with its date, for an installation only. */
+export function periodErrors(p: { installOption: string | null; date1: string | null; period1: string | null; date2: string | null; period2: string | null }): FieldError[] {
+  const errors: FieldError[] = [];
+  for (const [field, date, period, which] of [['installPeriod', p.date1, p.period1, 'preferred'], ['installPeriod2', p.date2, p.period2, 'second preferred']] as const) {
+    if (!period) continue;
+    if (p.installOption !== 'INSTALLATION') errors.push({ field, message: 'Morning or afternoon is only for an installation.' });
+    else if (!date) errors.push({ field, message: `Pick the ${which} date before morning or afternoon.` });
+  }
+  return errors;
+}
+
 /** Payment status as the customer says it at order time; with the field order form the words are the client's. */
 export const FIELD_PAYMENT_LABEL: Record<string, string> = { PAID: 'Paid', DEPOSIT: 'Partially paid (deposit)', LATER: 'Unpaid', COD: 'Unpaid (cash on delivery)' };
 

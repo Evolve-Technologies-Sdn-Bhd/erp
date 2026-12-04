@@ -1,6 +1,8 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
 import type {
+  EmailSendersView,
+  SenderPair,
   AuditDetail,
   AuditPage,
   SecurityEventPage,
@@ -62,6 +64,12 @@ export const configSettingsApi = {
   appContent: () => api<AppContentView>('/config/settings/app-content'),
   saveAppContent: (input: { duitNowFileId: string | null; duitNowName: string | null; contacts: { label: string; phone: string }[]; officeHours: string | null; version: number }) =>
     api<AppContentView>('/config/settings/app-content', { method: 'PUT', body: input }),
+  /** A16 · Email Sending (3 Dec 2026): the company's sender addresses. */
+  emailSenders: () => api<EmailSendersView>('/config/settings/email-senders'),
+  saveEmailSenders: (input: { company: SenderPair; branches: Record<string, SenderPair>; kinds: Record<string, SenderPair>; version: number }) =>
+    api<EmailSendersView>('/config/settings/email-senders', { method: 'PUT', body: input }),
+  testEmail: (input: { to: string; kind?: string; branchCode?: string }) =>
+    api<SenderPair & { to: string; note: string }>('/config/settings/email-senders/test', { method: 'POST', body: input }),
 }
 
 export const configRolesApi = {

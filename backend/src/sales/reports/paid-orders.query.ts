@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { OrderPayable } from '../shared/order-payable.service';
 import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec, toMoney } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { orderPayment } from '../receipts/receipt.rules';
-import { paidOn, perAgent } from './paid-orders.rules';
+import { paidOn, perAgent, perGroup } from './paid-orders.rules';
 import { customersInGroup, iso, ReportFilters } from './report-filters';
 import { monthRange } from './report.rules';
 import type { OrderReportFilter } from './reports.query';
@@ -19,6 +20,7 @@ export class PaidOrdersQuery {
     private readonly prisma: PrismaService,
     private readonly clock: ClockService,
     private readonly filters: ReportFilters,
+    private readonly payable: OrderPayable,
   ) {}
 
   async report(ctx: RequestContext, filter: OrderReportFilter) {
@@ -29,17 +31,20 @@ export class PaidOrdersQuery {
     const inGroup = customersInGroup(customers, filter.group);
     const [orders, receipts] = await Promise.all([
       this.prisma.salSalesOrder.findMany({
-        where: { tenantId, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }) },
-        select: { id: true, docNo: true, docDate: true, customerCode: true, customerName: true, agentCode: true, agentName: true, branchCode: true, subtotal: true, discountTotal: true, voucherTotal: true, total: true, balanceCancelled: true },
+        where: { tenantId, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }), ...(filter.salesGroup && { salesGroup: filter.salesGroup }) },
+        select: { id: true, docNo: true, docDate: true, customerCode: true, customerName: true, agentCode: true, agentName: true, salesGroup: true, branchCode: true, subtotal: true, discountTotal: true, voucherTotal: true, total: true, balanceCancelled: true },
       }),
       this.prisma.salReceipt.findMany({ where: { tenantId, status: 'VERIFIED' }, select: { salesOrderId: true, amount: true, verifiedAt: true } }),
     ]);
+    const payable = await this.payable.of(tenantId, orders.map((o) => ({ id: o.id, total: o.total, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal) })));
     const byOrder = new Map<string, { amount: (typeof receipts)[number]['amount']; verifiedOn: string }[]>();
     for (const r of receipts) if (r.verifiedAt) byOrder.set(r.salesOrderId, [...(byOrder.get(r.salesOrderId) ?? []), { amount: r.amount, verifiedOn: dayVerified(r.verifiedAt) }]);
 
     const shown = orders.filter((o) => !inGroup || inGroup.has(o.customerCode)).map((o) => {
       const got = byOrder.get(o.id) ?? [];
-      return { o, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal), paid: paidOn(o.total, got), payment: orderPayment(o.total, got.map((g) => ({ status: 'VERIFIED', amount: g.amount }))) };
+      // What is left to pay after cancel orders (4 Dec 2026): a partly cancelled order is fully paid on what is left.
+      const owed = payable.get(o.id) ?? { total: o.total, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal) };
+      return { o: { ...o, total: owed.total }, beforeTax: owed.beforeTax, paid: paidOn(owed.total, got), payment: orderPayment(owed.total, got.map((g) => ({ status: 'VERIFIED', amount: g.amount }))) };
     });
     const paid = shown.filter((x) => x.paid && x.paid >= from && x.paid <= to).sort((a, b) => a.paid!.localeCompare(b.paid!) || a.o.docNo.localeCompare(b.o.docNo));
     // Not paid in full yet: no commission until it is. A cancelled balance is left out, nobody pays it.
@@ -57,8 +62,10 @@ export class PaidOrdersQuery {
         unpaid: { count: waiting.filter((x) => x.payment.status === 'UNPAID').length, amount: toMoney(sum(waiting.filter((x) => x.payment.status === 'UNPAID'), (x) => x.o.total)) },
       },
       byAgent: agents.map((a) => ({ agentCode: a.agentCode, agentName: a.agentName, count: a.count, beforeTax: toMoney(a.beforeTax), total: toMoney(a.total) })),
+      /** Per salesman group the orders kept (3 Dec 2026); orders without one as "No group". */
+      byGroup: perGroup(paid.map((x) => ({ salesGroup: x.o.salesGroup, beforeTax: x.beforeTax, total: x.o.total }))).map((g) => ({ salesGroup: g.salesGroup, count: g.count, beforeTax: toMoney(g.beforeTax), total: toMoney(g.total) })),
       rows: paid.map((x) => ({
-        id: x.o.id, docNo: x.o.docNo, docDate: iso(x.o.docDate)!, paidOn: x.paid!, customerName: x.o.customerName, agentCode: x.o.agentCode, agentName: x.o.agentName, branchCode: x.o.branchCode,
+        id: x.o.id, docNo: x.o.docNo, docDate: iso(x.o.docDate)!, paidOn: x.paid!, customerName: x.o.customerName, agentCode: x.o.agentCode, agentName: x.o.agentName, salesGroup: x.o.salesGroup, branchCode: x.o.branchCode,
         beforeTax: toMoney(x.beforeTax), total: toMoney(x.o.total),
       })),
       totals: { beforeTax: toMoney(sum(paid, (x) => x.beforeTax)), total: toMoney(sum(paid, (x) => x.o.total)) },

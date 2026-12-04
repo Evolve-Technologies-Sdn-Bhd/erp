@@ -40,6 +40,10 @@ describe('sign-in settings', () => {
       { field: 'twoFactorRoles', message: 'NOPE, GONE are not roles.' },
     ]);
     expect(settingsErrors({ ...SIGN_IN_DEFAULTS, twoFactorRoles: ['NOPE'] }, roles)[0]!.message).toBe('NOPE is not a role.');
+    // A network address is locked after 30 failures by default, and never sooner than an account (4 Dec 2026).
+    expect(SIGN_IN_DEFAULTS.lockoutAddressAttempts).toBe(30);
+    expect(settingsErrors({ ...SIGN_IN_DEFAULTS, twoFactorRoles: ['ADMIN'], lockoutAttempts: 10, lockoutAddressAttempts: 8 }, roles).map((e) => e.field)).toEqual(['lockoutAddressAttempts']);
+    expect(settingsErrors({ ...SIGN_IN_DEFAULTS, twoFactorRoles: ['ADMIN'], lockoutAddressAttempts: 1000 }, roles).map((e) => e.field)).toEqual(['lockoutAddressAttempts']);
   });
 
   it('asks for a new password only when a maximum age is set and passed (SDD 10.2: no forced rotation by default)', () => {

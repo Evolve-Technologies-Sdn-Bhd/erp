@@ -69,6 +69,8 @@ export interface ReleasedOrder {
   /** Who sold it, for alerts, and the warehouse its stock comes from (phase 5). */
   agentCode: string | null;
   agentName: string | null;
+  /** The agent's salesman group the order kept (3 Dec 2026); null when not set. */
+  salesGroup: string | null;
   warehouseCode: string | null;
   branchCode: string;
   customerCode: string;
@@ -80,6 +82,11 @@ export interface ReleasedOrder {
   preferredDate: string | null;
   /** The customer's second choice of day, and the area the goods go to (field sales order form, 1 Dec 2026). */
   preferredDate2: string | null;
+  /** MORNING or AFTERNOON for each preferred date (3 Dec 2026). */
+  preferredPeriod: string | null;
+  preferredPeriod2: string | null;
+  /** The order's date (3 Dec 2026), for sorting the jobs waiting. */
+  salesOrderDate: string | null;
   deliveryArea: string | null;
   afterStock: boolean;
   /** The install site the salesperson picked (phase 5), LANDED, CONDO or COMMERCIAL; null when not given. */
@@ -95,7 +102,7 @@ export interface ReleasedOrder {
 export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
   const p = payload as Record<string, unknown> | null;
   if (!p || typeof p.soNo !== 'string' || typeof p.customerCode !== 'string' || typeof p.branchCode !== 'string') return null;
-  const inst = p.installation as { option?: unknown; preferredDate?: unknown; preferredDate2?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown } | null | undefined;
+  const inst = p.installation as { option?: unknown; preferredDate?: unknown; preferredDate2?: unknown; period?: unknown; period2?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown } | null | undefined;
   if (!inst || inst.option !== 'INSTALLATION') return null;
   const lines = Array.isArray(p.lines) ? p.lines : [];
   return {
@@ -103,6 +110,7 @@ export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
     revision: typeof p.revision === 'number' ? p.revision : 1,
     agentCode: typeof p.agentCode === 'string' ? p.agentCode : null,
     agentName: typeof p.agentName === 'string' ? p.agentName : null,
+    salesGroup: typeof p.salesGroup === 'string' && p.salesGroup ? p.salesGroup : null,
     warehouseCode: typeof p.warehouseCode === 'string' ? p.warehouseCode : null,
     branchCode: p.branchCode,
     customerCode: p.customerCode,
@@ -113,6 +121,9 @@ export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
     state: typeof p.deliveryState === 'string' && p.deliveryState ? p.deliveryState : null,
     preferredDate: typeof inst.preferredDate === 'string' ? inst.preferredDate : null,
     preferredDate2: typeof inst.preferredDate2 === 'string' && inst.preferredDate2 ? inst.preferredDate2 : null,
+    preferredPeriod: inst.period === 'MORNING' || inst.period === 'AFTERNOON' ? inst.period : null,
+    preferredPeriod2: inst.period2 === 'MORNING' || inst.period2 === 'AFTERNOON' ? inst.period2 : null,
+    salesOrderDate: typeof p.docDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.docDate) ? p.docDate : null,
     deliveryArea: typeof p.deliveryArea === 'string' && p.deliveryArea ? p.deliveryArea : null,
     afterStock: inst.afterStock === true,
     siteType: typeof inst.siteType === 'string' && ['LANDED', 'CONDO', 'COMMERCIAL'].includes(inst.siteType) ? inst.siteType : null,

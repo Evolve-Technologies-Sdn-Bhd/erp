@@ -4,7 +4,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 import type { Env } from '../config/env';
 import { ClockService } from '../platform/clock/clock.service';
-import { CurrentContext } from '../platform/context/context.decorators';
+import { CurrentContext, RequirePermission } from '../platform/context/context.decorators';
 import type { RequestContext } from '../platform/context/request-context';
 import { PrismaService } from '../platform/prisma/prisma.service';
 
@@ -29,7 +29,8 @@ export class StubReceiptDto {
 
 /**
  * Dev only: stands in for Finance recording a customer receipt, so deposit and payment flows can be tried before
- * the Finance module exists. Writes fin_receipt_stub, the table Sales reads payments from. Refused outside dev mode.
+ * the Finance module exists. Writes fin_receipt_stub, the table Sales reads payments from. Refused outside dev mode, and
+ * (4 Dec 2026) to anyone who does not bill customers: it marks proformas and invoices paid.
  */
 @Controller('dev/finance/receipts')
 export class FinanceStubController {
@@ -40,6 +41,7 @@ export class FinanceStubController {
   ) {}
 
   @Post()
+  @RequirePermission('sales.proforma.edit')
   async record(@CurrentContext() ctx: RequestContext, @Body() dto: StubReceiptDto) {
     if (this.config.get('AUTH_MODE', { infer: true }) !== 'dev') throw new ForbiddenException('Only available in dev mode.');
     const count = await this.prisma.finReceiptStub.count({ where: { tenantId: ctx.tenantId } });

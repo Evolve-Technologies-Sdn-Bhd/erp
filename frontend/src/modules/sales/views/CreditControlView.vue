@@ -8,6 +8,7 @@ import SwitchToggle from '@/components/erp/SwitchToggle.vue'
 import { useSession } from '@/composables/useSession'
 import { formatDate } from '@/utils/format'
 import { salesSettingsApi } from '../api/sales'
+import { SHOW_CASH_SALES } from '../features'
 import type { CreditActionCode, CreditControlData, CreditRuleRow, PolicyToggleKey } from '../types'
 
 /** S29 · Credit control (Policies.html) */
@@ -112,7 +113,7 @@ async function save() {
           <table class="erp-table">
             <thead><tr><th>Document</th><th>Over credit limit</th><th>Over overdue limit</th><th>Approver</th></tr></thead>
             <tbody>
-              <tr v-for="(r, i) in draft.rules" :key="r.docType">
+              <tr v-for="(r, i) in draft.rules" v-show="SHOW_CASH_SALES || r.docType !== 'CASH_SALE'" :key="r.docType">
                 <td class="font-bold">{{ DOC_LABEL[r.docType] }}</td>
                 <td>
                   <select v-model="r.overCreditAction" class="erp-input" :disabled="!canManage" :aria-label="`${DOC_LABEL[r.docType]}, over credit limit`">
