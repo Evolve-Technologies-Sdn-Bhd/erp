@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma, SalInvoiceLine } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { ClockService } from '../../platform/clock/clock.service';
@@ -26,6 +27,7 @@ const qtyText = (v: Prisma.Decimal) => toQty(v).replace(/\.0+$/, '');
 export class ReturnsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: ReturnsQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -44,7 +46,7 @@ export class ReturnsService {
     const docDate = dto.docDate ?? this.clock.today();
 
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.RETURN, { date: docDate, branchCode: inv.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.RETURN, { date: docDate, branchCode: inv.branchCode, areaCode: this.areas.of(ctx.tenantId, inv.customerCode) });
       const row = await tx.salReturn.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode: inv.branchCode,

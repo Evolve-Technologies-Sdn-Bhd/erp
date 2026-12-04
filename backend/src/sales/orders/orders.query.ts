@@ -39,6 +39,7 @@ import { REVISIONS_OFF_MESSAGE, reviseRefusal, revisionApproval, revisionChanges
 import { revisionContent, type RevisionSnapshot } from './revision.snapshot';
 import { preOrderState } from './pre-order.rules';
 import { installWhere, paymentSets, paymentWhere } from './list-filters.rules';
+import { OrderPayable } from '../shared/order-payable.service';
 import { mayShare, orderShareText, whatsappNumber } from './share.rules';
 
 export type OrderWithLines = SalSalesOrder & { lines: SalSalesOrderLine[]; vouchers: SalOrderVoucher[] };
@@ -67,6 +68,7 @@ export class OrdersQuery {
     private readonly clock: ClockService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
     @Inject(STOCK_PORT) private readonly stock: StockPort,
+    private readonly payable: OrderPayable,
   ) {}
 
   async load(tenantId: string, id: string): Promise<OrderWithLines> {
@@ -227,6 +229,7 @@ export class OrdersQuery {
       ...(docDate && { docDate }),
       ...(query.customer?.trim() && { customerName: { contains: query.customer.trim() } }),
       ...(query.agent && { agentCode: query.agent }),
+      ...(query.salesGroup && { salesGroup: query.salesGroup }),
       ...(query.branch && { branchCode: query.branch }),
       ...(query.preOrder === '1' && { isPreOrder: true }),
       ...(query.salesType && { salesTypeCode: query.salesType }),
@@ -259,6 +262,7 @@ export class OrdersQuery {
         /** Sales Type (1 Dec 2026): its name and chip colour; null when the order has none. */
         salesType: typeOf(types, o.salesTypeCode),
         agentName: o.agentName,
+        salesGroup: o.salesGroup,
         total: toMoney(o.total),
         orderedQty: toQty(sum(o.lines.map((l) => l.orderedQty))),
         deliveredQty: toQty(sum(o.lines.map((l) => l.deliveredQty))),
@@ -285,7 +289,8 @@ export class OrdersQuery {
     const orders = verified.length ? await this.prisma.salSalesOrder.findMany({ where: { tenantId, id: { in: verified.map((v) => v.salesOrderId) } }, select: { id: true, total: true } }) : [];
     return paymentSets(
       verified.map((v) => ({ salesOrderId: v.salesOrderId, amount: v._sum.amount ?? 0 })),
-      new Map(orders.map((o) => [o.id, o.total])),
+      // Against what is left to pay after cancel orders (4 Dec 2026).
+      new Map([...(await this.payable.of(tenantId, orders)).entries()].map(([id, p]) => [id, p.total])),
     );
   }
 
@@ -358,6 +363,7 @@ export class OrdersQuery {
       contactName: order.contactName,
       branch: { code: order.branchCode, name: branches.find((b) => b.code === order.branchCode)?.name ?? order.branchCode },
       agent: { code: order.agentCode, name: order.agentName },
+      salesGroup: order.salesGroup,
       warehouseCode: order.warehouseCode,
       deliveryWantedBy: iso(order.deliveryWantedBy),
       promisedDate: iso(order.promisedDate),
@@ -381,6 +387,9 @@ export class OrdersQuery {
       /** Field sales order form and Sales Types (1 Dec 2026). */
       fieldOrderForm: Boolean(flags?.fieldOrderForm),
       installDate2: order.installDate2 ? iso(order.installDate2) : null,
+      /** MORNING or AFTERNOON for each preferred date (3 Dec 2026). */
+      installPeriod: order.installPeriod,
+      installPeriod2: order.installPeriod2,
       deliveryArea: order.deliveryArea,
       salesTypeCode: order.salesTypeCode,
       salesType: typeOf(types, order.salesTypeCode),
@@ -484,7 +493,7 @@ export class OrdersQuery {
         description: items.find((i) => i.code === l.itemCode)?.description ?? null,
       })),
       vouchers: order.vouchers.map((v) => ({
-        voucherNo: v.voucherNo, description: v.description, amount: toMoney(v.amount), taxCode: v.taxCode, taxName: taxName(v.taxCode), taxAmount: toMoney(v.taxAmount),
+        voucherNo: v.voucherNo, description: v.description, amount: toMoney(v.amount), taxCode: v.taxCode, taxName: taxName(v.taxCode), taxAmount: toMoney(v.taxAmount), kind: v.kind, packageCode: v.packageCode,
         invoiceNo: v.invoiceNo,
       })),
       totals: { subtotal: toMoney(order.subtotal), discountTotal: toMoney(order.discountTotal), voucherTotal: toMoney(order.voucherTotal), taxLines, rounding: toMoney(order.rounding), total: toMoney(order.total) },

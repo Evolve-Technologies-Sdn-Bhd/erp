@@ -145,6 +145,9 @@ export class CustomersService {
     const own = await this.settings.get(tenantId);
     const { dto } = await this.settle(ctx, customerFromOrder(input, cash, { termDays: own.newCreditTermDays, limit: own.newCreditLimit }), null);
     const preview = await this.preview(ctx, dto, null);
+    // The area is the salesperson's to pick (4 Dec 2026): its problem goes next to the field. Anything else is Core's set-up.
+    const areaErrors = preview.errors.filter((e) => e.field === 'area');
+    if (areaErrors.length) throw new ValidationFailedError(areaErrors);
     if (preview.errors.length) throw new BusinessRuleError('NEW_CUSTOMER_SETUP', setupProblemMessage(preview.errors.map((e) => e.message)));
     const made = await this.insert(ctx, dto, {
       status: 'ACTIVE',
@@ -383,6 +386,8 @@ export class CustomersService {
     const errors: FieldError[] = [];
     if (dto.category && (!category || (!category.isActive && !kept('category', dto.category)))) errors.push({ field: 'category', message: 'Pick the category from the list.' });
     if (dto.area && (!area || (!area.isActive && !kept('area', dto.area)))) errors.push({ field: 'area', message: 'Pick the area from the list.' });
+    // Customers by area (C18, 4 Dec 2026): every customer has one; document numbers and vouchers go by it.
+    if (!dto.area && settings?.areaNotBranch) errors.push({ field: 'area', message: "Pick the customer's area." });
     if (!branch || (!branch.isActive && !kept('branchCode', dto.branchCode))) errors.push({ field: 'branchCode', message: 'Pick the branch from the list.' });
     const roles = agent?.roles ?? [];
     if (dto.defaultAgentCode && (!agent || ((!agent.isActive || !roles.includes('SALES_AGENT')) && !kept('defaultAgentCode', dto.defaultAgentCode)))) {

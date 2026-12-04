@@ -45,6 +45,7 @@ function toUser(row: UserRow, today: Date): MdUser {
     branchCodes: branchCodesInOrder(row.branches.map((b) => ({ code: b.branch.code, isDefault: b.isDefault }))),
     department: row.department,
     jobTitle: row.jobTitle,
+    salesGroup: row.salesGroup,
     isActive: row.isActive,
   };
 }
@@ -143,6 +144,22 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
 
   async listAreas(tenantId: string): Promise<string[]> {
     const rows = await this.prisma.mdmArea.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } });
+    return rows.map((r) => r.name);
+  }
+
+  async customerAreaRequired(tenantId: string): Promise<boolean> {
+    // Core's Customer Settings row (core/settings/customer-settings.rules.ts, key core.customers), read only.
+    const row = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: 'core.customers' } }, select: { value: true } });
+    const value = row?.value;
+    return Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).areaNotBranch === true);
+  }
+
+  async listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]> {
+    return this.prisma.mdmArea.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { name: true, code: true } });
+  }
+
+  async listSalesGroups(tenantId: string): Promise<string[]> {
+    const rows = await this.prisma.mdmSalesGroup.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } });
     return rows.map((r) => r.name);
   }
 

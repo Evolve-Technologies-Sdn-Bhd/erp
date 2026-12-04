@@ -6,6 +6,8 @@ export interface ReportFilterOptions {
   branches: { code: string; name: string }[];
   agents: { code: string; name: string }[];
   groups: string[];
+  /** Core's active salesman groups (3 Dec 2026). */
+  salesGroups: string[];
 }
 
 /**
@@ -17,10 +19,11 @@ export class ReportFilters {
   constructor(@Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort) {}
 
   async load(tenantId: string): Promise<{ options: ReportFilterOptions; customers: MdCustomer[] }> {
-    const [customers, users, branches] = await Promise.all([
+    const [customers, users, branches, salesGroups] = await Promise.all([
       this.masterData.listCustomers(tenantId),
       this.masterData.listUsers(tenantId),
       this.masterData.listBranches(tenantId),
+      this.masterData.listSalesGroups(tenantId),
     ]);
     return {
       customers,
@@ -28,6 +31,7 @@ export class ReportFilters {
         branches: branches.map((b) => ({ code: b.code, name: b.name })),
         agents: users.filter((u) => u.roles.includes('SALES_AGENT')).map((u) => ({ code: u.code, name: u.name })),
         groups: [...new Set(customers.map((c) => c.category).filter((c): c is string => Boolean(c)))].sort(),
+        salesGroups,
       },
     };
   }

@@ -89,8 +89,8 @@ describe('package rules (C15, C16)', () => {
 });
 
 describe('package codes', () => {
-  it('takes capitals, digits, dashes and @, up to 30, as codes kept from another system have them', () => {
-    for (const ok of ['PK-DIN-06', 'SET@2Y@FG', 'M3399', 'AB', 'A'.repeat(30)]) expect(PACKAGE_CODE.test(ok)).toBe(true);
-    for (const bad of ['A', '@SET', '-PK', 'pk-din', 'PK DIN', 'PK_DIN', 'A'.repeat(31)]) expect(PACKAGE_CODE.test(bad)).toBe(false);
+  it('takes any characters up to 30, as the client’s codes have them, with no space at the start or end', () => {
+    for (const ok of ['PK-DIN-06', 'SET@2Y@FG', 'M3399', 'A', 'CLEAN+@2Y@ALL-IN', 'OC-BK+CLEAN+-COMBO', 'PK DIN', 'A'.repeat(30)]) expect(PACKAGE_CODE.test(ok)).toBe(true);
+    for (const bad of ['', ' PK', 'PK ', 'PK\nDIN', 'A'.repeat(31)]) expect(PACKAGE_CODE.test(bad)).toBe(false);
   });
 });

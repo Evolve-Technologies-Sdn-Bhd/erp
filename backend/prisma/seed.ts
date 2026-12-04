@@ -142,7 +142,10 @@ async function resetDemoData(tenantId: string): Promise<void> {
     // Phase 5: package categories, and pictures (their files went with the upload folder above).
     prisma.mdmPackageCategory.deleteMany({ where }),
     prisma.mdmItem.updateMany({ where, data: { pictureId: null, serviceIntervalMonths: null, warrantyMonths: null, description: null } }),
-    prisma.mdmItemGroup.updateMany({ where, data: { codePrefix: null } }),
+    // 3 Dec 2026: salesman groups, the users' groups and the areas' short codes start empty.
+    prisma.mdmSalesGroup.deleteMany({ where }),
+    prisma.sysUser.updateMany({ where, data: { salesGroup: null } }),
+    prisma.mdmArea.updateMany({ where, data: { code: null } }),
   ]);
 }
 

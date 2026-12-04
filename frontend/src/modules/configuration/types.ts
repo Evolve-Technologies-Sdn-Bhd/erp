@@ -185,8 +185,10 @@ export interface UserListItem {
 }
 
 export interface UserLookups {
-  roles: { id: string; code: string; name: string; permissions: number; agentScope: boolean; twoFactor: boolean }[]
+  roles: { id: string; code: string; name: string; permissions: number; agentScope: boolean; salesAgent: boolean; twoFactor: boolean }[]
   branches: { code: string; name: string; isActive: boolean }[]
+  /** Core's active salesman groups (3 Dec 2026) */
+  salesGroups: string[]
   canEdit: boolean
 }
 
@@ -201,6 +203,7 @@ export interface UserInput {
   email: string
   jobTitle: string | null
   department: string | null
+  salesGroup: string | null
   roles: UserRoleRow[]
   branches: string[]
   defaultBranch: string | null
@@ -213,6 +216,7 @@ export interface UserDetail {
   email: string
   jobTitle: string | null
   department: string | null
+  salesGroup: string | null
   isActive: boolean
   version: number
   status: UserStatus
@@ -319,6 +323,8 @@ export interface SignInSettings {
   lockoutAttempts: number
   lockoutMinutes: number
   lockoutPerAddress: boolean
+  /** Failures from one network address that lock it (4 Dec 2026) */
+  lockoutAddressAttempts: number
   idleMinutes: number
   refreshDays: number
   accessMinutes: number
@@ -332,7 +338,7 @@ export interface SignInSettingsView {
   version: number
   tenantName: string
   roles: { code: string; name: string }[]
-  limits: Record<'passwordMinLength' | 'lockoutAttempts' | 'lockoutMinutes' | 'idleMinutes' | 'refreshDays' | 'linkMinutes', { min: number; max: number }>
+  limits: Record<'passwordMinLength' | 'lockoutAttempts' | 'lockoutAddressAttempts' | 'lockoutMinutes' | 'idleMinutes' | 'refreshDays' | 'linkMinutes', { min: number; max: number }>
   passwordAgeChoices: (number | null)[]
   allowedActions: 'edit'[]
 }
@@ -398,4 +404,17 @@ export interface AppContentView {
   officeHours: string | null
   version: number
   allowedActions: 'edit'[]
+}
+
+/** A16 · Email Sending (3 Dec 2026) */
+export interface SenderPair {
+  from: string | null
+  replyTo: string | null
+}
+export interface EmailSendersView {
+  company: SenderPair
+  branches: (SenderPair & { code: string; name: string })[]
+  kinds: (SenderPair & { key: string; label: string; module: string })[]
+  version: number
+  allowedActions: string[]
 }

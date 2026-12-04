@@ -1,7 +1,13 @@
 import { SalesTypesController, SalesTypesService } from './settings/sales-types.service';
+import { SalesMailKindsProvider } from './shared/sales-mail-kinds.provider';
+import { SalesAreaService } from './shared/sales-area.service';
+import { OrderPayable } from './shared/order-payable.service';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { PermissionCatalogue } from '../platform/context/permission-catalogue';
 import { ScopeRegistry } from '../platform/scope/scope.registry';
+import { AttachmentAccess } from '../platform/attachments/attachment-access.registry';
+import { PrismaService } from '../platform/prisma/prisma.service';
+import { SAL_ENTITY } from './shared/sales.constants';
 import { SALES_SCOPE_RULES } from './sales.scope';
 import { SalesApprovalsController } from './approvals/approvals.controller';
 import { SalesApprovalsInboxService } from './approvals/approvals-inbox.service';
@@ -88,6 +94,8 @@ import { SalesMailService } from './shared/sales-mail.service';
 @Module({
   controllers: [SalesDashboardController, SalesApprovalsController, SalesOrdersController, SalesLookupsController, SalesQuotationsController, SalesEnquiriesController, SalesDeliveriesController, SalesInvoicesController, SalesProformasController, SalesCancelOrdersController, SalesReturnsController, SalesDebitNotesController, SalesCashSalesController, SalesSettingsController, SalesReportsController, SalesNewCustomersController, SalesReceiptsController, SalesVouchersController, SalesTargetsController, SalesTypesController],
   providers: [
+    SalesAreaService,
+    OrderPayable,
     SalesTypesService,
     SalesNewCustomersService,
     SalesBuyToOrderListener,
@@ -146,6 +154,7 @@ import { SalesMailService } from './shared/sales-mail.service';
     PaidOrdersQuery,
     // Tells Core where an item, customer, unit, tax code, price list or warehouse is used. Read only.
     SalesUsageProvider,
+    SalesMailKindsProvider,
     // Links an enquiry's prospect to the customer Core creates from it (mdm.customer.created).
     SalesProspectLinkListener,
   ],
@@ -154,10 +163,26 @@ export class SalesModule implements OnModuleInit {
   constructor(
     private readonly permissions: PermissionCatalogue,
     private readonly scopes: ScopeRegistry,
+    private readonly files: AttachmentAccess,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit(): void {
     this.permissions.register(SALES_PERMISSION_CATALOGUE);
     this.scopes.register(SALES_SCOPE_RULES);
+    // Files on Sales documents (4 Dec 2026): seen only by who can see the document (branch and agent scope).
+    const p = this.prisma;
+    const found = (row: Promise<{ id: string } | null>) => row.then(Boolean);
+    const one = { select: { id: true } } as const;
+    this.files.register(SAL_ENTITY.ORDER, (ctx, id) => found(p.salSalesOrder.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.QUOTATION, (ctx, id) => found(p.salQuotation.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.DELIVERY, (ctx, id) => found(p.salDelivery.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.INVOICE, (ctx, id) => found(p.salInvoice.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.PROFORMA, (ctx, id) => found(p.salProforma.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.CASH_SALE, (ctx, id) => found(p.salCashSale.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.DEBIT_NOTE, (ctx, id) => found(p.salDebitNote.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.RETURN, (ctx, id) => found(p.salReturn.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.CANCEL_ORDER, (ctx, id) => found(p.salCancelOrder.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
+    this.files.register(SAL_ENTITY.RECEIPT, (ctx, id) => found(p.salReceipt.findFirst({ where: { tenantId: ctx.tenantId, id }, ...one })));
   }
 }

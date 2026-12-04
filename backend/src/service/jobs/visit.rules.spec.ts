@@ -4,7 +4,7 @@ describe('visitErrors', () => {
   it('needs a photo and whether the customer paid when the work was done', () => {
     expect(visitErrors({ result: 'COMPLETE', paidStatus: 'PAID', paidMethod: 'TRANSFER' }, 1)).toEqual([]);
     expect(visitErrors({ result: 'COMPLETE' }, 0)).toEqual([
-      { field: 'photos', message: 'Add at least one photo of the work.' },
+      { field: 'photos', message: 'Add at least one photo of the work on this visit.' },
       { field: 'paidStatus', message: 'Say whether the customer paid on site.' },
     ]);
   });

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
@@ -38,6 +39,7 @@ const qtyText = (lines: { qty: Prisma.Decimal; uomCode: string }[]) =>
 export class DeliveriesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: DeliveriesQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -82,7 +84,7 @@ export class DeliveriesService {
       .filter((x) => x.balance.gt(0));
     if (!open.length) throw new BusinessRuleError('NOTHING_TO_DELIVER', `${order.docNo} has nothing left to deliver.`);
 
-    const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.DELIVERY, { date: docDate, branchCode: order.branchCode });
+    const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.DELIVERY, { date: docDate, branchCode: order.branchCode, areaCode: this.areas.of(ctx.tenantId, order.customerCode, order.deliveryArea) });
     const row = await tx.salDelivery.create({
       data: {
         tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode: order.branchCode,
@@ -430,6 +432,27 @@ export class DeliveriesService {
       data: { ...data, version: { increment: 1 }, updatedBy: ctx.user.code },
     });
     if (result.count === 0) throw new StaleVersionError();
+  }
+
+  /**
+   * Emails a delivered DO to the customer by hand (3 Dec 2026, the client's feedback): the Delivery notice template, with
+   * the DO attached where the template says so, from the company's address. Logged until the mail service is connected.
+   */
+  async email(ctx: RequestContext, id: string) {
+    const d = await this.query.load(ctx.tenantId, id);
+    if (d.status !== 'CONFIRMED') throw new BusinessRuleError('ACTION_NOT_ALLOWED', `Confirm ${d.docNo} before emailing it.`);
+    const customer = await this.masterData.findCustomer(ctx.tenantId, d.customerCode);
+    if (!customer?.email) throw new BusinessRuleError('NO_EMAIL', `${d.customerName} has no email address in Master Data.`);
+    const sent = await this.prisma.$transaction(async (tx) => {
+      const r = await this.mail.send(tx, ctx, {
+        templateKey: 'DELIVERY_NOTICE', entityType: SAL_ENTITY.DELIVERY, entityId: d.id, docNo: d.docNo, to: customer.email!, branchCode: d.branchCode,
+        vars: { 'contact.name': customer.contactName ?? customer.name, 'document.number': d.docNo, 'document.customer_ref': '—', 'document.total': toMoney(0) },
+      });
+      if (!r) throw new BusinessRuleError('TEMPLATE_OFF', 'The Delivery notice email is switched off in Email Templates.');
+      await this.log(tx, ctx, d.id, d.docNo, 'emailed', `Emailed to ${customer.email}${r.from ? ` from ${r.from}` : ''}`);
+      return r;
+    });
+    return { sentTo: customer.email, from: sent.from };
   }
 
   private log(tx: Tx, ctx: RequestContext, id: string, docNo: string, action: string, message: string, comment?: string | null, afterMs = 0) {

@@ -56,6 +56,13 @@ export class SalesDeliveriesController {
     return this.deliveries.requestApproval(ctx, id, dto);
   }
 
+  /** The customer gets the delivered DO by email (3 Dec 2026). */
+  @Post(':id/email')
+  @RequirePermission(P.VIEW)
+  email(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.deliveries.email(ctx, id);
+  }
+
   @Post(':id/confirm')
   @RequirePermission(P.DELIVERY_CONFIRM)
   confirm(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DeliveryVersionDto) {

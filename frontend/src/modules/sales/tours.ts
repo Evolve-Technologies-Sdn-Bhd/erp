@@ -1,4 +1,5 @@
 import type { Tour } from '@/tours/types'
+import { SHOW_CASH_SALES } from './features'
 
 /**
  * Guided tours for Sales (T2), from the Handbook's Sales journeys: the home (M), an order from customer to lines (B),
@@ -407,4 +408,4 @@ const VERIFY_PAYMENTS: Tour = {
   ],
 }
 
-export const SALES_TOURS: Tour[] = [SALES_HOME, ORDER_CREATE, APPROVE, CASH_SALE, HOUSEHOLD_ORDER, RECORD_PAYMENT, VERIFY_PAYMENTS]
+export const SALES_TOURS: Tour[] = [SALES_HOME, ORDER_CREATE, APPROVE, ...(SHOW_CASH_SALES ? [CASH_SALE] : []), HOUSEHOLD_ORDER, RECORD_PAYMENT, VERIFY_PAYMENTS]

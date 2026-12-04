@@ -23,6 +23,7 @@ const form = reactive<SignInSettings>({
   lockoutAttempts: 5,
   lockoutMinutes: 15,
   lockoutPerAddress: true,
+  lockoutAddressAttempts: 30,
   idleMinutes: 30,
   refreshDays: 30,
   accessMinutes: 15,
@@ -54,6 +55,7 @@ onMounted(async () => {
 const NUMBERS = {
   passwordMinLength: 'characters',
   lockoutAttempts: 'wrong passwords',
+  lockoutAddressAttempts: 'wrong passwords',
   lockoutMinutes: 'minutes',
   idleMinutes: 'minutes',
   refreshDays: 'days',
@@ -141,8 +143,14 @@ async function save() {
             <option :value="false">Account only</option>
           </select>
         </FormField>
+        <FormField v-if="form.lockoutPerAddress" label="Lock a network address after" for="lockoutAddressAttempts" :error="errors.lockoutAddressAttempts">
+          <label class="erp-input flex items-center gap-1.5 focus-within:outline-2 focus-within:outline-[var(--mod-line)]">
+            <input id="lockoutAddressAttempts" v-model.number="form.lockoutAddressAttempts" type="text" inputmode="numeric" :min="limit('lockoutAddressAttempts')?.min" :max="limit('lockoutAddressAttempts')?.max" class="field-sizing-content min-w-[2ch] border-0 bg-transparent p-0 text-[13px] outline-none" :disabled="!editable" />
+            <span>{{ NUMBERS.lockoutAddressAttempts }}</span>
+          </label>
+        </FormField>
       </div>
-      <span class="text-xs text-erp-muted">Counting per address too stops someone from locking a colleague out on purpose.</span>
+      <span class="text-xs text-erp-muted">Counting per address too stops someone from trying many accounts from one place. An office shares one address, so it takes more wrong passwords to lock it than one account: a few people mistyping do not lock everyone out.</span>
     </section>
 
     <!-- Staying signed in -->

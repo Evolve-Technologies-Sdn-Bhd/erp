@@ -40,10 +40,11 @@ describe('The field-sales journey, every switch on (end to end)', () => {
 
   const job = () => api.get<Job>(`service/jobs/${jobId}`);
   const so = () => api.get<Order>(`sales/orders/${order.id}`, 'AR');
-  const file = async (kind: string, entityType?: string, entityId?: string) => {
+  // A file is uploaded by whoever then saves it: nobody else can use a file not on a document yet (4 Dec 2026).
+  const file = async (kind: string, entityType?: string, entityId?: string, by = 'ADM') => {
     n += 1;
     const tenantId = (await api.prisma.sysTenant.findFirstOrThrow()).id;
-    return (await api.prisma.sysAttachment.create({ data: { tenantId, fileName: `f${n}.png`, mimeType: 'image/png', sizeBytes: 10, storageKey: `test/fs-${n}-${Date.now()}.png`, kind, entityType, entityId, uploadedByCode: 'ADM' } })).id;
+    return (await api.prisma.sysAttachment.create({ data: { tenantId, fileName: `f${n}.png`, mimeType: 'image/png', sizeBytes: 10, storageKey: `test/fs-${n}-${Date.now()}.png`, kind, entityType, entityId, uploadedByCode: by } })).id;
   };
 
   it('1 · the salesperson makes the order and records the deposit with its proof', async () => {
@@ -53,7 +54,7 @@ describe('The field-sales journey, every switch on (end to end)', () => {
     expect(r.body).toMatchObject({ status: 'RELEASED', payments: { status: 'UNPAID' } });
     order = r.body;
     expect(order.share!.text).toContain(`Sales order: ${order.docNo}`);
-    const or = await api.call<{ id: string; version: number }>('POST', 'sales/receipts', 'AR', { salesOrderId: order.id, docDate: '2026-09-28', kind: 'DEPOSIT', method: 'TRANSFER', amount: '1000.00', proofIds: [await file('PAYMENT_PROOF')] });
+    const or = await api.call<{ id: string; version: number }>('POST', 'sales/receipts', 'AR', { salesOrderId: order.id, docDate: '2026-09-28', kind: 'DEPOSIT', method: 'TRANSFER', amount: '1000.00', proofIds: [await file('PAYMENT_PROOF', undefined, undefined, 'AR')] });
     expect((await api.call('POST', `sales/receipts/${or.body.id}/verify`, 'AR', { version: or.body.version, reference: 'x' })).status).toBe(403);
     expect((await api.call('POST', `sales/receipts/${or.body.id}/verify`, 'RI', { version: or.body.version, reference: 'MBB 1' })).status).toBe(201);
     expect((await so()).payments!.status).toBe('DEPOSIT');
@@ -104,7 +105,7 @@ describe('The field-sales journey, every switch on (end to end)', () => {
     expect((await api.call('POST', `sales/invoices/${inv.id}/release`, 'AR', { version: inv.version })).status).toBe(201);
     const listed = async () => (await api.get<{ items: { docNo: string; balance: string }[] }>(`sales/invoices?q=${inv.docNo}`)).items[0]!.balance;
     expect(Number(await listed())).toBeCloseTo(Number(order.totals.total) - 1000, 2);
-    const or = await api.call<{ id: string; version: number }>('POST', 'sales/receipts', 'AR', { salesOrderId: order.id, docDate: '2026-09-29', kind: 'BALANCE', method: 'CASH', amount: (Number(order.totals.total) - 1000).toFixed(2), proofIds: [await file('PAYMENT_PROOF')] });
+    const or = await api.call<{ id: string; version: number }>('POST', 'sales/receipts', 'AR', { salesOrderId: order.id, docDate: '2026-09-29', kind: 'BALANCE', method: 'CASH', amount: (Number(order.totals.total) - 1000).toFixed(2), proofIds: [await file('PAYMENT_PROOF', undefined, undefined, 'AR')] });
     expect((await api.call('POST', `sales/receipts/${or.body.id}/verify`, 'RI', { version: or.body.version, reference: 'MBB 2' })).status).toBe(201);
     expect(await listed()).toBe('0.00');
     await api.until('the paid job', async () => (await job()).orderPayment?.status === 'FULLY_PAID');

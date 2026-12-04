@@ -21,7 +21,7 @@ import { notifyApprovalsChanged } from '@/composables/useApprovalsCount'
 import { usePageCrumb } from '@/composables/usePageCrumb'
 import { roleLabel } from '@/composables/useSession'
 import { formatDate, formatDateTime, formatMoney, formatQty, formatRm } from '@/utils/format'
-import { salesDeliveriesApi, salesFilesApi } from '../api/sales'
+import { salesDeliveriesApi, salesFilesApi, salesLookupsApi } from '../api/sales'
 import { docRoute } from '../routes'
 import type { DeliveryAction, DeliveryDetail } from '../types'
 
@@ -236,6 +236,22 @@ const signing = useDeliverySigning(delivery, show)
 const { step: signStep, form: signForm, files: signFiles, errors: signErrors, busy: signBusy } = signing
 
 const confirmed = computed(() => delivery.value?.status === 'CONFIRMED')
+/** Emails the delivered DO to the customer, saying first which company address it comes from (3 Dec 2026). */
+async function emailDelivery() {
+  const d = delivery.value
+  if (!d) return
+  const sender = await salesLookupsApi.emailSender('DELIVERY_NOTICE', d.branchCode)
+  confirm.require({
+    header: `Email ${d.docNo}?`,
+    message: `To the customer's email in Master Data, from ${sender.from ?? 'no address yet: set it in Configuration › Email Sending'}.`,
+    acceptLabel: 'Email',
+    rejectLabel: 'Cancel',
+    accept: async () => {
+      const r = await salesDeliveriesApi.email(d.id)
+      toast.add({ severity: 'success', summary: `${d.docNo} emailed`, detail: `To ${r.sentTo}${r.from ? `, from ${r.from}` : ''}.`, life: 4000 })
+    },
+  })
+}
 const credit = computed(() => delivery.value?.credit.snapshot ?? null)
 const showCreditFailed = computed(() => Boolean(delivery.value && !confirmed.value && delivery.value.approval.state !== 'PENDING' && (delivery.value.credit.needsApproval || delivery.value.credit.blocked)))
 </script>
@@ -256,6 +272,7 @@ const showCreditFailed = computed(() => Boolean(delivery.value && !confirmed.val
         <RouterLink to="/sales/deliveries" class="erp-btn erp-btn-secondary">{{ editable ? 'Cancel' : 'Back' }}</RouterLink>
         <button v-if="can('delete')" type="button" class="erp-btn erp-btn-delete" :disabled="saving" @click="deleteDraft">Delete draft</button>
         <RouterLink :to="`/sales/deliveries/${delivery.id}/print`" class="erp-btn erp-btn-secondary">Print DO</RouterLink>
+        <button v-if="confirmed" type="button" class="erp-btn erp-btn-secondary" data-tour-sensitive @click="emailDelivery">Email</button>
         <button v-if="editable" type="button" class="erp-btn erp-btn-secondary" :disabled="saving || !dirty" @click="save">Save draft</button>
         <button v-if="can('checkIn')" type="button" class="erp-btn erp-btn-secondary" :disabled="signBusy" @click="signing.open('check-in')">Check in</button>
         <button v-if="can('refuse')" type="button" data-tour="action:refuse" class="erp-btn erp-btn-secondary" :disabled="signBusy" @click="signing.open('refuse')">Not signed</button>

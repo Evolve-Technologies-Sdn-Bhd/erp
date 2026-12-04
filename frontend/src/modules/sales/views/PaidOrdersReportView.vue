@@ -12,7 +12,7 @@ import { formatDate, formatMonthYear, formatRm } from '@/utils/format'
 import { salesReportsApi } from '../api/sales'
 
 /** S05 · Fully paid orders (phase 5): what a month's commission is worked out from. Shown where official receipts are used. */
-const { data: report, loading, filters, setFilter } = useReport(['period', 'branch', 'agent', 'group'], salesReportsApi.paidOrders)
+const { data: report, loading, filters, setFilter } = useReport(['period', 'branch', 'agent', 'salesGroup', 'group'], salesReportsApi.paidOrders)
 
 const options = computed(() => {
   const f = report.value?.filters
@@ -21,8 +21,11 @@ const options = computed(() => {
     branches: (f?.branches ?? []).map((b) => ({ value: b.code, label: b.name })),
     agents: (f?.agents ?? []).map((a) => ({ value: a.code, label: a.name })),
     groups: (f?.groups ?? []).map((g) => ({ value: g, label: g })),
+    salesGroups: (f?.salesGroups ?? []).map((g) => ({ value: g, label: g })),
   }
 })
+/** Salesman groups (3 Dec 2026): shown once the company keeps them or an order has one. */
+const showGroups = computed(() => Boolean(report.value && (report.value.filters.salesGroups.length || report.value.rows.some((r) => r.salesGroup))))
 const bars = computed(() => (report.value?.byAgent ?? []).slice(0, 10).map((a) => ({ key: a.agentCode, label: a.agentName, value: a.beforeTax, sub: `${a.count} ${a.count === 1 ? 'order' : 'orders'}` })))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -30,9 +33,9 @@ function exportCsv() {
   const r = report.value
   if (!r) return
   downloadCsv(`fully-paid-orders-${r.period}.csv`, [
-    ['Fully paid on', 'Sales order', 'Order date', 'Customer', 'Salesperson code', 'Salesperson', 'Branch', 'Before tax (RM)', 'Total (RM)'],
-    ...r.rows.map((x) => [x.paidOn, x.docNo, x.docDate, x.customerName, x.agentCode, x.agentName, x.branchCode, x.beforeTax, x.total]),
-    ['Total', '', '', '', '', '', '', r.totals.beforeTax, r.totals.total],
+    ['Fully paid on', 'Sales order', 'Order date', 'Customer', 'Salesperson code', 'Salesperson', 'Salesman group', 'Branch', 'Before tax (RM)', 'Total (RM)'],
+    ...r.rows.map((x) => [x.paidOn, x.docNo, x.docDate, x.customerName, x.agentCode, x.agentName, x.salesGroup ?? '', x.branchCode, x.beforeTax, x.total]),
+    ['Total', '', '', '', '', '', '', '', r.totals.beforeTax, r.totals.total],
   ])
 }
 </script>
@@ -45,10 +48,11 @@ function exportCsv() {
     <template #actions><ReportActions :can-export="Boolean(report)" @export="exportCsv" /></template>
   </PageHeader>
 
-  <div class="grid grid-cols-4 gap-3 print:hidden max-lg:not-print:grid-cols-2">
+  <div class="grid gap-3 print:hidden max-lg:not-print:grid-cols-2" :class="showGroups ? 'grid-cols-5' : 'grid-cols-4'">
     <FilterSelect label="Fully paid in" :model-value="filters.period || report?.period || ''" :options="options.periods" @update:model-value="setFilter('period', $event)" />
     <FilterSelect label="Branch" all="all" :model-value="filters.branch ?? ''" :options="options.branches" @update:model-value="setFilter('branch', $event)" />
     <FilterSelect label="Salesperson" all="all" :model-value="filters.agent ?? ''" :options="options.agents" @update:model-value="setFilter('agent', $event)" />
+    <FilterSelect v-if="showGroups" label="Salesman group" all="all" :model-value="filters.salesGroup ?? ''" :options="options.salesGroups" @update:model-value="setFilter('salesGroup', $event)" />
     <FilterSelect label="Customer group" all="all" :model-value="filters.group ?? ''" :options="options.groups" @update:model-value="setFilter('group', $event)" />
   </div>
 
@@ -84,6 +88,22 @@ function exportCsv() {
     </table>
   </section>
 
+  <section v-if="report && showGroups" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
+    <h2 class="m-0 text-[15px] font-bold">Salesman groups</h2>
+    <table class="erp-table">
+      <thead><tr><th>Salesman group</th><th class="num">Orders</th><th class="num">Before tax (RM)</th><th class="num">Total (RM)</th></tr></thead>
+      <tbody>
+        <tr v-if="!report.byGroup.length"><td colspan="4" class="text-erp-muted">No order became fully paid in this month.</td></tr>
+        <tr v-for="g in report.byGroup" :key="g.salesGroup ?? ''">
+          <td :class="g.salesGroup ? 'font-semibold' : 'text-erp-muted'">{{ g.salesGroup ?? 'No group' }}</td>
+          <td class="num">{{ g.count }}</td>
+          <td class="num font-semibold"><MoneyText :value="g.beforeTax" /></td>
+          <td class="num"><MoneyText :value="g.total" /></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
   <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
     <h2 class="m-0 text-[15px] font-bold">Orders</h2>
     <div class="overflow-x-auto">
@@ -95,7 +115,7 @@ function exportCsv() {
             <td class="whitespace-nowrap">{{ formatDate(r.paidOn) }}</td>
             <td class="whitespace-nowrap"><RouterLink :to="`/sales/orders/${r.id}`" class="erp-link font-semibold">{{ r.docNo }}</RouterLink><span class="block text-xs text-erp-muted">{{ formatDate(r.docDate) }}</span></td>
             <td>{{ r.customerName }}</td>
-            <td>{{ r.agentName }}</td>
+            <td>{{ r.agentName }}<span v-if="showGroups && r.salesGroup" class="block text-xs text-erp-muted">{{ r.salesGroup }}</span></td>
             <td class="num font-semibold"><MoneyText :value="r.beforeTax" /></td>
             <td class="num"><MoneyText :value="r.total" /></td>
           </tr>

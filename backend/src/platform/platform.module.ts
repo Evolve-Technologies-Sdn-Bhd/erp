@@ -6,6 +6,7 @@ import { ActivityService } from './activity/activity.service';
 import { ApprovalsService } from './approvals/approvals.service';
 import { AttachmentsController } from './attachments/attachments.controller';
 import { AttachmentsService } from './attachments/attachments.service';
+import { AttachmentAccess } from './attachments/attachment-access.registry';
 import { ClockModule } from './clock/clock.service';
 import { ContextModule } from './context/context.module';
 import { DashboardBoardsService } from './indicators/dashboard-boards.service';
@@ -21,6 +22,8 @@ import { PrismaModule } from './prisma/prisma.module';
 import { TutorialController } from './tutorial/tutorial.controller';
 import { TutorialService } from './tutorial/tutorial.service';
 import { RecordUsageRegistry } from './usage/record-usage.registry';
+import { MailKindsRegistry } from './mail/mail-kinds.registry';
+import { MailSenderService } from './mail/mail-sender.service';
 
 /**
  * Shared building blocks with no business rules: database, clock, current user, numbering, activity,
@@ -48,7 +51,10 @@ import { RecordUsageRegistry } from './usage/record-usage.registry';
     OutboxConsumers,
     OutboxDispatcher,
     AttachmentsService,
+    AttachmentAccess,
     RecordUsageRegistry,
+    MailKindsRegistry,
+    MailSenderService,
     CustomerOnboarding,
     IndicatorRegistry,
     DashboardBoardsService,
@@ -65,7 +71,10 @@ import { RecordUsageRegistry } from './usage/record-usage.registry';
     OutboxWriter,
     OutboxConsumers,
     AttachmentsService,
+    AttachmentAccess,
     RecordUsageRegistry,
+    MailKindsRegistry,
+    MailSenderService,
     CustomerOnboarding,
     IndicatorRegistry,
     DashboardBoardsService,

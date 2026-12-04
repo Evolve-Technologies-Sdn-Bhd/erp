@@ -1,4 +1,4 @@
-import { formatDocNo, formatPattern, nextInSequence } from './numbering.rules';
+import { formatDocNo, formatPattern, formatProblem, nextInSequence } from './numbering.rules';
 
 describe('formatDocNo', () => {
   it('pads the running number to the configured digits', () => {
@@ -41,5 +41,20 @@ describe('nextInSequence', () => {
   it('carries on inside the same month and restarts at 1 in a new month', () => {
     expect(nextInSequence({ nextValue: 11, resetEvery: 'MONTH', periodKey: '2609' }, '2026-09-29')).toEqual({ value: 11, storeNext: 12, storePeriod: '2609' });
     expect(nextInSequence({ nextValue: 11, resetEvery: 'MONTH', periodKey: '2609' }, '2026-10-01')).toEqual({ value: 1, storeNext: 2, storePeriod: '2610' });
+  });
+});
+
+describe('{AREA} in a numbering format (3 Dec 2026)', () => {
+  it('fills the area’s short code, as QUO-KL2026110001', () => {
+    expect(formatPattern('QUO-{AREA}{YYYY}{MM}{####}', 1, '2026-11-05', null, 'KL')).toBe('QUO-KL2026110001');
+    expect(formatPattern('SO-{AREA}{YYYY}{MM}{####}', 12, '2026-12-03', null, 'JH')).toBe('SO-JH2026120012');
+  });
+  it('needs an area when the format has one', () => {
+    expect(() => formatPattern('QUO-{AREA}{####}', 1, '2026-11-05')).toThrow('needs an area code');
+  });
+  it('is accepted on Document types once, counting 6 characters for the code', () => {
+    expect(formatProblem('QUO-{AREA}{YYYY}{MM}{####}', 'MONTH')).toBeNull();
+    expect(formatProblem('QUO-{AREA}-{AREA}{####}', 'NEVER')).toBe('Use {AREA} once.');
+    expect(formatProblem('QUOTATION-{AREA}-{BR}-{YYYY}{MM}-{########}', 'MONTH')).toMatch(/too long/);
   });
 });

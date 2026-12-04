@@ -13,6 +13,8 @@ export interface OrderReportFilter {
   branch?: string;
   agent?: string;
   group?: string;
+  /** Fully paid orders only: the salesman group the orders kept (3 Dec 2026). */
+  salesGroup?: string;
 }
 
 /** S05 · the two reports on what was ordered in a month: Sales by customer and Sales by item. */

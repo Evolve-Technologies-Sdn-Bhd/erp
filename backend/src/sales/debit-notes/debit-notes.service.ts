@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma, SalInvoice } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { ClockService } from '../../platform/clock/clock.service';
@@ -25,6 +26,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 export class DebitNotesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: DebitNotesQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -38,7 +40,7 @@ export class DebitNotesService {
     const docDate = dto.docDate ?? this.clock.today();
     const built = await this.buildLines(ctx, inv, docDate, dto.lines);
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.DEBIT_NOTE, { date: docDate, branchCode: inv.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.DEBIT_NOTE, { date: docDate, branchCode: inv.branchCode, areaCode: this.areas.of(ctx.tenantId, inv.customerCode) });
       const row = await tx.salDebitNote.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode: inv.branchCode,

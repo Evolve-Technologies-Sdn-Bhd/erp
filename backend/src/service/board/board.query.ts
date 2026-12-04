@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { SvcJob } from '@prisma/client';
 import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
@@ -8,6 +9,7 @@ import { businessNow, momentText, overdueOf, type BusinessNow } from '../jobs/ti
 import { personView, ServiceSettingsService, slotGroupView } from '../settings/settings.service';
 import { unfinished } from '../returns/returns.rules';
 import { busyEnd, SITE_TYPE_LABEL, slotLabel, timeLabel, type SiteType } from './booking.rules';
+import { goodsText, PERIOD_LABEL } from './board-cards.rules';
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const day = (v: string) => new Date(`${v}T00:00:00.000Z`);
@@ -39,6 +41,7 @@ export class BoardQuery {
     private readonly prisma: PrismaService,
     private readonly settings: ServiceSettingsService,
     private readonly clock: ClockService,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async board(ctx: RequestContext, date?: string) {
@@ -46,16 +49,17 @@ export class BoardQuery {
     const today = this.clock.today();
     const now = businessNow(this.clock.now(), today);
     const on = date ?? today;
-    const [people, groups, booked, waiting, left] = await Promise.all([
+    const [people, groups, booked, waiting, left, salesGroups] = await Promise.all([
       this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcSlotGroup.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcJob.findMany({ where: { tenantId: ctx.tenantId, jobDate: day(on), stage: { notIn: ['CANCELLED', 'NOT_BOOKED'] } }, orderBy: { slotStart: 'asc' } }),
-      this.prisma.svcJob.findMany({ where: { tenantId: ctx.tenantId, stage: 'NOT_BOOKED' }, orderBy: [{ preferredDate: 'asc' }, { createdAt: 'asc' }] }),
+      this.prisma.svcJob.findMany({ where: { tenantId: ctx.tenantId, stage: 'NOT_BOOKED' }, orderBy: [{ preferredDate: 'asc' }, { createdAt: 'asc' }], include: { items: { select: { itemCode: true, qty: true, packageCode: true } } } }),
       // Unfinished jobs of past days (phase 5): warned on the person, never blocking.
       this.prisma.svcJob.findMany({
         where: { tenantId: ctx.tenantId, jobDate: { lt: day(today) }, personId: { not: null }, OR: [{ stage: 'BOOKED' }, { stage: { in: ['DONE', 'CLOSED'] }, deliveryNo: { not: null }, deliveredAt: null }] },
-        select: { id: true, docNo: true, personId: true, stage: true, jobDate: true, deliveryNo: true, deliveredAt: true }, orderBy: { jobDate: 'asc' },
+        select: { id: true, docNo: true, personId: true, stage: true, jobDate: true, deliveryNo: true, deliveredAt: true, salesOrderNo: true }, orderBy: { jobDate: 'asc' },
       }),
+      this.masterData.listSalesGroups(ctx.tenantId),
     ]);
     return {
       date: on,
@@ -65,7 +69,7 @@ export class BoardQuery {
       nowMinutes: on === today ? now.minutes : null,
       people: people.map((p) => ({
         ...personView(p),
-        unfinished: left.filter((j) => j.personId === p.id).map((j) => ({ id: j.id, docNo: j.docNo, why: unfinished({ stage: j.stage, jobDate: iso(j.jobDate), deliveryNo: j.deliveryNo, delivered: Boolean(j.deliveredAt) }, today)! })),
+        unfinished: left.filter((j) => j.personId === p.id).map((j) => ({ id: j.id, docNo: j.docNo, salesOrderNo: j.salesOrderNo, why: unfinished({ stage: j.stage, jobDate: iso(j.jobDate), deliveryNo: j.deliveryNo, delivered: Boolean(j.deliveredAt) }, today)! })),
         jobs: booked.filter((j) => j.personId === p.id).map((j) => {
           const end = busyEnd({ slotEnd: j.slotEnd!, expectedEnd: j.expectedEnd });
           return {
@@ -76,11 +80,20 @@ export class BoardQuery {
             extendedText: end > j.slotEnd! ? `Extended to ${timeLabel(end)}` : null,
             ...timingView(j, now),
             salesOrderNo: j.salesOrderNo,
+            // What the block shows (3 Dec 2026): the site's address and the order's salesman group.
+            siteAddress: j.siteAddress,
+            agentName: j.agentName,
+            salesGroup: j.salesGroup,
+            /** For moving it to another person at the same time (the Kanban by person). */
+            slotGroupCode: j.slotGroupCode,
+            version: j.version,
             ...findable(j),
           };
         }),
       })),
       slotGroups: groups.map(slotGroupView),
+      /** Core's salesman groups (3 Dec 2026), for the board's group filter. */
+      salesGroups,
       notBooked: waiting.map((j) => ({
         id: j.id, docNo: j.docNo, jobType: j.jobType, typeLabel: JOB_TYPE_LABEL[j.jobType as JobType], customerName: j.customerName, area: j.area,
         salesOrderNo: j.salesOrderNo, preferredDate: iso(j.preferredDate), afterStock: j.afterStock, whenText: waitingText({ preferredDate: iso(j.preferredDate), afterStock: j.afterStock }),
@@ -89,8 +102,45 @@ export class BoardQuery {
         // A second choice of day (1 Dec 2026) is starred too.
         asksForThisDay: iso(j.preferredDate) === on || iso(j.preferredDate2) === on,
         preferredDate2: iso(j.preferredDate2),
+        // The card led by the sales order (3 Dec 2026, the client's feedback).
+        salesOrderDate: iso(j.salesOrderDate),
+        agentName: j.agentName,
+        salesGroup: j.salesGroup,
+        siteAddress: j.siteAddress,
+        goods: goodsText(j.items),
+        preferredPeriod: j.preferredPeriod,
+        preferredPeriodLabel: j.preferredPeriod ? (PERIOD_LABEL[j.preferredPeriod] ?? null) : null,
+        preferredPeriod2: j.preferredPeriod2,
+        /** Postponed at a visit and waiting to be booked again: when, why and how often. */
+        postponed: j.result === 'POSTPONED' ? { on: iso(j.postponedOn), reason: j.resultReason, count: j.postponedCount } : null,
         ...timingView(j, now),
         ...bookingNeeds(j),
+        ...findable(j),
+      })),
+    };
+  }
+
+  /**
+   * Week and month views (3 Dec 2026): every booked job from one day to another (6 weeks at most), with what its block
+   * and the filters need. The office books on the day view; these show how full the days are.
+   */
+  async range(ctx: RequestContext, from: string, to: string) {
+    const now = businessNow(this.clock.now(), this.clock.today());
+    const [people, jobs] = await Promise.all([
+      this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, role: true } }),
+      this.prisma.svcJob.findMany({
+        where: { tenantId: ctx.tenantId, jobDate: { gte: day(from), lte: day(to) }, stage: { notIn: ['CANCELLED', 'NOT_BOOKED'] } },
+        orderBy: [{ jobDate: 'asc' }, { slotStart: 'asc' }],
+      }),
+    ]);
+    return {
+      from, to, today: this.clock.today(),
+      people: people.map((p) => ({ id: p.id, name: p.name })),
+      jobs: jobs.map((j) => ({
+        id: j.id, docNo: j.docNo, date: iso(j.jobDate)!, personId: j.personId, jobType: j.jobType, typeLabel: JOB_TYPE_LABEL[j.jobType as JobType],
+        customerName: j.customerName, salesOrderNo: j.salesOrderNo, siteAddress: j.siteAddress, start: j.slotStart!, end: j.slotEnd!, slotText: slotLabel(j.slotStart!, j.slotEnd!),
+        stage: j.stage, stageLabel: JOB_STAGE_LABEL[j.stage as JobStage], salesGroup: j.salesGroup,
+        ...timingView(j, now),
         ...findable(j),
       })),
     };

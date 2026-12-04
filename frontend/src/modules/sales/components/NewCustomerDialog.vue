@@ -4,7 +4,7 @@ import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import { ApiError } from '@/api/http'
 import FormField from '@/components/erp/FormField.vue'
-import { salesCustomersApi } from '../api/sales'
+import { salesCustomersApi, salesLookupsApi } from '../api/sales'
 import type { CustomerOption } from '../types'
 
 /**
@@ -15,14 +15,24 @@ const visible = defineModel<boolean>('visible', { default: false })
 const emit = defineEmits<{ added: [customer: CustomerOption] }>()
 const toast = useToast()
 
-const blank = () => ({ name: '', phone: '', address: '', email: '', idNumber: '' })
+const blank = () => ({ name: '', phone: '', address: '', area: '', email: '', idNumber: '' })
 const form = reactive(blank())
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
+// Core's areas; with Customer Settings "Customers by area" on, the salesperson must pick one (4 Dec 2026).
+const areas = ref<string[]>([])
+const areaRequired = ref(false)
 watch(visible, (open) => {
   if (open) {
     Object.assign(form, blank())
     errors.value = {}
+    salesLookupsApi
+      .areas()
+      .then((r) => {
+        areas.value = r.items
+        areaRequired.value = r.customerRequired
+      })
+      .catch(() => undefined)
   }
 })
 
@@ -31,6 +41,7 @@ async function save() {
   if (!form.name.trim()) missing.name = "Type the customer's name."
   if (!form.phone.trim()) missing.phone = "Type the customer's phone number."
   if (!form.address.trim()) missing.address = 'Type the address. It is used for delivery and installation.'
+  if (areaRequired.value && !form.area) missing.area = "Pick the customer's area."
   errors.value = missing
   if (Object.keys(missing).length) return
   saving.value = true
@@ -39,6 +50,7 @@ async function save() {
       name: form.name.trim(),
       phone: form.phone.trim(),
       address: form.address.trim(),
+      area: form.area || null,
       email: form.email.trim() || null,
       idNumber: form.idNumber.trim() || null,
     })
@@ -70,6 +82,12 @@ async function save() {
       </div>
       <FormField label="Address" for="nc-address" :error="errors.address">
         <textarea id="nc-address" v-model="form.address" rows="3" class="erp-input h-auto py-2 text-[13px] text-erp-text" maxlength="300" placeholder="Where the goods go and the installer comes" />
+      </FormField>
+      <FormField v-if="areas.length || areaRequired" :label="areaRequired ? 'Area' : 'Area (optional)'" for="nc-area" :error="errors.area">
+        <select id="nc-area" v-model="form.area" class="erp-input">
+          <option value="" :disabled="areaRequired">{{ areaRequired ? 'Pick the area' : '—' }}</option>
+          <option v-for="a in areas" :key="a" :value="a">{{ a }}</option>
+        </select>
       </FormField>
       <FormField label="NRIC number (optional)" for="nc-id" :error="errors.idNumber">
         <input id="nc-id" v-model="form.idNumber" class="erp-input" maxlength="30" autocomplete="off" placeholder="900101-01-1234" />

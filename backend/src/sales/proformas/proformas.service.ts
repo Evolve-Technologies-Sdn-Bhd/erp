@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma, SalProforma } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
@@ -31,6 +32,7 @@ const addDays = (isoDate: string, days: number) => {
 export class ProformasService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: ProformasQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -55,7 +57,7 @@ export class ProformasService {
     const docDate = dto.docDate ?? this.clock.today();
 
     const { id } = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.PROFORMA, { date: docDate, branchCode: order.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.PROFORMA, { date: docDate, branchCode: order.branchCode, areaCode: this.areas.of(ctx.tenantId, order.customerCode, order.deliveryArea) });
       const row = await tx.salProforma.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(docDate), status: 'DRAFT', branchCode: order.branchCode,

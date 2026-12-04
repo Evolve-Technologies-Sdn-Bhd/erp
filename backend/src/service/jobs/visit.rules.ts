@@ -48,7 +48,7 @@ export function visitErrors(v: VisitInput, photos: number): FieldError[] {
     errors.push({ field: 'finishedAt', message: 'The finish is after the arrival.' });
   }
   if (v.result === 'POSTPONED') return errors;
-  if (photos < 1) errors.push({ field: 'photos', message: 'Add at least one photo of the work.' });
+  if (photos < 1) errors.push({ field: 'photos', message: 'Add at least one photo of the work on this visit.' });
   if (!v.paidStatus) errors.push({ field: 'paidStatus', message: 'Say whether the customer paid on site.' });
   if (v.paidStatus === 'NOT_PAID' && !v.notPaidReason?.trim()) errors.push({ field: 'notPaidReason', message: 'Type why the customer did not pay.' });
   return errors;

@@ -193,7 +193,7 @@ describe('Service jobs (end to end)', () => {
     const job = await bookedVisit(540);
     expect(job.allowedActions).toContain('record');
     const missing = await record(job, { result: 'COMPLETE' });
-    expect(missing).toMatchObject({ status: 400, body: { errors: [{ field: 'photos', message: 'Add at least one photo of the work.' }, { field: 'paidStatus', message: 'Say whether the customer paid on site.' }] } });
+    expect(missing).toMatchObject({ status: 400, body: { errors: [{ field: 'photos', message: 'Add at least one photo of the work on this visit.' }, { field: 'paidStatus', message: 'Say whether the customer paid on site.' }] } });
 
     await photo(job.id);
     const done = await record(job, { result: 'COMPLETE', arrivedAt: '09:05', finishedAt: '09:50', paidStatus: 'PAID', paidMethod: 'TRANSFER', note: 'Cartridges changed' });

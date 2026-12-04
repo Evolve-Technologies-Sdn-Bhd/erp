@@ -79,7 +79,7 @@ describe('Pictures, package categories and terms (end to end)', () => {
       { field: 'pictureId', message: 'A picture must be a JPG, PNG or WEBP file.' },
     ]));
     const long = await api.call<{ errors: { field: string; message: string }[] }>('POST', 'core/packages', 'ADM', { ...body, code: 'A'.repeat(31) });
-    expect(long.body.errors).toEqual([{ field: 'code', message: 'Use capitals, digits, dashes and @, like PK-DIN-06 or SET@2Y@FG (up to 30).' }]);
+    expect(long.body.errors).toEqual([{ field: 'code', message: 'The code is 1 to 30 characters, with no space at the start or end.' }]);
   });
 
   it('makes a package with an @ code, a category, terms and a picture, logged', async () => {

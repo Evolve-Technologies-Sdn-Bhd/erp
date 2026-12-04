@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { RequestContext } from '../../platform/context/request-context';
 import { ConfigurationError, ValidationFailedError } from '../../platform/http/errors';
 import { ClockService } from '../../platform/clock/clock.service';
@@ -54,6 +55,7 @@ export class SalesPoliciesService {
     private readonly prisma: PrismaService,
     private readonly numbering: NumberingService,
     private readonly clock: ClockService,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   private async setting(tenantId: string) {
@@ -195,13 +197,15 @@ export class SalesPoliciesService {
       this.prisma.salOrderType.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.history(ctx.tenantId, 'DOCUMENT_TYPES'),
     ]);
+    // A format with {AREA} (3 Dec 2026) shows its next number for the first area with a short code.
+    const sampleArea = async () => (await this.masterData.listAreaCodes(ctx.tenantId)).map((a) => a.code).filter((c): c is string => Boolean(c)).sort()[0] ?? null;
     const ordered = [...sequences].sort((a, b) => (SEQUENCE_ORDER.indexOf(a.docType) + 1 || 99) - (SEQUENCE_ORDER.indexOf(b.docType) + 1 || 99));
     return {
       sequences: await Promise.all(ordered.map(async (s) => ({
         docType: s.docType,
         name: s.name,
         format: s.format ?? `${s.prefix}{${'#'.repeat(s.digits)}}`,
-        nextNumber: await this.numbering.peek(ctx.tenantId, s.docType),
+        nextNumber: await this.numbering.peek(ctx.tenantId, s.docType, { areaCode: sampleArea }),
         /** The running number the next document gets (a new month starts again at 1 when it restarts monthly). */
         nextValue: nextValueOf(s, this.clock.today()),
         resetEvery: s.resetEvery,

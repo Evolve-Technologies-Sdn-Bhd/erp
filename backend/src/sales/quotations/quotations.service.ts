@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
 import type { Prisma } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ActivityService } from '../../platform/activity/activity.service';
@@ -34,6 +35,7 @@ const dateText = (isoDate: string) => {
 export class QuotationsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly query: QuotationsQuery,
     private readonly numbering: NumberingService,
     private readonly activity: ActivityService,
@@ -63,7 +65,7 @@ export class QuotationsService {
     this.checkDates(docDate, dto.validUntil ?? null);
 
     const id = await this.prisma.$transaction(async (tx) => {
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.QUOTATION, { date: docDate, branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.QUOTATION, { date: docDate, branchCode, areaCode: this.areas.of(ctx.tenantId, customer.code) });
       const q = await tx.salQuotation.create({
         data: {
           tenantId: ctx.tenantId, docNo, revision: 0, docDate: day(docDate), validUntil: dto.validUntil ? day(dto.validUntil) : null, status: 'DRAFT', branchCode,

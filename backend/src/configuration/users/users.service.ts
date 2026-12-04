@@ -12,7 +12,7 @@ import { ConfigRecordsService } from '../shared/config-records.service';
 import { SecurityEventsService } from '../shared/security-events.service';
 import type { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { branchesOf, roleRows, UsersQuery, type UserRow } from './users.query';
-import { branchErrors, deactivateRefusal, holdsAdminForGood, lastAdminRefusal, roleChangeText, roleRowErrors, rolesText, USER_LABELS, type RoleRow } from './users.rules';
+import { branchErrors, salesGroupErrors, deactivateRefusal, holdsAdminForGood, lastAdminRefusal, roleChangeText, roleRowErrors, rolesText, USER_LABELS, type RoleRow } from './users.rules';
 
 type UserFields = Omit<CreateUserDto, 'code'>;
 
@@ -24,6 +24,7 @@ interface UserView {
   email: string;
   jobTitle: string | null;
   department: string | null;
+  salesGroup: string | null;
   roles: RoleRow[];
   branches: string[];
   defaultBranch: string | null;
@@ -46,7 +47,7 @@ export class UsersService {
 
   private viewOf(user: UserRow): UserView {
     const { codes, defaultBranch } = branchesOf(user);
-    return { name: user.name, email: user.email, jobTitle: user.jobTitle, department: user.department, roles: roleRows(user), branches: codes, defaultBranch, isActive: user.isActive };
+    return { name: user.name, email: user.email, jobTitle: user.jobTitle, department: user.department, salesGroup: user.salesGroup, roles: roleRows(user), branches: codes, defaultBranch, isActive: user.isActive };
   }
 
   private viewFrom(dto: UserFields, isActive: boolean): UserView {
@@ -55,6 +56,7 @@ export class UsersService {
       email: dto.email,
       jobTitle: dto.jobTitle ?? null,
       department: dto.department ?? null,
+      salesGroup: dto.salesGroup ?? null,
       roles: dto.roles.map((r) => ({ roleCode: r.roleCode, validFrom: r.validFrom ?? null, validUntil: r.validUntil ?? null })),
       branches: dto.branches,
       defaultBranch: dto.defaultBranch ?? null,
@@ -74,14 +76,17 @@ export class UsersService {
   /** Field errors for the person, roles and branches (rules 1, 3 and 4). */
   private async check(ctx: RequestContext, dto: UserFields, before: UserRow | null): Promise<{ errors: FieldError[]; names: Map<string, string> }> {
     const tenantId = ctx.tenantId;
-    const [facts, branches, emailOwner] = await Promise.all([
+    const [facts, branches, emailOwner, salesGroups] = await Promise.all([
       this.query.roleFacts(tenantId),
       this.masterData.listBranches(tenantId),
       this.prisma.sysUser.findFirst({ where: { tenantId, email: dto.email, ...(before && { id: { not: before.id } }) }, select: { name: true } }),
+      this.masterData.listSalesGroups(tenantId),
     ]);
     const errors: FieldError[] = [];
     if (emailOwner) errors.push({ field: 'email', message: `${dto.email} is already the email of ${emailOwner.name}.` });
     errors.push(...roleRowErrors(this.viewFrom(dto, true).roles, facts.names));
+    const agentRoles = new Set(facts.roles.filter((r) => r.agentScopeCustomers || r.agentScopeDocuments).map((r) => r.code));
+    errors.push(...salesGroupErrors(dto.salesGroup ?? null, dto.roles.some((r) => agentRoles.has(r.roleCode)), salesGroups, before?.salesGroup ?? null));
     errors.push(...branchErrors(dto.branches, dto.defaultBranch ?? null, new Map(branches.map((b) => [b.code, b])), before ? branchesOf(before).codes : []));
     return { errors, names: facts.names };
   }
@@ -112,7 +117,7 @@ export class UsersService {
     const settings = await this.signInSettings.get(tenantId);
     const user = await this.prisma.$transaction(async (tx) => {
       const u = await tx.sysUser.create({
-        data: { tenantId, code: dto.code, name: view.name, email: view.email, jobTitle: view.jobTitle, department: view.department, createdBy: ctx.user.code, updatedBy: ctx.user.code },
+        data: { tenantId, code: dto.code, name: view.name, email: view.email, jobTitle: view.jobTitle, department: view.department, salesGroup: view.salesGroup, createdBy: ctx.user.code, updatedBy: ctx.user.code },
       });
       await this.writeAssignments(tx, tenantId, u.id, view);
       await this.records.record(tx, ctx, {
@@ -160,7 +165,7 @@ export class UsersService {
     await this.prisma.$transaction(async (tx) => {
       const saved = await tx.sysUser.updateMany({
         where: { id, version: before.version },
-        data: { name: now.name, email: now.email, jobTitle: now.jobTitle, department: now.department, version: { increment: 1 }, updatedBy: ctx.user.code },
+        data: { name: now.name, email: now.email, jobTitle: now.jobTitle, department: now.department, salesGroup: now.salesGroup, version: { increment: 1 }, updatedBy: ctx.user.code },
       });
       if (saved.count !== 1) throw new StaleVersionError();
       await this.writeAssignments(tx, tenantId, id, now);

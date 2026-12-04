@@ -1,7 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ListQueryDto } from '../../../platform/http/list-query.dto';
-import { ITEM_CODE, ITEM_TYPES, type ItemType } from '../items.rules';
+import { ITEM_CODE, ITEM_CODE_MESSAGE, ITEM_TYPES, type ItemType } from '../items.rules';
 
 const DECIMAL_4 = /^\d{1,14}(\.\d{1,4})?$/;
 const FACTOR = /^\d{1,12}(\.\d{1,6})?$/;
@@ -181,7 +181,7 @@ class ItemFieldsDto {
 
 export class CreateItemDto extends ItemFieldsDto {
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
-  @Matches(ITEM_CODE, { message: 'The code is 2 to 30 capitals, digits and hyphens, like CH-DIN-01.' })
+  @Matches(ITEM_CODE, { message: ITEM_CODE_MESSAGE })
   code!: string;
 }
 

@@ -161,7 +161,7 @@ export class UsersQuery {
   /** What the A06 filters and the A07 form pick from. */
   async lookups(ctx: RequestContext) {
     const facts = await this.roleFacts(ctx.tenantId);
-    const branches = await this.masterData.listBranches(ctx.tenantId);
+    const [branches, salesGroups] = await Promise.all([this.masterData.listBranches(ctx.tenantId), this.masterData.listSalesGroups(ctx.tenantId)]);
     return {
       roles: facts.roles.map((r) => ({
         id: r.id,
@@ -169,9 +169,13 @@ export class UsersQuery {
         name: r.name,
         permissions: facts.keys.get(r.code)?.size ?? 0,
         agentScope: r.agentScopeCustomers,
+        /** Holders need a salesman group once the company keeps a list (3 Dec 2026). */
+        salesAgent: r.agentScopeCustomers || r.agentScopeDocuments,
         twoFactor: facts.twoFactorRoles.includes(r.code),
       })),
       branches,
+      /** Core's active salesman groups (3 Dec 2026). */
+      salesGroups,
       canEdit: this.canEdit(ctx),
     };
   }
@@ -213,6 +217,7 @@ export class UsersQuery {
       email: user.email,
       jobTitle: user.jobTitle,
       department: user.department,
+      salesGroup: user.salesGroup,
       isActive: user.isActive,
       version: user.version,
       status,

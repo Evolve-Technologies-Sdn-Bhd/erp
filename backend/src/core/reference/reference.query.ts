@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { PermissionRegistry } from '../../platform/context/permission.registry';
 import type { RequestContext } from '../../platform/context/request-context';
 import { NotFoundError } from '../../platform/http/errors';
@@ -22,7 +23,7 @@ export interface ReferenceRow {
   id: string;
   name: string;
   days?: number;
-  codePrefix?: string | null;
+  code?: string | null;
   isActive: boolean;
   version: number;
 }
@@ -44,22 +45,24 @@ export function referenceTable(db: PrismaService | Tx, list: ReferenceList): Ref
     areas: db.mdmArea,
     'credit-terms': db.mdmCreditTerm,
     'package-categories': db.mdmPackageCategory,
+    'salesman-groups': db.mdmSalesGroup,
   }[list];
   return table as unknown as ReferenceDelegate;
 }
 
-/** C12 · Reference lists: the five lists with who uses each entry (counted from Core's own records). */
+/** C12 · Reference lists: the six lists with who uses each entry (counted from Core's own records). */
 @Injectable()
 export class ReferenceQuery {
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionRegistry,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async lists(ctx: RequestContext) {
     const tenantId = ctx.tenantId;
     const where = { tenantId };
-    const [groups, categories, areas, terms, items, customers, suppliers, packageCategories, packages] = await Promise.all([
+    const [groups, categories, areas, terms, items, customers, suppliers, packageCategories, packages, salesGroups, users] = await Promise.all([
       this.prisma.mdmItemGroup.findMany({ where, orderBy: { name: 'asc' } }),
       this.prisma.mdmCustomerCategory.findMany({ where, orderBy: { name: 'asc' } }),
       this.prisma.mdmArea.findMany({ where, orderBy: { name: 'asc' } }),
@@ -70,6 +73,8 @@ export class ReferenceQuery {
       this.prisma.mdmSupplier.findMany({ where, select: { paymentTermDays: true } }),
       this.prisma.mdmPackageCategory.findMany({ where, orderBy: { name: 'asc' } }),
       this.prisma.mdmPackage.findMany({ where, select: { category: true } }),
+      this.prisma.mdmSalesGroup.findMany({ where, orderBy: { name: 'asc' } }),
+      this.masterData.listUsers(tenantId),
     ]);
     const same = (a: string | null, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
     const useOf = (list: ReferenceList, row: ReferenceRow): ReferenceUse => {
@@ -77,6 +82,7 @@ export class ReferenceQuery {
       if (list === 'customer-categories') return { customers: customers.filter((c) => same(c.category, row.name)).length };
       if (list === 'areas') return { customers: customers.filter((c) => same(c.area, row.name)).length };
       if (list === 'package-categories') return { packages: packages.filter((p) => same(p.category, row.name)).length };
+      if (list === 'salesman-groups') return { users: users.filter((u) => same(u.salesGroup, row.name)).length };
       return { customers: customers.filter((c) => c.creditTermDays === row.days).length, suppliers: suppliers.filter((s) => s.paymentTermDays === row.days).length };
     };
     const shape = (list: ReferenceList, rows: ReferenceRow[]) =>
@@ -91,7 +97,7 @@ export class ReferenceQuery {
           id: row.id,
           name: row.name,
           ...(list === 'credit-terms' && { days: row.days }),
-          ...(list === 'item-groups' && { codePrefix: row.codePrefix ?? null }),
+          ...(list === 'areas' && { code: row.code ?? null }),
           isActive: row.isActive,
           version: row.version,
           usedBy: usedByText(use),
@@ -105,6 +111,7 @@ export class ReferenceQuery {
         areas: shape('areas', areas),
         'credit-terms': shape('credit-terms', terms),
         'package-categories': shape('package-categories', packageCategories),
+        'salesman-groups': shape('salesman-groups', salesGroups),
       },
       lookAlike: lookAlikeWarning(groups.map((g) => ({ name: g.name, items: items.filter((i) => same(i.itemGroup, g.name)).map((i) => i.code) }))),
       canEdit: this.permissions.has(ctx.user.roles, P.REFERENCE_EDIT),
@@ -127,6 +134,7 @@ export class ReferenceQuery {
     if (list === 'customer-categories') return { customers: await this.prisma.mdmCustomer.count({ where: { tenantId, category: row.name } }) };
     if (list === 'areas') return { customers: await this.prisma.mdmCustomer.count({ where: { tenantId, area: row.name } }) };
     if (list === 'package-categories') return { packages: await this.prisma.mdmPackage.count({ where: { tenantId, category: row.name } }) };
+    if (list === 'salesman-groups') return { users: (await this.masterData.listUsers(tenantId)).filter((u) => (u.salesGroup ?? '').toLowerCase() === row.name.toLowerCase()).length };
     const [customers, suppliers] = await Promise.all([
       this.prisma.mdmCustomer.count({ where: { tenantId, creditTermDays: row.days } }),
       this.prisma.mdmSupplier.count({ where: { tenantId, paymentTermDays: row.days } }),

@@ -10,6 +10,7 @@ import type { RequestContext } from '../context/request-context';
 import { BusinessRuleError, NotFoundError, ValidationFailedError } from '../http/errors';
 import { PrismaService, type Tx } from '../prisma/prisma.service';
 import { checkUpload, cleanFileName, storageExtension } from './attachments.rules';
+import { AttachmentAccess } from './attachment-access.registry';
 
 /** The part of a multer file we use (memory storage). */
 export interface UploadedFileData {
@@ -59,6 +60,7 @@ export class AttachmentsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: AttachmentAccess,
     config: ConfigService<Env, true>,
   ) {
     // backend/ is three levels up from src/platform/attachments (and from dist/platform/attachments).
@@ -75,6 +77,10 @@ export class AttachmentsService {
     if (!file) throw ValidationFailedError.field('file', 'Choose a file to upload.');
     const problem = checkUpload({ fileName: file.originalname, mimeType: file.mimetype, size: file.size }, this.maxBytes);
     if (problem) throw ValidationFailedError.field('file', problem);
+    // Straight onto a document (a job photo): only one the person can see (4 Dec 2026).
+    if (!(await this.access.canSee(ctx, meta.entityType ?? null, meta.entityId ?? null))) {
+      throw ValidationFailedError.field('entityId', 'The document was not found.');
+    }
 
     const id = randomUUID();
     const now = new Date();
@@ -117,7 +123,8 @@ export class AttachmentsService {
       where: {
         tenantId: ctx.tenantId,
         id: { in: ids },
-        OR: [{ entityId: null }, { entityType, entityId }],
+        // A file not on a document yet is the uploader's own until they save it (4 Dec 2026); nobody else can claim it.
+        OR: [{ entityId: null, uploadedByCode: ctx.user.code }, { entityType, entityId }],
       },
       data: { entityType, entityId },
     });
@@ -134,19 +141,26 @@ export class AttachmentsService {
     return rows.map(toView);
   }
 
-  async get(tenantId: string, id: string): Promise<AttachmentView> {
-    return toView(await this.find(tenantId, id));
+  async get(ctx: RequestContext, id: string): Promise<AttachmentView> {
+    return toView(await this.findVisible(ctx, id));
   }
 
   async openForDownload(
-    tenantId: string,
+    ctx: RequestContext,
     id: string,
   ): Promise<{ stream: ReadStream; fileName: string; mimeType: string; size: number }> {
-    const row = await this.find(tenantId, id);
+    const row = await this.findVisible(ctx, id);
     const absolute = this.absolutePath(row.storageKey);
     const info = await stat(absolute).catch(() => null);
     if (!info) throw new NotFoundError('File');
     return { stream: createReadStream(absolute), fileName: row.fileName, mimeType: row.mimeType, size: info.size };
+  }
+
+  /** A file on a document the person cannot see is "not found" (4 Dec 2026), like the document itself. */
+  private async findVisible(ctx: RequestContext, id: string): Promise<SysAttachment> {
+    const row = await this.find(ctx.tenantId, id);
+    if (!(await this.access.canSee(ctx, row.entityType, row.entityId))) throw new NotFoundError('File');
+    return row;
   }
 
   private async find(tenantId: string, id: string): Promise<SysAttachment> {

@@ -94,6 +94,12 @@ describe('customers added by salespeople from an order (phase 5)', () => {
       .toMatchObject({ idType: null, idNumber: null, defaultAgentCode: null });
   });
 
+  it('keeps the area the salesperson picked (4 Dec 2026)', () => {
+    const input = { name: 'A', phone: '0123456789', address: 'B', email: null, idNumber: null, branchCode: 'HQ', agentCode: null };
+    expect(customerFromOrder({ ...input, area: ' Johor ' }, { priceListCode: 'P' }).area).toBe('Johor');
+    expect(customerFromOrder({ ...input, area: '' }, { priceListCode: 'P' }).area).toBeNull();
+  });
+
   it('says which customer has the phone already, and where to go when Core is not set up', () => {
     expect(phoneInUseMessage('C-0012')).toBe('C-0012 already has this phone number. Pick that customer on the order, or ask the office if it is someone else.');
     expect(addedFromOrderMessage('C-0103', 'Aina Rahman')).toBe('Customer C-0103 added by Aina Rahman from a sales order, to be completed by the office');
@@ -115,6 +121,11 @@ describe('duplicate customers (phase 5)', () => {
     expect(sameAddress('12 Jalan Mawar 3, Taman Bunga, 81300 Johor Bahru', on.deliveryAddress)).toBe(false);
     expect(sameAddress('14 Jalan Melati, Taman Sri, 81200 Johor Bahru', on.deliveryAddress)).toBe(false);
     expect(sameAddress('Johor', on.deliveryAddress)).toBe(false);
+    // Neighbours (4 Dec 2026): another house number on the same street is another house.
+    expect(sameAddress('No. 14, Jalan Mawar 3, Taman Bunga, 81200 Johor Bahru', 'No. 12, Jalan Mawar 3, Taman Bunga, 81200 Johor Bahru')).toBe(false);
+    expect(sameAddress('No. 12, Jalan Mawar 3, Taman Bunga, 81200 Johor Bahru', '12 Jln Mawar 3 Tmn Bunga 81200 Johor Bahru')).toBe(true);
+    expect(sameAddress('A-12-3, Residensi Indah, 50450 Kuala Lumpur', 'A-12-5, Residensi Indah, 50450 Kuala Lumpur')).toBe(false);
+    expect(sameAddress('Jalan Mawar 3, Taman Bunga, 81200 Johor Bahru', 'No. 12, Jalan Mawar 3, Taman Bunga, 81200 Johor Bahru')).toBe(false);
   });
 
   it('matches on the phone, the name and the address', () => {

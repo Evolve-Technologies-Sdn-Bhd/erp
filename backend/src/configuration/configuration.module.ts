@@ -27,6 +27,7 @@ import { UserSignInService } from './users/user-sign-in.service';
 import { UsersQuery } from './users/users.query';
 import { UsersService } from './users/users.service';
 import { AppContentService, ConfigAppContentController, MeAppContentController } from './settings/app-content.service';
+import { ConfigEmailSendersController, EmailSendersService } from './settings/email-senders.service';
 
 /**
  * The Configuration module (CLAUDE.md → Phase 4): company, branches, users, roles and sign-in. The only writer of
@@ -46,12 +47,14 @@ import { AppContentService, ConfigAppContentController, MeAppContentController }
     ConfigPermissionsController,
     ConfigSettingsController,
     ConfigAppContentController,
+    ConfigEmailSendersController,
     MeAppContentController,
     ConfigSecurityLogController,
     ConfigAuditController,
   ],
   providers: [
     AppContentService,
+    EmailSendersService,
     AuthService,
     CredentialsService,
     AccountService,

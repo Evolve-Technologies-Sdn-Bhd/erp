@@ -1,4 +1,4 @@
-import { activationGaps, conversionError, conversionErrors, conversionText, statusActions, unitChoiceError } from './items.rules';
+import { activationGaps, ITEM_CODE, conversionError, conversionErrors, conversionText, statusActions, unitChoiceError } from './items.rules';
 
 const decimals = new Map([['ROLL', 0], ['M', 2], ['PCS', 0], ['BOX', 0]]);
 
@@ -64,5 +64,12 @@ describe('statusActions', () => {
     expect(statusActions('ACTIVE')).toEqual(['block', 'discontinue']);
     expect(statusActions('BLOCKED')).toEqual(['activate', 'discontinue']);
     expect(statusActions('DISCONTINUED')).toEqual(['activate']);
+  });
+});
+
+describe('item codes', () => {
+  it('takes any characters up to 30, as the client’s codes have them, with no space at the start or end', () => {
+    for (const ok of ['CH-DIN-01', 'OC-BK+CLEAN+-COMBO', 'UF-F-CLEAN+', 'A', 'AB CD', 'A'.repeat(30)]) expect(ITEM_CODE.test(ok)).toBe(true);
+    for (const bad of ['', ' AB', 'AB ', 'A'.repeat(31)]) expect(ITEM_CODE.test(bad)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EMAIL_SENDERS_KEY, readSenders, resolveSender, SYSTEM_KIND } from '../../platform/mail/mail-sender.rules';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type SysUser } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -96,6 +97,9 @@ export class CredentialsService {
     const url = `${this.appUrl}/sign-in/reset?token=${raw}`;
     const tenant = await this.tenants.name();
     const reset = kind === 'RESET_PASSWORD';
+    // Sign-in emails come from the company's address (3 Dec 2026), whoever asked.
+    const setting = await db.sysSetting.findUnique({ where: { tenantId_key: { tenantId: user.tenantId, key: EMAIL_SENDERS_KEY } } });
+    const sender = resolveSender(readSenders(setting?.value), SYSTEM_KIND, null);
     await db.sysEmailLog.create({
       data: {
         tenantId: user.tenantId,
@@ -104,6 +108,8 @@ export class CredentialsService {
         docNo: user.code,
         templateKey: reset ? 'sign_in.reset' : 'sign_in.set_password',
         toAddress: user.email,
+        fromAddress: sender.from,
+        replyTo: sender.replyTo,
         subject: reset ? 'Reset your Zora Pro ERP password' : 'Set your Zora Pro ERP password',
         body: reset
           ? `Hello ${user.name},\n\nSomeone asked to reset the password of ${user.code} (${user.email}). If it was you, open this link within ${minutes} minutes:\n\n${url}\n\nThe link works once. If you did not ask, ignore this email: your password stays as it is.\n\nZora Pro ERP · ${tenant}`

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ClockService } from '../../platform/clock/clock.service';
+import { MailSenderService } from '../../platform/mail/mail-sender.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { ConfigurationError } from '../../platform/http/errors';
 import type { Tx } from '../../platform/prisma/prisma.service';
@@ -23,6 +24,8 @@ export interface SalesMail {
   docNo: string;
   to: string;
   agentEmail?: string | null;
+  /** The document's branch: a branch may have its own sender address (3 Dec 2026). Left out: the person's branch. */
+  branchCode?: string | null;
   vars: Record<string, string | null | undefined>;
 }
 
@@ -32,22 +35,26 @@ export interface SalesMail {
  */
 @Injectable()
 export class SalesMailService {
-  constructor(private readonly clock: ClockService) {}
+  constructor(
+    private readonly clock: ClockService,
+    private readonly senders: MailSenderService,
+  ) {}
 
-  async send(tx: Tx, ctx: RequestContext, mail: SalesMail): Promise<{ to: string } | null> {
+  async send(tx: Tx, ctx: RequestContext, mail: SalesMail): Promise<{ to: string; from: string | null } | null> {
     const template = await tx.salEmailTemplate.findUnique({ where: { tenantId_key: { tenantId: ctx.tenantId, key: mail.templateKey } } });
     if (!template) throw new ConfigurationError(`Email template ${mail.templateKey} is missing. Add it in Email Templates.`);
     if (!template.isActive) return null;
     const tenant = await tx.sysTenant.findUnique({ where: { id: ctx.tenantId }, select: { name: true } });
     const vars = { 'company.name': tenant?.name ?? '', ...mail.vars };
+    const sender = await this.senders.resolve(tx, ctx.tenantId, `SALES_${template.key}`, mail.branchCode ?? ctx.branchCode);
     await tx.sysEmailLog.create({
       data: {
         tenantId: ctx.tenantId, entityType: mail.entityType, entityId: mail.entityId, docNo: mail.docNo, templateKey: `SALES_${template.key}`,
-        toAddress: mail.to, ccAddress: template.copyAgent ? (mail.agentEmail ?? null) : null,
+        toAddress: mail.to, ccAddress: template.copyAgent ? (mail.agentEmail ?? null) : null, fromAddress: sender.from, replyTo: sender.replyTo,
         subject: renderSalesTemplate(template.subject, vars), body: renderSalesTemplate(template.body, vars),
         sentByCode: ctx.user.code, createdAt: this.clock.now(),
       },
     });
-    return { to: mail.to };
+    return { to: mail.to, from: sender.from };
   }
 }

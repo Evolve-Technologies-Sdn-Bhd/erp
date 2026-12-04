@@ -1,5 +1,6 @@
 import {
   branchErrors,
+  salesGroupErrors,
   branchNote,
   deactivateRefusal,
   effectiveText,
@@ -114,5 +115,19 @@ describe('users', () => {
     );
     expect(roleChangeText([role('SALES_AGENT', null, '2026-12-31')], [role('SALES_AGENT')], names)).toBe('Sales agent now without dates');
     expect(roleChangeText([role('SALES_AGENT')], [role('SALES_AGENT')], names)).toBeNull();
+  });
+});
+
+describe('salesGroupErrors (3 Dec 2026)', () => {
+  const list = ['IWSB', 'JV-GLOBAL'];
+  it('asks a sales agent for a group only once the company keeps a list', () => {
+    expect(salesGroupErrors(null, true, [], null)).toEqual([]);
+    expect(salesGroupErrors(null, true, list, null)).toEqual([{ field: 'salesGroup', message: 'Pick the salesman group of this sales agent.' }]);
+    expect(salesGroupErrors(null, false, list, null)).toEqual([]);
+  });
+  it('takes a group from the list in any case, and keeps one taken off the list on whoever has it', () => {
+    expect(salesGroupErrors('iwsb', true, list, null)).toEqual([]);
+    expect(salesGroupErrors('JV-PREMIUM', true, list, null)).toEqual([{ field: 'salesGroup', message: 'JV-PREMIUM is not on the salesman group list. Pick one from the list.' }]);
+    expect(salesGroupErrors('JV-PREMIUM', true, list, 'JV-PREMIUM')).toEqual([]);
   });
 });

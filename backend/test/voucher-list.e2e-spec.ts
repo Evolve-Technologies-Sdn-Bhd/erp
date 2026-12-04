@@ -62,16 +62,24 @@ describe('Fixed prices and the voucher list (end to end)', () => {
   });
 
   it('offers the running vouchers, and takes the amount from the list whatever is typed', async () => {
-    expect(await api.get('sales/lookups/vouchers', 'AR')).toEqual({ items: [{ voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00', validUntil: '2026-12-31', left: 1 }] });
+    expect(await api.get('sales/lookups/vouchers', 'AR')).toEqual({ items: [{ voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00', validUntil: '2026-12-31', left: 1, kind: 'VOUCHER', areaCodes: null, branchCodes: null, packageCodes: null, usable: true, why: null }] });
     expect(await order({ lines: [line(list)], vouchers: [{ voucherNo: 'ANY-1', amount: '5.00' }] })).toMatchObject({ status: 400, body: { errors: [{ field: 'vouchers[0].voucherNo', message: 'ANY-1 is not on the voucher list. Pick one from the list.' }] } });
     expect(await order({ lines: [line(list)], vouchers: [{ voucherNo: 'CV-NEXT', amount: '50.00' }] })).toMatchObject({ status: 400, body: { errors: [{ message: 'CV-NEXT starts on 2026-11-01.' }] } });
     const made = await order({ lines: [line(list)], vouchers: [{ voucherNo: 'cv-50', amount: '999.00', description: 'Mine' }] });
     expect(made).toMatchObject({ status: 201, body: { vouchers: [{ voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00' }], totals: { voucherTotal: '50.00' } } });
 
-    // One order may use it: the next is refused, and this one keeps it when saved again.
-    expect(await order({ lines: [line(list)], vouchers: [{ voucherNo: 'CV-50', amount: '50.00' }] })).toMatchObject({ status: 400, body: { errors: [{ message: 'CV-50 is used up: 1 of 1 orders.' }] } });
-    const again = await api.call<Order>('PATCH', `sales/orders/${made.body.id}`, 'AR', { version: made.body.version, lines: [line(list, '0', '3')], vouchers: [{ voucherNo: 'CV-50', amount: '50.00' }] });
+    // This one keeps it when saved again.
+    const again = await api.call<Order & { version: number }>('PATCH', `sales/orders/${made.body.id}`, 'AR', { version: made.body.version, lines: [line(list, '0', '3')], vouchers: [{ voucherNo: 'CV-50', amount: '50.00' }] });
     expect(again).toMatchObject({ status: 200, body: { totals: { voucherTotal: '50.00' } } });
+    // A draft does not hold it (4 Dec 2026): another draft may take it, but only the first released keeps it.
+    const second = await order({ lines: [line(list)], vouchers: [{ voucherNo: 'CV-50', amount: '50.00' }] });
+    expect(second.status).toBe(201);
+    expect((await api.call('POST', `sales/orders/${made.body.id}/release`, 'AR', { version: again.body.version })).status).toBe(201);
+    const refused = await api.call('POST', `sales/orders/${second.body.id}/release`, 'AR', { version: (second.body as Order & { version: number }).version });
+    expect(refused).toMatchObject({ status: 409, body: { code: 'VOUCHER_USED_UP', message: 'CV-50 is used up: 1 of 1 orders already have it. Take it off the order, then release it.' } });
+    expect((await api.call('DELETE', `sales/orders/${second.body.id}?version=${(second.body as Order & { version: number }).version}`, 'AR')).status).toBe(200);
+    // Released, it is used up for new orders.
+    expect(await order({ lines: [line(list)], vouchers: [{ voucherNo: 'CV-50', amount: '50.00' }] })).toMatchObject({ status: 400, body: { errors: [{ message: 'CV-50 is used up: 1 of 1 orders.' }] } });
   });
 
   it('keeps the number and amount of a voucher in use, and ends it instead of deleting it', async () => {
@@ -84,7 +92,7 @@ describe('Fixed prices and the voucher list (end to end)', () => {
     expect(await api.call('DELETE', `sales/vouchers/${voucher.id}?version=${more.body.version}`, 'ADM')).toMatchObject({ status: 409, body: { code: 'IN_USE' } });
     const ended = await api.call<Listed & { activity: { message: string }[] }>('POST', `sales/vouchers/${voucher.id}/end`, 'ADM', { version: more.body.version });
     expect(ended).toMatchObject({ status: 201, body: { validUntil: '2026-09-29' } });
-    expect(ended.body.activity.map((a) => a.message)).toEqual(expect.arrayContaining([expect.stringContaining('orders 1 → 5')]));
+    expect(ended.body.activity.map((a) => a.message)).toEqual(expect.arrayContaining([expect.stringContaining('uses 1 → 5')]));
   });
 
   it('keeps a quoted price on the order made from it', async () => {

@@ -1,4 +1,4 @@
-import { exchangeRefusal, postponedGoods, receivedText, receiveErrors, returnErrors, returnLocation, unfinished } from './returns.rules';
+import { exchangeRefusal, installedItems, postponedGoods, receivedText, receiveErrors, returnErrors, returnLocation, unfinished } from './returns.rules';
 
 const items = [{ itemCode: 'TB-DIN-06', qty: '1' }, { itemCode: 'CH-DIN-01', qty: '4' }, { itemCode: 'CH-DIN-01', qty: '2' }];
 
@@ -54,5 +54,19 @@ describe('postponed goods and exchanges', () => {
     expect(exchangeRefusal({ ...j, assessment: null })).toContain('Covered');
     expect(exchangeRefusal({ ...j, exchange: true })).toContain('already');
     expect(exchangeRefusal({ ...j, stage: 'DONE' })).toContain('done already');
+  });
+});
+
+describe('installedItems (4 Dec 2026)', () => {
+  it('takes what comes back off the job, last line first, and drops lines brought back whole', () => {
+    const items = [
+      { itemCode: 'FLT', qty: '1', packageCode: 'PKG' },
+      { itemCode: 'FLT', qty: '1', packageCode: null },
+      { itemCode: 'TAP', qty: '1', packageCode: 'PKG' },
+    ];
+    const out = installedItems(items, [{ itemCode: 'FLT', qty: '1' }]);
+    expect(out.map((i) => [i.itemCode, i.qty.toString(), i.packageCode])).toEqual([['FLT', '1', 'PKG'], ['TAP', '1', 'PKG']]);
+    expect(installedItems(items, [])).toHaveLength(3);
+    expect(installedItems(items, [{ itemCode: 'FLT', qty: '2' }, { itemCode: 'TAP', qty: '1' }])).toEqual([]);
   });
 });

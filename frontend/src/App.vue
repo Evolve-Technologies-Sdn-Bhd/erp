@@ -22,7 +22,9 @@ const session = useSession()
 // A page loading several things at once can fail the same way several times: the same message shows once.
 const recentToasts = new Map<string, number>()
 onApiError((error) => {
-  const summary = error.status === 409 || error.status === 403 ? 'Not allowed' : 'Something went wrong'
+  // 403 is a permission the person lacks; 409 a business rule with its reason in the detail (no email on file, a
+  // locked document …), which "Not allowed" would make look like a missing permission (4 Dec 2026).
+  const summary = error.status === 403 ? 'Not allowed' : error.status === 409 ? 'Cannot be done' : error.status === 404 ? 'Not found' : 'Something went wrong'
   const key = `${summary}|${error.message}`
   const now = Date.now()
   if ((recentToasts.get(key) ?? 0) > now - 5000) return

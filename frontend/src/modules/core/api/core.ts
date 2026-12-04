@@ -99,8 +99,8 @@ export const coreTaxCodesApi = {
 
 export const coreReferenceApi = {
   list: () => api<ReferenceData>('/core/reference'),
-  create: (list: ReferenceListKey, input: { name: string; days?: number; codePrefix?: string | null }) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
-  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; codePrefix?: string | null; isActive: boolean; version: number }) =>
+  create: (list: ReferenceListKey, input: { name: string; days?: number; code?: string | null }) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
+  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; code?: string | null; isActive: boolean; version: number }) =>
     api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'PATCH', body: input }),
   remove: (list: ReferenceListKey, id: string, version: number) => api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'DELETE', query: { version } }),
 }

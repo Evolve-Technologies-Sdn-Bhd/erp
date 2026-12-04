@@ -1,4 +1,5 @@
 import { Module, OnModuleInit } from '@nestjs/common';
+import { PurchaseMailKindsProvider } from './shared/purchase-mail-kinds.provider';
 import { SALES_DEMAND_PORT } from '../integration/integration.ports';
 import { PermissionCatalogue } from '../platform/context/permission-catalogue';
 import { ScopeRegistry } from '../platform/scope/scope.registry';
@@ -91,6 +92,7 @@ import { PurchaseUsageProvider } from './usage/purchase-usage.provider';
     SalesDemandListener,
     // Tells Core where an item, supplier, unit, tax code or warehouse is used. Read only.
     PurchaseUsageProvider,
+    PurchaseMailKindsProvider,
     // Open sales-order demand comes from Purchase's own copy, kept from Sales events.
     { provide: SALES_DEMAND_PORT, useClass: PurchaseSalesDemandAdapter },
   ],

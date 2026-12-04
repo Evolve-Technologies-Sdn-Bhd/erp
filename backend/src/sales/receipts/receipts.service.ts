@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { SalesAreaService } from '../shared/sales-area.service';
+import { OrderPayable } from '../shared/order-payable.service';
 import type { Prisma, SalReceipt } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { AttachmentsService } from '../../platform/attachments/attachments.service';
@@ -30,6 +32,7 @@ const dateText = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(i
 export class ReceiptsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly areas: SalesAreaService,
     private readonly payments: InvoicePayments,
     private readonly query: ReceiptsQuery,
     private readonly numbering: NumberingService,
@@ -38,6 +41,7 @@ export class ReceiptsService {
     private readonly clock: ClockService,
     private readonly attachments: AttachmentsService,
     private readonly notifications: NotificationsService,
+    private readonly payable: OrderPayable,
   ) {}
 
   async create(ctx: RequestContext, dto: CreateReceiptDto) {
@@ -53,9 +57,11 @@ export class ReceiptsService {
     const id = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM sal_sales_order WHERE id = ${order.id} FOR UPDATE`;
       const others = await tx.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: order.id }, select: { status: true, amount: true } });
-      this.check(dto, dto.proofIds.length, orderPayment(order.total, others).open, today, problems);
+      // What is left to pay after cancel orders (4 Dec 2026): a cancelled order takes no more payments.
+      const owed = await this.payable.one(ctx.tenantId, order, tx);
+      this.check(dto, dto.proofIds.length, orderPayment(owed.total, others).open, today, problems);
       await this.ensureSequence(tx, ctx.tenantId);
-      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.RECEIPT, { date: today, branchCode: order.branchCode });
+      const docNo = await this.numbering.next(tx, ctx.tenantId, SAL_DOC_TYPE.RECEIPT, { date: today, branchCode: order.branchCode, areaCode: this.areas.of(ctx.tenantId, order.customerCode, order.deliveryArea) });
       const r = await tx.salReceipt.create({
         data: {
           tenantId: ctx.tenantId, docNo, docDate: day(dto.docDate), status: 'WAITING', branchCode: order.branchCode,
@@ -93,7 +99,8 @@ export class ReceiptsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM sal_sales_order WHERE id = ${order.id} FOR UPDATE`;
       const others = await tx.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: order.id, id: { not: r.id } }, select: { status: true, amount: true } });
-      this.check(dto, kept + new Set(dto.proofIds).size, orderPayment(order.total, others).open, today, problems);
+      const owed = await this.payable.one(ctx.tenantId, order, tx);
+      this.check(dto, kept + new Set(dto.proofIds).size, orderPayment(owed.total, others).open, today, problems);
       await this.bump(tx, ctx, r.id, dto.version, {
         status: 'WAITING', docDate: day(dto.docDate), kind: dto.kind, method: dto.method, amount: dec(dto.amount.trim()),
         payerRef: dto.payerRef?.trim() || null, note: dto.note?.trim() || null, ...(again && { returnReason: null }),
@@ -132,15 +139,16 @@ export class ReceiptsService {
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, ctx, r.id, dto.version, { status: 'VERIFIED', verifiedRef: reference, verifiedAt: this.clock.now(), verifiedByCode: ctx.user.code, verifiedByName: ctx.user.name }, ['WAITING']);
       const all = await tx.salReceipt.findMany({ where: { tenantId: ctx.tenantId, salesOrderId: order.id }, select: { status: true, amount: true } });
-      const pay = orderPayment(order.total, all);
+      const owed = (await this.payable.one(ctx.tenantId, order, tx)).total;
+      const pay = orderPayment(owed, all);
       await this.payments.allocateForOrder(tx, ctx, order.id);
       await this.log(tx, ctx, SAL_ENTITY.RECEIPT, r.id, r.docNo, 'verified', `Verified by ${ctx.user.name} against ${reference}`);
       await this.log(tx, ctx, SAL_ENTITY.ORDER, order.id, order.docNo, 'payment_verified',
-        `${r.docNo} verified: ${receiptText(r)} · ${pay.label}, ${toRm(pay.verified)} of ${toRm(order.total)}`);
+        `${r.docNo} verified: ${receiptText(r)} · ${pay.label}, ${toRm(pay.verified)} of ${toRm(owed)}`);
       // Alerts (phase 5): whoever recorded it and the order's salesperson.
       await this.notifications.send(tx, ctx, {
         to: [r.recordedByCode, order.agentCode], kind: 'sales.receipt.verified', title: `${r.docNo} verified`,
-        body: `${receiptText(r)} · ${order.docNo}: ${pay.label}, ${toRm(pay.verified)} of ${toRm(order.total)}`,
+        body: `${receiptText(r)} · ${order.docNo}: ${pay.label}, ${toRm(pay.verified)} of ${toRm(owed)}`,
         link: `/sales/orders/${order.id}`, entityType: SAL_ENTITY.ORDER, entityId: order.id,
       });
       await this.outbox.publish(tx, ctx, [{
@@ -148,7 +156,7 @@ export class ReceiptsService {
         payload: {
           orNo: r.docNo, receivedOn: r.docDate.toISOString().slice(0, 10), kind: r.kind, method: r.method, amount: toMoney(r.amount), verifiedRef: reference,
           salesOrderId: order.id, salesOrderNo: order.docNo, customerCode: r.customerCode, branchCode: r.branchCode,
-          order: { total: toMoney(order.total), verified: toMoney(pay.verified), status: pay.status },
+          order: { total: toMoney(owed), verified: toMoney(pay.verified), status: pay.status },
         },
       }]);
     });

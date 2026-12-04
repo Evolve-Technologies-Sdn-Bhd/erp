@@ -63,6 +63,13 @@ class UserFields {
   @MaxLength(50)
   department?: string | null;
 
+  /** A sales agent's salesman group, from Core's list (3 Dec 2026). */
+  @Transform(blankToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  salesGroup?: string | null;
+
   /** The main role first ("Signed in as Lim Mei Ying, Buyer"). */
   @IsArray()
   @ValidateNested({ each: true })

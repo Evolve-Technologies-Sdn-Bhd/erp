@@ -1,6 +1,7 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { MailSenderService } from '../../platform/mail/mail-sender.service';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import { STOCK_PORT, type StockPort } from '../../integration/integration.ports';
 import { HeldStock } from '../shared/held-stock.service';
 import { isCountedStock, MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
@@ -51,11 +52,28 @@ class PackageQuery {
   date?: string;
 }
 
+class EmailSenderQuery {
+  @IsString() @MaxLength(50) template!: string;
+  @IsOptional() @IsString() @MaxLength(10) branch?: string;
+}
+
 class VoucherQuery extends PackageQuery {
   /** The order being changed, whose own use is not counted. */
   @IsOptional()
   @IsUUID()
   orderId?: string;
+
+  /** Vouchers, or cash rebates (3 Dec 2026). */
+  @IsOptional()
+  @IsIn(['VOUCHER', 'REBATE'])
+  kind?: string;
+
+  /** The order as the form has it, so a voucher it cannot take comes back greyed out with why (3 Dec 2026). */
+  @IsOptional() @IsString() @MaxLength(10) branch?: string;
+  @IsOptional() @IsString() @MaxLength(20) customer?: string;
+  @IsOptional() @IsString() @MaxLength(50) deliveryArea?: string;
+  /** The packages on the order, comma between. */
+  @IsOptional() @IsString() @MaxLength(2000) packages?: string;
 }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -69,14 +87,20 @@ export class SalesLookupsController {
     private readonly clock: ClockService,
     private readonly heldStock: HeldStock,
     private readonly vouchers: VouchersService,
+    private readonly senders: MailSenderService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
     @Inject(STOCK_PORT) private readonly stock: StockPort,
   ) {}
 
   /** Phase 5 · vouchers an order of this date may take, when the company controls them. */
   @Get('vouchers')
-  vouchersFor(@CurrentContext() ctx: RequestContext, @Query() query: VoucherQuery) {
-    return this.vouchers.running(ctx, query.date ?? this.clock.today(), query.orderId);
+  async vouchersFor(@CurrentContext() ctx: RequestContext, @Query() query: VoucherQuery) {
+    // The phone app sends the customer and not the branch: the order then goes to the customer's branch.
+    const branch = query.branch ?? (query.customer ? (await this.masterData.findCustomer(ctx.tenantId, query.customer))?.branchCode : undefined);
+    const facts = branch
+      ? await this.vouchers.orderFacts(ctx.tenantId, { branchCode: branch, customerCode: query.customer ?? null, deliveryArea: query.deliveryArea ?? null, packageCodes: (query.packages ?? '').split(',') })
+      : null;
+    return this.vouchers.running(ctx, query.date ?? this.clock.today(), query.orderId, query.kind === 'REBATE' ? 'REBATE' : 'VOUCHER', facts);
   }
 
   /** Active customers for documents (prospects and blocked customers are left out; the walk-in customer too). */
@@ -202,6 +226,12 @@ export class SalesLookupsController {
     return { items: users.filter((u) => u.isActive && u.roles.includes(SAL_ROLE.AGENT)).map((u) => ({ code: u.code, name: u.name, branchCodes: u.branchCodes })) };
   }
 
+  /** Core's active salesman groups (3 Dec 2026), for the order list's filter. */
+  @Get('salesman-groups')
+  async salesGroups(@CurrentContext() ctx: RequestContext) {
+    return { items: await this.masterData.listSalesGroups(ctx.tenantId) };
+  }
+
   /** Enquiry types with the extra details they ask for, and sources (S31). */
   @Get('enquiry-types')
   async enquiryTypes(@CurrentContext() ctx: RequestContext) {
@@ -218,7 +248,22 @@ export class SalesLookupsController {
   /** Core's areas, for an order's delivery area (field sales order form, 1 Dec 2026). */
   @Get('areas')
   async areas(@CurrentContext() ctx: RequestContext) {
-    return { items: await this.masterData.listAreas(ctx.tenantId) };
+    // customerRequired: a new customer must have one (Customer Settings "Customers by area", 4 Dec 2026).
+    const [items, customerRequired] = await Promise.all([this.masterData.listAreas(ctx.tenantId), this.masterData.customerAreaRequired(ctx.tenantId)]);
+    return { items, customerRequired };
+  }
+
+  /** Who an email of a template and branch would come from (3 Dec 2026), to say it before sending. */
+  @Get('email-sender')
+  async emailSender(@CurrentContext() ctx: RequestContext, @Query() query: EmailSenderQuery) {
+    return this.senders.resolve(this.prisma, ctx.tenantId, `SALES_${query.template}`, query.branch ?? ctx.branchCode);
+  }
+
+  /** The active areas that have a short code (3 Dec 2026), for limiting vouchers and cash rebates by area. */
+  @Get('area-codes')
+  async areaCodes(@CurrentContext() ctx: RequestContext) {
+    const active = new Set(await this.masterData.listAreas(ctx.tenantId));
+    return { items: (await this.masterData.listAreaCodes(ctx.tenantId)).filter((a): a is { name: string; code: string } => Boolean(a.code) && active.has(a.name)).sort((a, b) => a.code.localeCompare(b.code)) };
   }
 
   /** The company's active Sales Types (1 Dec 2026); empty when it keeps none, and then no type is asked. */

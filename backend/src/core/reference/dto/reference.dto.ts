@@ -1,6 +1,8 @@
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
+import { AREA_CODE } from '../reference.rules';
+
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
 
 /** One reference entry: its name, and for a credit term the days it gives. */
@@ -19,12 +21,11 @@ export class ReferenceEntryDto {
   @Max(365, { message: 'Days can be at most 365.' })
   days?: number;
 
-  /** Item groups only (30 Nov 2026): a new item's code starts with it, like OD-FL. Empty: none. */
+  /** Areas only (3 Dec 2026): the short code document numbers carry ({AREA}: QUO-KL2026110001). Not sent: kept. */
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
-  @Matches(/^[A-Z0-9]+(-[A-Z0-9]+)*$/, { message: 'Use capitals, digits and dashes, like OD-FL.' })
-  @MaxLength(12)
-  codePrefix?: string | null;
+  @Matches(AREA_CODE, { message: 'Use 1 to 6 capitals and digits, like KL.' })
+  code?: string | null;
 }
 
 export class UpdateReferenceEntryDto extends ReferenceEntryDto {

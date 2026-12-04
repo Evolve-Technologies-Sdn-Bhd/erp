@@ -6,7 +6,7 @@
  */
 import { lookAlikeNames } from '../dashboard/dashboard.rules';
 
-export const REFERENCE_LISTS = ['item-groups', 'customer-categories', 'areas', 'credit-terms', 'package-categories'] as const;
+export const REFERENCE_LISTS = ['item-groups', 'customer-categories', 'areas', 'credit-terms', 'package-categories', 'salesman-groups'] as const;
 export type ReferenceList = (typeof REFERENCE_LISTS)[number];
 
 export const LIST_WORDS: Record<ReferenceList, { one: string; title: string }> = {
@@ -15,19 +15,24 @@ export const LIST_WORDS: Record<ReferenceList, { one: string; title: string }> =
   areas: { one: 'area', title: 'Areas' },
   'credit-terms': { one: 'credit term', title: 'Credit terms' },
   'package-categories': { one: 'package category', title: 'Package categories' },
+  'salesman-groups': { one: 'salesman group', title: 'Salesman groups' },
 };
 
-/** Who uses an entry: items for a group; customers for a category or area; customers and suppliers for a credit term; packages for a package category. */
+/** An area's short code (3 Dec 2026): KL, JH, EM. Document numbers carry it, so it stays short. */
+export const AREA_CODE = /^[A-Z0-9]{1,6}$/;
+
+/** Who uses an entry: items for a group; customers for a category or area; customers and suppliers for a credit term; packages for a package category; users for a salesman group. */
 export interface ReferenceUse {
   items?: number;
   customers?: number;
   suppliers?: number;
   packages?: number;
+  users?: number;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export const usedCount = (u: ReferenceUse) => (u.items ?? 0) + (u.customers ?? 0) + (u.suppliers ?? 0) + (u.packages ?? 0);
+export const usedCount = (u: ReferenceUse) => (u.items ?? 0) + (u.customers ?? 0) + (u.suppliers ?? 0) + (u.packages ?? 0) + (u.users ?? 0);
 
 /** "1 item", "6 customers · 10 suppliers", "Not used" */
 export function usedByText(u: ReferenceUse): string {
@@ -36,6 +41,7 @@ export function usedByText(u: ReferenceUse): string {
     u.customers ? plural(u.customers, 'customer') : null,
     u.suppliers ? plural(u.suppliers, 'supplier') : null,
     u.packages ? plural(u.packages, 'package') : null,
+    u.users ? plural(u.users, 'user') : null,
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Not used';
 }
@@ -77,4 +83,4 @@ export function lookAlikeWarning(groups: { name: string; items: string[] }[]): s
   return `${names} look like the same group. Moving ${shown} to “${keep.name}” would leave one: change the group on the item, then make ${others} inactive.`;
 }
 
-export const REFERENCE_LABELS: Record<string, string> = { name: 'Name', days: 'Days', codePrefix: 'Code prefix', isActive: 'Status' };
+export const REFERENCE_LABELS: Record<string, string> = { name: 'Name', code: 'Short code', days: 'Days', isActive: 'Status' };

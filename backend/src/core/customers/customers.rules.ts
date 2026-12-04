@@ -175,14 +175,16 @@ export interface OrderCustomerInput {
   address: string;
   email: string | null;
   idNumber: string | null;
+  /** The area the salesperson picked (4 Dec 2026); required when Customer Settings keep customers by area. */
+  area?: string | null;
   branchCode: string;
   agentCode: string | null;
 }
 
 /**
  * The customer Core makes from it: active at once so the order can use it, cash terms (0 days) and no credit limit,
- * the cash customer's price list, before-tax pricing like every sales order, and one address for billing and
- * delivery. The office completes the rest (category, area, tax identity) in Core.
+ * the cash customer's price list, before-tax pricing like every sales order, one address for billing and delivery, and
+ * the area the salesperson picked. The office completes the rest (category, tax identity) in Core.
  */
 export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCode: string }, credit: { termDays: number | null; limit: string | null } = { termDays: null, limit: null }) {
   const name = input.name.trim();
@@ -190,7 +192,7 @@ export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCo
   return {
     name,
     category: null,
-    area: null,
+    area: input.area?.trim() || null,
     branchCode: input.branchCode,
     defaultAgentCode: input.agentCode,
     billingAddress: address,
@@ -254,6 +256,20 @@ export function addressWords(address: string | null | undefined): string[] {
 export const postcodeOf = (address: string | null | undefined) => /\b(\d{5})\b/.exec(address ?? '')?.[1] ?? null;
 
 /**
+ * The house or unit number: the first number of the address, with any letters and dashes it has ("12", "A-12-3",
+ * "12A"), not the postcode. Null when the address starts without one before its street.
+ */
+export function houseNumberOf(address: string | null | undefined): string | null {
+  const text = (address ?? '').toUpperCase();
+  for (const m of text.matchAll(/\b([A-Z]{0,2}-?\d[\dA-Z-]*)\b/g)) {
+    const token = m[1]!;
+    if (/^\d{5}$/.test(token)) continue;
+    return token.replace(/^-|-$/g, '');
+  }
+  return null;
+}
+
+/**
  * The same address typed two ways: most of the shorter one's words are in the other (house number, street, area), and
  * where both have a postcode it is the same one.
  */
@@ -261,6 +277,11 @@ export function sameAddress(a: string | null | undefined, b: string | null | und
   const pa = postcodeOf(a);
   const pb = postcodeOf(b);
   if (pa && pb && pa !== pb) return false;
+  // Neighbours (4 Dec 2026): No. 12 and No. 14 of the same street are two houses. Where both give a house number, it
+  // must be the same one.
+  const ha = houseNumberOf(a);
+  const hb = houseNumberOf(b);
+  if (ha && hb && ha !== hb) return false;
   const wa = addressWords(a);
   const wb = addressWords(b);
   if (wa.length < 3 || wb.length < 3) return false;

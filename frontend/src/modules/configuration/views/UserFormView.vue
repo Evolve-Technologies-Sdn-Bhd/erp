@@ -51,6 +51,7 @@ const form = reactive({
   email: '',
   jobTitle: '',
   department: '',
+  salesGroup: '',
   roles: [] as RoleLine[],
   branches: [] as string[],
   defaultBranch: '',
@@ -73,6 +74,7 @@ function fill(u: UserDetail | null) {
     email: u?.email ?? '',
     jobTitle: u?.jobTitle ?? '',
     department: u?.department ?? '',
+    salesGroup: u?.salesGroup ?? '',
     roles: (u?.roles ?? []).map((r) => ({ key: nextKey++, roleCode: r.roleCode, validFrom: r.validFrom ?? '', validUntil: r.validUntil ?? '', editing: false })),
     branches: [...(u?.branches ?? [])],
     defaultBranch: u?.defaultBranch ?? '',
@@ -95,6 +97,12 @@ async function load() {
 onMounted(load)
 
 const role = (code: string) => lookups.value?.roles.find((r) => r.code === code)
+/** Salesman group (3 Dec 2026): from Core's list, and needed by a sales agent once the list has any. */
+const salesGroupChoices = computed(() => {
+  const list = lookups.value?.salesGroups ?? []
+  return form.salesGroup && !list.includes(form.salesGroup) ? [form.salesGroup, ...list] : list
+})
+const needsSalesGroup = computed(() => Boolean(lookups.value?.salesGroups.length) && form.roles.some((r) => role(r.roleCode)?.salesAgent))
 const roleChoices = (line: RoleLine) => (lookups.value?.roles ?? []).filter((r) => r.code === line.roleCode || !form.roles.some((x) => x.roleCode === r.code))
 function addRole() {
   form.roles.push({ key: nextKey++, roleCode: '', validFrom: '', validUntil: '', editing: true })
@@ -113,6 +121,7 @@ const body = (): UserInput => ({
   email: form.email.trim(),
   jobTitle: blankToNull(form.jobTitle),
   department: blankToNull(form.department),
+  salesGroup: blankToNull(form.salesGroup),
   roles: form.roles.map((r) => ({ roleCode: r.roleCode, validFrom: r.validFrom || null, validUntil: r.validUntil || null })),
   branches: form.branches,
   defaultBranch: form.defaultBranch || null,
@@ -263,6 +272,12 @@ function setActive(action: 'deactivate' | 'activate') {
             </FormField>
             <FormField label="Department" for="department" :error="errors.department">
               <input id="department" v-model="form.department" class="erp-input" maxlength="50" :disabled="!editable" />
+            </FormField>
+            <FormField v-if="salesGroupChoices.length" :label="needsSalesGroup ? 'Salesman group · needed for a sales agent' : 'Salesman group'" for="salesGroup" :error="errors.salesGroup">
+              <select id="salesGroup" v-model="form.salesGroup" class="erp-input" :disabled="!editable">
+                <option value="">{{ needsSalesGroup ? 'Pick the group' : 'None' }}</option>
+                <option v-for="g in salesGroupChoices" :key="g" :value="g">{{ g }}</option>
+              </select>
             </FormField>
           </div>
         </section>

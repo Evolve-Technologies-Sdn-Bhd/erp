@@ -65,3 +65,31 @@ describe('vouchersForInvoice', () => {
     expect(vouchersForInvoice([v('a', '50', 'SV6')], partial)).toEqual([]);
   });
 });
+
+describe('vouchers and cash rebates on a package (3 Dec 2026)', () => {
+  // OC4@2Y@ALL-IN at RM 2,099 a set, two sets, as its items, and an item not in the package.
+  const pkg = (qty: string, price: string, group: number): TaxedLine => ({ ...line(qty, price), packageCode: 'OC4@2Y@ALL-IN', packageGroup: group, packageQty: '2' });
+  const lines = [pkg('2', '1500', 1), pkg('2', '599', 1), line('1', '300')];
+
+  it('comes off the package, once per set, at the package items’ tax', () => {
+    const r = priceVouchers([
+      { voucherNo: 'PV-50', amount: '50', packageCode: 'OC4@2Y@ALL-IN' },
+      { voucherNo: 'PV-50', amount: '50', packageCode: 'OC4@2Y@ALL-IN' },
+      { voucherNo: 'CR-50', amount: '50', packageCode: 'OC4@2Y@ALL-IN', kind: 'REBATE', description: 'Cash Rebate RM 50' },
+    ], lines);
+    expect(r.errors).toEqual([]);
+    expect(r.vouchers.map((v) => [v.voucherNo, v.kind, v.packageCode, v.taxCode, v.taxAmount.toFixed(2)])).toEqual([
+      ['PV-50', 'VOUCHER', 'OC4@2Y@ALL-IN', 'SST10', '5.00'], ['PV-50', 'VOUCHER', 'OC4@2Y@ALL-IN', 'SST10', '5.00'], ['CR-50', 'REBATE', 'OC4@2Y@ALL-IN', 'SST10', '5.00'],
+    ]);
+  });
+
+  it('is used no more often than the sets, and no more than one set’s price each time', () => {
+    const three = priceVouchers([1, 2, 3].map(() => ({ voucherNo: 'PV-50', amount: '50', packageCode: 'OC4@2Y@ALL-IN' })), lines);
+    expect(three.errors).toEqual([{ field: 'vouchers[2].voucherNo', message: 'PV-50 can be used once per set of OC4@2Y@ALL-IN: 2 on this order.' }]);
+    expect(priceVouchers([{ voucherNo: 'BIG', amount: '2100', packageCode: 'OC4@2Y@ALL-IN' }], lines).errors[0]!.message).toBe('BIG cannot be more than one set of OC4@2Y@ALL-IN before tax (2,099.00).');
+  });
+
+  it('needs the package on the order', () => {
+    expect(priceVouchers([{ voucherNo: 'PV-50', amount: '50', packageCode: 'SET@2Y' }], lines).errors).toEqual([{ field: 'vouchers[0].packageCode', message: 'PV-50 comes off SET@2Y. Add the package to the order first.' }]);
+  });
+});

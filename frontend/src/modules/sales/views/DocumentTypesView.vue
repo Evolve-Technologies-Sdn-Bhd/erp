@@ -180,9 +180,10 @@ async function addType() {
           <div class="flex justify-between"><code>{YYYY}</code><span class="text-erp-subtle">full year, e.g. 2026</span></div>
           <div class="flex justify-between"><code>{MM}</code><span class="text-erp-subtle">month, e.g. 09</span></div>
           <div class="flex justify-between"><code>{BR}</code><span class="text-erp-subtle">the branch's document prefix, e.g. JH</span></div>
+          <div class="flex justify-between"><code>{AREA}</code><span class="text-erp-subtle">the area's short code, e.g. KL</span></div>
           <div class="flex justify-between"><code>{####}</code><span class="text-erp-subtle">running number, 4 digits</span></div>
         </div>
-        <p class="m-0 text-xs text-erp-muted">Next no can only go up, to carry on from another system's numbers. Changing a format affects new documents only. Existing numbers never change, and the running number carries on. Each branch's document prefix is set in Configuration › Branches. Next number shows the main branch.</p>
+        <p class="m-0 text-xs text-erp-muted">Next no can only go up, to carry on from another system's numbers. Changing a format affects new documents only. Existing numbers never change, and the running number carries on. Each branch's document prefix is set in Configuration › Branches. Next number shows the main branch. With {AREA}, each area counts on its own from 1: the area of the delivery address on the order, else the customer's area (short codes in Core › Reference Lists › Areas); Next number shows the first area.</p>
         <template v-if="data.history.length">
           <span class="mt-2 text-xs font-semibold tracking-wide text-erp-muted uppercase">Recent changes</span>
           <div v-for="h in data.history.slice(0, 5)" :key="h.id" class="text-xs text-erp-subtle">{{ h.message }} · {{ h.userName }}</div>

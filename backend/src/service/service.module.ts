@@ -3,6 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env';
 import { PermissionCatalogue } from '../platform/context/permission-catalogue';
 import { ScopeRegistry } from '../platform/scope/scope.registry';
+import { AttachmentAccess } from '../platform/attachments/attachment-access.registry';
+import { PrismaService } from '../platform/prisma/prisma.service';
+import { SVC_ENTITY } from './service.constants';
 import { ServiceBoardController, ServiceSettingsController } from './board/board.controller';
 import { ServiceCategoriesController } from './board/categories.controller';
 import { BoardQuery } from './board/board.query';
@@ -49,6 +52,8 @@ export class ServiceModule implements OnModuleInit {
     private readonly deliveries: JobDeliveryListener,
     private readonly reminders: RemindersService,
     private readonly stockCheck: StockCheckService,
+    private readonly files: AttachmentAccess,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit(): void {
@@ -56,6 +61,9 @@ export class ServiceModule implements OnModuleInit {
     if (!this.config.get('SERVICE_MODULE', { infer: true })) return;
     this.scopes.register(SERVICE_SCOPE_RULES);
     this.permissions.register(SERVICE_PERMISSION_CATALOGUE);
+    // Job photos, signed delivery orders and installers' invoices (4 Dec 2026): seen only by who can see the job or claim.
+    this.files.register(SVC_ENTITY.JOB, (ctx, id) => this.prisma.svcJob.findFirst({ where: { tenantId: ctx.tenantId, id }, select: { id: true } }).then(Boolean));
+    this.files.register(SVC_ENTITY.CLAIM, (ctx, id) => this.prisma.svcClaim.findFirst({ where: { tenantId: ctx.tenantId, id }, select: { id: true } }).then(Boolean));
     this.listener.register();
     this.payments.register();
     this.deliveries.register();

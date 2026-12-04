@@ -85,6 +85,8 @@ export const salesApi = {
 }
 
 export const salesOrdersApi = {
+  /** Emails the released order to the customer (3 Dec 2026). */
+  email: (id: string) => api<{ sentTo: string; from: string | null }>(`/sales/orders/${id}/email`, { method: 'POST' }),
   list: (query: ListQuery) => api<ListResponse<OrderListItem>>('/sales/orders', { query }),
   get: (id: string) => api<OrderDetail>(`/sales/orders/${id}`),
   flow: (id: string) => api<SalesOrderFlow>(`/sales/orders/${id}/flow`),
@@ -129,6 +131,8 @@ export const salesEnquiriesApi = {
 }
 
 export const salesDeliveriesApi = {
+  /** Emails the delivered DO to the customer (3 Dec 2026). */
+  email: (id: string) => api<{ sentTo: string; from: string | null }>(`/sales/deliveries/${id}/email`, { method: 'POST' }),
   overview: () => api<DeliveryOverview>('/sales/deliveries/overview'),
   list: (query: ListQuery) => api<ListResponse<DeliveryListItem>>('/sales/deliveries', { query }),
   get: (id: string) => api<DeliveryDetail>(`/sales/deliveries/${id}`),
@@ -321,14 +325,21 @@ export const salesLookupsApi = {
   items: (query: { q?: string; customerCode?: string; branchCode?: string; group?: string; sellableOnly?: string }) =>
     api<ItemSearchResult>('/sales/lookups/items', { query }),
   agents: () => api<{ items: { code: string; name: string; branchCodes: string[] }[] }>('/sales/lookups/agents'),
+  salesGroups: () => api<{ items: string[] }>('/sales/lookups/salesman-groups'),
   branches: () => api<{ items: { code: string; name: string }[] }>('/sales/lookups/branches'),
   enquiryTypes: () => api<{ types: EnquiryTypeOption[]; sources: { code: string; name: string }[] }>('/sales/lookups/enquiry-types'),
   /** Vouchers an order of this date may take (phase 5); nothing while the company does not control them. */
-  vouchers: (date?: string, orderId?: string) => api<{ items: VoucherOption[] }>('/sales/lookups/vouchers', { query: { date, orderId } }),
+  /** Vouchers or cash rebates the order may take; with the order's branch, customer, delivery area and packages, those it cannot take come back greyed out (3 Dec 2026). */
+  vouchers: (date?: string, orderId?: string, kind: 'VOUCHER' | 'REBATE' = 'VOUCHER', facts?: { branch: string; customer?: string; deliveryArea?: string; packages: string[] }) =>
+    api<{ items: VoucherOption[] }>('/sales/lookups/vouchers', { query: { date, orderId, kind, ...(facts && { branch: facts.branch, customer: facts.customer, deliveryArea: facts.deliveryArea, packages: facts.packages.join(',') }) } }),
   packages: (date?: string) => api<{ date: string; items: PackageOption[] }>('/sales/lookups/packages', { query: { date } }),
   /** Job categories from Service (phase 5); none when the Service module is off. */
   /** Core's areas, for an order's delivery area (1 Dec 2026). */
-  areas: () => api<{ items: string[] }>('/sales/lookups/areas'),
+  /** customerRequired: a new customer must have an area (Core's Customer Settings, 4 Dec 2026). */
+  areas: () => api<{ items: string[]; customerRequired: boolean }>('/sales/lookups/areas'),
+  areaCodes: () => api<{ items: { name: string; code: string }[] }>('/sales/lookups/area-codes'),
+  /** Who an email of this template and branch comes from (3 Dec 2026), said before sending. */
+  emailSender: (template: string, branch?: string) => api<{ from: string | null; replyTo: string | null }>('/sales/lookups/email-sender', { query: { template, branch } }),
   /** The company's active Sales Types (1 Dec 2026); empty when it keeps none. */
   salesTypes: () => api<{ items: SalesTypeChip[] }>('/sales/lookups/sales-types'),
   jobCategories: () => api<{ items: JobCategoryOption[] }>('/service/categories', { silent: true }).catch(() => ({ items: [] as JobCategoryOption[] })),

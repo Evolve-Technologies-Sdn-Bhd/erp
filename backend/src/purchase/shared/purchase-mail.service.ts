@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ClockService } from '../../platform/clock/clock.service';
+import { MailSenderService } from '../../platform/mail/mail-sender.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { ConfigurationError } from '../../platform/http/errors';
 import type { Tx } from '../../platform/prisma/prisma.service';
@@ -19,7 +20,10 @@ export interface MailToSend {
  */
 @Injectable()
 export class PurchaseMailService {
-  constructor(private readonly clock: ClockService) {}
+  constructor(
+    private readonly clock: ClockService,
+    private readonly senders: MailSenderService,
+  ) {}
 
   /** Renders and logs an email. Returns the recipient, or null when the template is switched off. */
   async send(tx: Tx, ctx: RequestContext, mail: MailToSend): Promise<{ to: string; autoSend: boolean } | null> {
@@ -31,6 +35,8 @@ export class PurchaseMailService {
 
     const vars: TemplateVariables = { 'company.name': await this.companyName(tx, ctx), ...mail.vars };
     const to = renderTemplate(template.toTemplate, vars);
+    // From the company's addresses (3 Dec 2026): this kind's, else the branch's, else the company's.
+    const sender = await this.senders.resolve(tx, ctx.tenantId, `PURCHASE_${template.key}`, ctx.branchCode);
     await tx.sysEmailLog.create({
       data: {
         tenantId: ctx.tenantId,
@@ -40,6 +46,8 @@ export class PurchaseMailService {
         templateKey: template.key,
         toAddress: to,
         ccAddress: template.ccTemplate ? renderTemplate(template.ccTemplate, vars) : null,
+        fromAddress: sender.from,
+        replyTo: sender.replyTo,
         subject: renderTemplate(template.subject, vars),
         body: renderTemplate(template.body, vars),
         sentByCode: ctx.user.code,
