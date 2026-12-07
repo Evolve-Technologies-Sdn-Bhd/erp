@@ -11,12 +11,21 @@ import type { FieldError } from '../../platform/http/errors';
 
 export type LineKind = 'ITEM' | 'PACKAGE' | 'GIFT';
 
-/** What a package line on the order asks for: the package, how many sets, and the gift the customer chose. */
+/** What a package line on the order asks for: the package, how many sets, and the gifts the customer chose. */
 export interface PackageRequest {
   index: number;
   packageCode: string;
   qty: string;
+  /** One gift, as the phone app and earlier screens send it. */
   giftItemCode?: string | null;
+  /** The gifts chosen (7 Dec 2026); wins over giftItemCode when sent. */
+  giftItemCodes?: string[] | null;
+}
+
+/** The gifts asked for, from either field, trimmed and in capitals. */
+export function chosenGifts(req: Pick<PackageRequest, 'giftItemCode' | 'giftItemCodes'>): string[] {
+  const list = req.giftItemCodes ?? (req.giftItemCode ? [req.giftItemCode] : []);
+  return list.map((c) => c.trim().toUpperCase()).filter(Boolean);
 }
 
 /** The package fields every line of one package carries. */
@@ -92,15 +101,14 @@ export function expandPackage(
     errors.push({ field: `${at}.packageCode`, message: `${pkg.code}: ${pkg.priceListCode} has no price for ${spread.missing.join(', ')}, so the package price cannot be spread over its items. Add the price in Core.` });
   }
 
-  const gift = (req.giftItemCode ?? '').trim();
+  const chosen = chosenGifts(req);
   let gifts = pkg.gifts;
   if (pkg.giftRule === 'NONE') {
-    if (gift) errors.push({ field: `${at}.giftItemCode`, message: `${pkg.code} has no free gift.` });
+    if (chosen.length) errors.push({ field: `${at}.giftItemCode`, message: `${pkg.code} has no free gift.` });
     gifts = [];
   } else if (pkg.giftRule === 'CHOOSE_ONE') {
-    if (!gift) errors.push({ field: `${at}.giftItemCode`, message: `Pick the free gift for ${pkg.code}.` });
-    else if (!pkg.gifts.some((g) => g.itemCode === gift)) errors.push({ field: `${at}.giftItemCode`, message: `${gift} is not one of the gifts of ${pkg.code}.` });
-    gifts = pkg.gifts.filter((g) => g.itemCode === gift);
+    errors.push(...giftChoiceErrors(at, pkg, chosen));
+    gifts = pkg.gifts.filter((g) => chosen.includes(g.itemCode));
   }
   if (errors.length) return { lines: [], errors };
 
@@ -114,6 +122,23 @@ export function expandPackage(
   });
   const free: ExpandedLine[] = gifts.map((g) => ({ itemCode: g.itemCode, qty: plainQty(D(g.qty).mul(sets)), unitPrice: '0', taxCode: pkg.salesTaxCode, listPrice: null, meta: meta('GIFT') }));
   return { lines: [...items, ...free], errors: [] };
+}
+
+/**
+ * "Customer chooses n" (7 Dec 2026): exactly n of the package's gifts, all different. The same gift twice is refused,
+ * as the client asked: 2 of 4 means two different gifts.
+ */
+export function giftChoiceErrors(at: string, pkg: Pick<MdPackage, 'code' | 'gifts' | 'giftChoose'>, chosen: string[]): FieldError[] {
+  const n = pkg.giftChoose || 1;
+  const field = `${at}.giftItemCode`;
+  const unknown = chosen.filter((c) => !pkg.gifts.some((g) => g.itemCode === c));
+  if (unknown.length) return [{ field, message: `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not one of the gifts of ${pkg.code}.` }];
+  if (new Set(chosen).size !== chosen.length) return [{ field, message: `Pick ${n} different gifts for ${pkg.code}; the same gift cannot be chosen twice.` }];
+  if (chosen.length !== n) {
+    if (!chosen.length) return [{ field, message: n === 1 ? `Pick the free gift for ${pkg.code}.` : `Pick ${n} free gifts for ${pkg.code}.` }];
+    return [{ field, message: `Pick ${n} free gift${n === 1 ? '' : 's'} for ${pkg.code}, not ${chosen.length}.` }];
+  }
+  return [];
 }
 
 /** Field errors of the built lines point at the line the user typed, not at the item lines a package became. */

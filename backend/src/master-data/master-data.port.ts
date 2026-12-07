@@ -121,6 +121,8 @@ export interface MdPackage {
   /** One set, before tax. */
   packagePrice: string;
   giftRule: 'NONE' | 'ALWAYS' | 'CHOOSE_ONE';
+  /** CHOOSE_ONE: how many different gifts the customer picks (7 Dec 2026); 1 otherwise. */
+  giftChoose: number;
   runsFrom: string;
   runsUntil: string | null;
   endedOn: string | null;

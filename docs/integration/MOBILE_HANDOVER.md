@@ -111,7 +111,7 @@ POST /sales/orders
 }
 ```
 
-`installOption` is `INSTALLATION`, `DELIVERY` or `COLLECT`. Where a package's `giftRule` is `CHOOSE_ONE`, the line also carries `giftItemCode`.
+`installOption` is `INSTALLATION`, `DELIVERY` or `COLLECT`. Where a package's `giftRule` is `CHOOSE_ONE`, the line also carries the gifts chosen: `giftItemCodes`, exactly `giftChoose` different codes from the package's gifts (7 Dec 2026: a package may give 2 of 4). `giftItemCode` (one code) still works for a package with `giftChoose` 1. The same gift twice, or the wrong number, is a 400 on `lines[n].giftItemCode`.
 
 A payment. Account verifies it against the bank; only then does it count.
 

@@ -84,7 +84,7 @@ describe('Packages (end to end)', () => {
     const errors = (r.body.errors as { field: string; message: string }[]).map((e) => `${e.field}: ${e.message}`);
     expect(errors).toEqual([
       'runsUntil: Runs until cannot be before Runs from.',
-      'gifts: Add at least 2 gifts for the customer to choose from.',
+      'gifts: Add at least 2 gifts for the customer to choose 1 from.',
       'items[0].itemCode: CH-KID-01 is not for sale.',
       'items[1].uomCode: TB-DIN-06 is not kept in BOX. Use PCS.',
     ]);

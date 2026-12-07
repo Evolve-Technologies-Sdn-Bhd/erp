@@ -203,7 +203,7 @@ export class SalesLookupsController {
         }));
         const tax = taxes.find((t) => t.code === p.salesTaxCode);
         return {
-          code: p.code, name: p.name, uomCode: p.uomCode, price: p.packagePrice, giftRule: p.giftRule,
+          code: p.code, name: p.name, uomCode: p.uomCode, price: p.packagePrice, giftRule: p.giftRule, giftChoose: p.giftChoose,
           category: p.category, terms: p.terms, pictureUrl: p.pictureId ? `/attachments/${p.pictureId}/download` : null,
           taxCode: p.salesTaxCode, taxName: tax?.name ?? p.salesTaxCode, taxRate: tax?.rate ?? '0.0000',
           normalValue: spread.missing.length ? null : toMoney(spread.normalValue),

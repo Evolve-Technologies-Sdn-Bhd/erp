@@ -86,11 +86,14 @@ interface EditPackage {
   taxName: string
   taxRate: string
   giftRule: PackageOption['giftRule']
+  /** Customer chooses: how many different gifts (7 Dec 2026). */
+  giftChoose: number
   /** Items per set, with the unit price the package gives them. */
   items: { itemCode: string; itemName: string; qty: string; uomCode: string; unitPrice: string }[]
   gifts: PackageOption['gifts']
   qty: string
-  giftItemCode: string | null
+  /** The gifts chosen, all different. */
+  giftItemCodes: string[]
 }
 type FormLine = EditLine | EditPackage
 /** A voucher the agent typed (phase 5): it lowers the amount taxed, so the server prices its tax. */
@@ -169,7 +172,7 @@ const installHint = computed(() => {
 const snapshot = () =>
   JSON.stringify({
     ...form,
-    lines: form.lines.map((l) => (l.kind === 'package' ? { pkg: l.code, qty: l.qty, gift: l.giftItemCode } : { code: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })),
+    lines: form.lines.map((l) => (l.kind === 'package' ? { pkg: l.code, qty: l.qty, gift: l.giftItemCodes } : { code: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })),
     vouchers: form.vouchers.map((v) => ({ no: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode, kind: v.kind, pkg: v.packageCode })),
   })
 const dirty = computed(() => snapshot() !== saved.value)
@@ -258,7 +261,7 @@ function toFormLines(lines: OrderLine[]): FormLine[] {
     const own = lines.filter((x) => x.package?.group === p.group)
     const sets = plainQty(p.qty)
     const perSet = (qty: string) => plainQty((Number(qty) / Number(sets)).toFixed(4))
-    const gift = own.find((x) => x.lineKind === 'GIFT') ?? null
+    const giftLines = own.filter((x) => x.lineKind === 'GIFT')
     out.push({
       kind: 'package',
       key: nextKey++,
@@ -269,11 +272,12 @@ function toFormLines(lines: OrderLine[]): FormLine[] {
       taxCode: l.taxCode,
       taxName: l.taxName,
       taxRate: l.taxRate,
-      giftRule: gift ? 'CHOOSE_ONE' : 'NONE',
+      giftRule: giftLines.length ? 'CHOOSE_ONE' : 'NONE',
+      giftChoose: Math.max(1, giftLines.length),
       items: own.filter((x) => x.lineKind === 'PACKAGE').map((x) => ({ itemCode: x.itemCode, itemName: x.itemName, qty: perSet(x.orderedQty), uomCode: x.uomCode, unitPrice: x.unitPrice })),
-      gifts: gift ? [{ itemCode: gift.itemCode, itemName: gift.itemName, qty: perSet(gift.orderedQty), uomCode: gift.uomCode }] : [],
+      gifts: giftLines.map((g) => ({ itemCode: g.itemCode, itemName: g.itemName, qty: perSet(g.orderedQty), uomCode: g.uomCode })),
       qty: sets,
-      giftItemCode: gift?.itemCode ?? null,
+      giftItemCodes: giftLines.map((g) => g.itemCode),
     })
   }
   return out
@@ -406,7 +410,7 @@ function openPicker() {
 
 // ── Packages (phase 5) ───────────────────────────────────────────────────────
 const packagePickerOpen = ref(false)
-function addPackage({ pkg, qty, giftItemCode }: { pkg: PackageOption; qty: string; giftItemCode: string | null }) {
+function addPackage({ pkg, qty, giftItemCodes }: { pkg: PackageOption; qty: string; giftItemCodes: string[] }) {
   form.lines.push({
     kind: 'package',
     key: nextKey++,
@@ -418,10 +422,11 @@ function addPackage({ pkg, qty, giftItemCode }: { pkg: PackageOption; qty: strin
     taxName: pkg.taxName,
     taxRate: pkg.taxRate,
     giftRule: pkg.giftRule,
+    giftChoose: pkg.giftChoose || 1,
     items: pkg.items.map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: plainQty(i.qty), uomCode: i.uomCode, unitPrice: i.unitPrice ?? '0' })),
     gifts: pkg.gifts,
     qty,
-    giftItemCode,
+    giftItemCodes,
   })
 }
 /** A draft's packages get their gift choices from Core again, so the agent can still change the gift. */
@@ -432,6 +437,7 @@ async function loadPackageChoices() {
     const p = l.kind === 'package' ? running.find((x) => x.code === l.code) : undefined
     if (l.kind === 'package' && p) {
       l.giftRule = p.giftRule
+      l.giftChoose = p.giftChoose || 1
       l.gifts = p.gifts
     }
   }
@@ -458,7 +464,13 @@ function linePreview(l: FormLine) {
   }
 }
 const taxOf = (l: FormLine) => (l.kind === 'item' ? { code: l.item.taxCode, name: l.item.taxName } : { code: l.taxCode, name: l.taxName })
-const giftName = (l: EditPackage) => l.gifts.find((g) => g.itemCode === l.giftItemCode)?.itemName ?? l.giftItemCode ?? ''
+const giftName = (l: EditPackage) => l.giftItemCodes.map((c) => l.gifts.find((g) => g.itemCode === c)?.itemName ?? c).join(', ')
+/** One gift: picking replaces it; more: ticked up to the number, all different (7 Dec 2026). */
+function toggleOrderGift(l: EditPackage, code: string) {
+  if (l.giftChoose <= 1) l.giftItemCodes = [code]
+  else if (l.giftItemCodes.includes(code)) l.giftItemCodes = l.giftItemCodes.filter((c) => c !== code)
+  else if (l.giftItemCodes.length < l.giftChoose) l.giftItemCodes = [...l.giftItemCodes, code]
+}
 
 const previews = computed(() => form.lines.map(linePreview))
 
@@ -570,7 +582,9 @@ function validate(): boolean {
   form.lines.forEach((l, i) => {
     if (l.kind === 'package') {
       if (!/^[1-9]\d*$/.test(l.qty.trim())) e[`lines[${i}].qty`] = 'Packages are sold in whole sets.'
-      if (l.giftRule === 'CHOOSE_ONE' && !l.giftItemCode) e[`lines[${i}].giftItemCode`] = `Pick the free gift for ${l.code}.`
+      if (l.giftRule === 'CHOOSE_ONE' && l.giftItemCodes.length !== l.giftChoose) {
+        e[`lines[${i}].giftItemCode`] = l.giftChoose === 1 ? `Pick the free gift for ${l.code}.` : `Pick ${l.giftChoose} different free gifts for ${l.code}.`
+      }
       return
     }
     if (!isPositiveDecimal(l.qty)) e[`lines[${i}].qty`] = 'Quantity must be more than 0.'
@@ -625,7 +639,7 @@ async function save(): Promise<OrderDetail | null> {
       }),
       lines: form.lines.map((l) =>
         l.kind === 'package'
-          ? { packageCode: l.code, qty: l.qty.trim(), giftItemCode: l.giftItemCode }
+          ? { packageCode: l.code, qty: l.qty.trim(), giftItemCodes: l.giftRule === 'CHOOSE_ONE' ? l.giftItemCodes : [] }
           : { itemCode: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct || '0' },
       ),
       vouchers: form.vouchers.map((v) => ({ voucherNo: v.voucherNo.trim(), amount: v.amount, description: v.description.trim() || undefined, taxCode: voucherTax(v), kind: v.kind, packageCode: v.packageCode })),
@@ -1223,15 +1237,33 @@ const viewRows = computed<ViewRow[]>(() => {
                       <tr v-if="l.giftRule !== 'NONE' && l.gifts.length" class="text-xs">
                         <td />
                         <td class="pl-6" colspan="3">
-                          <template v-if="l.giftRule === 'CHOOSE_ONE' && l.gifts.length > 1">
+                          <template v-if="l.giftRule === 'CHOOSE_ONE' && l.gifts.length > 1 && l.giftChoose === 1">
                             <label class="flex items-center gap-2">
                               <span class="font-semibold">Free gift</span>
-                              <select v-model="l.giftItemCode" class="erp-input h-8 w-auto text-xs" :aria-invalid="Boolean(errors[`lines[${i}].giftItemCode`])" :aria-label="`Free gift, line ${i + 1}`">
+                              <select
+                                :value="l.giftItemCodes[0] ?? null"
+                                class="erp-input h-8 w-auto text-xs"
+                                :aria-invalid="Boolean(errors[`lines[${i}].giftItemCode`])"
+                                :aria-label="`Free gift, line ${i + 1}`"
+                                @change="toggleOrderGift(l, ($event.target as HTMLSelectElement).value)"
+                              >
                                 <option :value="null" disabled>Pick the gift</option>
                                 <option v-for="g in l.gifts" :key="g.itemCode" :value="g.itemCode">{{ g.itemName }} ({{ g.itemCode }})</option>
                               </select>
                             </label>
                           </template>
+                          <div v-else-if="l.giftRule === 'CHOOSE_ONE' && l.gifts.length > l.giftChoose" class="flex flex-col gap-1" role="group" :aria-label="`Free gifts, line ${i + 1}`">
+                            <span class="font-semibold">Free gifts · choose {{ l.giftChoose }} ({{ l.giftItemCodes.length }} chosen)</span>
+                            <label v-for="g in l.gifts" :key="g.itemCode" class="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                :checked="l.giftItemCodes.includes(g.itemCode)"
+                                :disabled="!l.giftItemCodes.includes(g.itemCode) && l.giftItemCodes.length >= l.giftChoose"
+                                @change="toggleOrderGift(l, g.itemCode)"
+                              />
+                              {{ g.itemName }} <span class="text-erp-muted">({{ g.itemCode }})</span>
+                            </label>
+                          </div>
                           <template v-else>
                             <span class="font-semibold">Free gift</span> · {{ l.giftRule === 'ALWAYS' ? l.gifts.map((g) => g.itemName).join(', ') : giftName(l) }}
                           </template>

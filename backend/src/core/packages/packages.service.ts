@@ -11,7 +11,7 @@ import { CoreRecordsService } from '../shared/core-records.service';
 import { CorePictures } from '../shared/pictures.service';
 import { itemUnits } from '../price-lists/price-lists.rules';
 import type { CreatePackageDto, PackageLineDto, UpdatePackageDto } from './dto/package.dto';
-import { endRefusal, GIFT_RULE_LABEL, headerErrors, lineErrors, linesText, packageStatus, type GiftRule, type LineItem, type PackageLine } from './packages.rules';
+import { endRefusal, giftRuleLabel, headerErrors, lineErrors, linesText, packageStatus, type GiftRule, type LineItem, type PackageLine } from './packages.rules';
 import { PackagesQuery } from './packages.query';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -46,7 +46,7 @@ export class PackagesService {
     const gifts = this.lines(dto.gifts, false);
     const extras = this.extras(dto, null);
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, null, null, dto.pictureId ?? null);
-    const errors = await this.check(ctx, dto, items, gifts, extras.category, null);
+    const errors = await this.check(ctx, dto, items, gifts, extras.category, null, extras.giftChoose);
     if (picture.error) errors.push(picture.error);
     if (errors.length) throw new ValidationFailedError(errors);
     const id = await this.prisma.$transaction(async (tx) => {
@@ -80,7 +80,7 @@ export class PackagesService {
     const items = this.lines(dto.items, true);
     const gifts = this.lines(dto.gifts, false);
     const extras = this.extras(dto, before);
-    const errors = await this.check(ctx, dto, items, gifts, extras.category, before?.category ?? null);
+    const errors = await this.check(ctx, dto, items, gifts, extras.category, before?.category ?? null, extras.giftChoose);
     if (!before) {
       const [taken, deleted] = await Promise.all([
         this.prisma.mdmPackage.findUnique({ where: { tenantId_code: { tenantId: ctx.tenantId, code: (dto as CreatePackageDto).code } }, select: { name: true } }),
@@ -107,7 +107,7 @@ export class PackagesService {
     const picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, before.id, before.pictureId, dto.pictureId);
     const changes = [...diffRecord(this.auditOf(before, old.items, old.gifts), this.audit(dto, items, gifts, extras), LABELS), ...(picture.change ? [picture.change] : [])];
     if (!changes.length) return this.query.detail(ctx, id);
-    const errors = await this.check(ctx, dto, items, gifts, extras.category, before.category);
+    const errors = await this.check(ctx, dto, items, gifts, extras.category, before.category, extras.giftChoose);
     if (picture.error) errors.push(picture.error);
     if (errors.length) throw new ValidationFailedError(errors);
     await this.prisma.$transaction(async (tx) => {
@@ -203,19 +203,23 @@ export class PackagesService {
     if (gifts.length) await tx.mdmPackageGift.createMany({ data: gifts.map(row) });
   }
 
-  /** Category and terms. Not sent means kept as they are (a screen or an import that does not have them). */
-  private extras(dto: CreatePackageDto | UpdatePackageDto, before: MdmPackage | null): { category: string | null; terms: string | null } {
+  /**
+   * Category, terms and how many gifts the customer chooses. Not sent means kept as they are (a screen or an import
+   * that does not have them); a package that is not "customer chooses" keeps 1.
+   */
+  private extras(dto: CreatePackageDto | UpdatePackageDto, before: MdmPackage | null): { category: string | null; terms: string | null; giftChoose: number } {
     return {
       category: dto.category === undefined ? (before?.category ?? null) : dto.category,
       terms: dto.terms === undefined ? (before?.terms ?? null) : dto.terms,
+      giftChoose: dto.giftRule === 'CHOOSE_ONE' ? (dto.giftChoose ?? before?.giftChoose ?? 1) : 1,
     };
   }
 
   /** The values the audit trail compares, as plain text. */
-  private audit(dto: CreatePackageDto | UpdatePackageDto, items: PackageLine[], gifts: PackageLine[], extras: { category: string | null; terms: string | null }): Record<string, string | null> {
+  private audit(dto: CreatePackageDto | UpdatePackageDto, items: PackageLine[], gifts: PackageLine[], extras: { category: string | null; terms: string | null; giftChoose: number }): Record<string, string | null> {
     return {
       name: dto.name, uomCode: dto.uomCode, salesTaxCode: dto.salesTaxCode, priceListCode: dto.priceListCode, packagePrice: dec(dto.packagePrice).toFixed(2),
-      giftRule: GIFT_RULE_LABEL[dto.giftRule], runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, items: linesText(items), gifts: linesText(gifts),
+      giftRule: giftRuleLabel(dto.giftRule, extras.giftChoose), runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, items: linesText(items), gifts: linesText(gifts),
       category: extras.category, terms: extras.terms,
     };
   }
@@ -224,7 +228,7 @@ export class PackagesService {
     const dates = this.query.dates(p);
     return {
       name: p.name, uomCode: p.uomCode, salesTaxCode: p.salesTaxCode, priceListCode: p.priceListCode, packagePrice: p.packagePrice.toFixed(2),
-      giftRule: GIFT_RULE_LABEL[p.giftRule as GiftRule], runsFrom: dates.runsFrom, runsUntil: dates.runsUntil, items: linesText(items), gifts: linesText(gifts),
+      giftRule: giftRuleLabel(p.giftRule as GiftRule, p.giftChoose), runsFrom: dates.runsFrom, runsUntil: dates.runsUntil, items: linesText(items), gifts: linesText(gifts),
       category: p.category, terms: p.terms,
     };
   }
@@ -240,9 +244,10 @@ export class PackagesService {
     gifts: PackageLine[],
     category: string | null,
     keptCategory: string | null,
+    giftChoose = 1,
   ): Promise<FieldError[]> {
     const tenantId = ctx.tenantId;
-    const errors: FieldError[] = headerErrors({ runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, packagePrice: dec(dto.packagePrice), giftRule: dto.giftRule, giftCount: gifts.length });
+    const errors: FieldError[] = headerErrors({ runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, packagePrice: dec(dto.packagePrice), giftRule: dto.giftRule, giftCount: gifts.length, giftChoose });
     const codes = [...new Set([...items, ...gifts].map((l) => l.itemCode))];
     const [uom, tax, list, rows, conversions, categoryRow] = await Promise.all([
       this.prisma.mdmUom.findFirst({ where: { tenantId, code: dto.uomCode }, select: { isActive: true } }),

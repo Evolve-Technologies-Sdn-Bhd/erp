@@ -59,6 +59,7 @@ const form = reactive({
   priceListCode: '',
   packagePrice: '',
   giftRule: 'NONE' as GiftRule,
+  giftChoose: '1',
   runsFrom: '',
   runsUntil: '',
   category: '',
@@ -71,7 +72,7 @@ const form = reactive({
 const GIFT_RULES: { v: GiftRule; t: string }[] = [
   { v: 'NONE', t: 'No gift' },
   { v: 'ALWAYS', t: 'These gifts, always' },
-  { v: 'CHOOSE_ONE', t: 'Customer chooses 1' },
+  { v: 'CHOOSE_ONE', t: 'Customer chooses' },
 ]
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -101,13 +102,13 @@ function fill(p: PackageDetail | null) {
   if (p) {
     Object.assign(form, {
       code: p.code, name: p.name, uomCode: p.uomCode, salesTaxCode: p.salesTaxCode, priceListCode: p.priceListCode, packagePrice: p.packagePrice,
-      giftRule: p.giftRule, runsFrom: p.runsFrom, runsUntil: p.runsUntil ?? '', items: p.items.map(toLine), gifts: p.gifts.map(toLine),
+      giftRule: p.giftRule, giftChoose: String(p.giftChoose ?? 1), runsFrom: p.runsFrom, runsUntil: p.runsUntil ?? '', items: p.items.map(toLine), gifts: p.gifts.map(toLine),
       category: p.category ?? '', terms: p.terms ?? '', pictureId: p.pictureId,
     })
   } else {
     Object.assign(form, {
       code: '', name: '', uomCode: options.value?.uoms.some((u) => u.code === 'SET') ? 'SET' : (options.value?.uoms[0]?.code ?? ''), salesTaxCode: options.value?.taxCodes.find((t) => t.type === 'SALES_TAX')?.code ?? '',
-      priceListCode: priceLists.value[0]?.code ?? '', packagePrice: '', giftRule: 'NONE', runsFrom: session.today.value, runsUntil: '', items: [], gifts: [],
+      priceListCode: priceLists.value[0]?.code ?? '', packagePrice: '', giftRule: 'NONE', giftChoose: '1', runsFrom: session.today.value, runsUntil: '', items: [], gifts: [],
       category: '', terms: '', pictureId: null,
     })
   }
@@ -165,6 +166,7 @@ function body(): PackageInput {
     priceListCode: form.priceListCode,
     packagePrice: form.packagePrice.trim(),
     giftRule: form.giftRule,
+    giftChoose: form.giftRule === 'CHOOSE_ONE' ? Number(form.giftChoose.trim() || '1') : 1,
     runsFrom: form.runsFrom,
     runsUntil: form.runsUntil || null,
     category: form.category || null,
@@ -404,8 +406,23 @@ const savedLine = (i: number, l: Line) => {
           <div class="flex flex-wrap gap-5 text-[13px]" role="radiogroup" aria-label="Free gift">
             <label v-for="o in GIFT_RULES" :key="o.v" class="inline-flex cursor-pointer items-center gap-2">
               <input v-model="form.giftRule" type="radio" :value="o.v" :disabled="!editable" />{{ o.t }}
+              <template v-if="o.v === 'CHOOSE_ONE'">
+                <input
+                  v-if="form.giftRule === 'CHOOSE_ONE'"
+                  v-model="form.giftChoose"
+                  class="erp-input h-8 w-14 text-center"
+                  inputmode="numeric"
+                  :disabled="!editable"
+                  :aria-invalid="Boolean(errors.giftChoose)"
+                  aria-label="How many gifts the customer chooses"
+                />
+                <span v-else>1</span>
+                <span>{{ form.giftRule === 'CHOOSE_ONE' && form.giftChoose.trim() !== '1' ? 'different gifts' : '' }}</span>
+              </template>
             </label>
           </div>
+          <p v-if="errors.giftChoose" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.giftChoose }}</p>
+          <p v-if="form.giftRule === 'CHOOSE_ONE'" class="m-0 text-xs text-erp-muted">The customer picks {{ form.giftChoose.trim() || '1' }} of the gifts below, all different. Add at least one more gift than that.</p>
           <p v-if="errors.gifts" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.gifts }}</p>
           <template v-if="form.giftRule !== 'NONE'">
             <table class="erp-table">

@@ -9,6 +9,20 @@ export const PACKAGE_CODE = /^\S(?:[^\r\n\t]{0,38}\S)?$/u;
 export const GIFT_RULES = ['NONE', 'ALWAYS', 'CHOOSE_ONE'] as const;
 export type GiftRule = (typeof GIFT_RULES)[number];
 export const GIFT_RULE_LABEL: Record<GiftRule, string> = { NONE: 'No gift', ALWAYS: 'These gifts, always', CHOOSE_ONE: 'Customer chooses 1' };
+/** The most gifts a customer may be asked to choose (7 Dec 2026: a client gives 2 of 4). */
+export const MAX_GIFT_CHOOSE = 9;
+
+/** "Customer chooses 2": CHOOSE_ONE carries how many different gifts are picked; the stored rule keeps its name. */
+export function giftRuleLabel(rule: GiftRule, choose = 1): string {
+  return rule === 'CHOOSE_ONE' ? `Customer chooses ${choose}` : GIFT_RULE_LABEL[rule];
+}
+
+/** The list's Gift column: "None", "Choose 2 of 4", or the gifts themselves. */
+export function giftSummary(rule: GiftRule, choose: number, gifts: PackageLine[]): string {
+  if (rule === 'NONE') return 'None';
+  if (rule === 'CHOOSE_ONE') return `Choose ${choose} of ${gifts.length}`;
+  return linesText(gifts);
+}
 
 export type PackageStatus = 'SCHEDULED' | 'RUNNING' | 'ENDED';
 export const PACKAGE_STATUSES: readonly PackageStatus[] = ['RUNNING', 'SCHEDULED', 'ENDED'];
@@ -47,13 +61,19 @@ export interface LineItem {
 }
 
 /** The package's own fields: a name, dates in order, a price above 0, and a gift rule that matches its gifts. */
-export function headerErrors(p: { runsFrom: string; runsUntil: string | null; packagePrice: Prisma.Decimal; giftRule: GiftRule; giftCount: number }): FieldError[] {
+export function headerErrors(p: { runsFrom: string; runsUntil: string | null; packagePrice: Prisma.Decimal; giftRule: GiftRule; giftCount: number; giftChoose?: number }): FieldError[] {
   const errors: FieldError[] = [];
   if (p.runsUntil && p.runsUntil < p.runsFrom) errors.push({ field: 'runsUntil', message: 'Runs until cannot be before Runs from.' });
   if (p.packagePrice.lte(0)) errors.push({ field: 'packagePrice', message: 'The package price must be more than 0.' });
   if (p.giftRule === 'NONE' && p.giftCount > 0) errors.push({ field: 'gifts', message: 'Remove the gifts, or choose how they are given.' });
   if (p.giftRule === 'ALWAYS' && p.giftCount < 1) errors.push({ field: 'gifts', message: 'Add the gift, or choose No gift.' });
-  if (p.giftRule === 'CHOOSE_ONE' && p.giftCount < 2) errors.push({ field: 'gifts', message: 'Add at least 2 gifts for the customer to choose from.' });
+  const choose = p.giftChoose ?? 1;
+  if (p.giftRule === 'CHOOSE_ONE' && (!Number.isInteger(choose) || choose < 1 || choose > MAX_GIFT_CHOOSE)) {
+    errors.push({ field: 'giftChoose', message: `The customer chooses 1 to ${MAX_GIFT_CHOOSE} gifts.` });
+  } else if (p.giftRule === 'CHOOSE_ONE' && p.giftCount <= choose) {
+    // Choosing as many as there are is no choice: that is "These gifts, always".
+    errors.push({ field: 'gifts', message: `Add at least ${choose + 1} gifts for the customer to choose ${choose} from.` });
+  }
   return errors;
 }
 

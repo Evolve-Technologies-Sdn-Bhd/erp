@@ -12,6 +12,7 @@ export interface EnteredLine {
   unitPrice?: string;
   discountPct?: string;
   giftItemCode?: string | null;
+  giftItemCodes?: string[];
 }
 
 export interface ExpandedEntry {
@@ -60,7 +61,7 @@ export class PackageLines {
       }
       const pkg = found.get(packageCode) ?? null;
       const priceRows = prices.find((p) => p.priceListCode === pkg?.priceListCode)?.rows ?? [];
-      const result = expandPackage({ index, packageCode, qty: l.qty, giftItemCode: l.giftItemCode }, pkg, {
+      const result = expandPackage({ index, packageCode, qty: l.qty, giftItemCode: l.giftItemCode, giftItemCodes: l.giftItemCodes }, pkg, {
         docDate, group: index + 1, salesUnits, prices: new Map(priceRows.map((p) => [`${p.itemCode}|${p.uomCode}`, p.unitPrice])),
       });
       errors.push(...result.errors);

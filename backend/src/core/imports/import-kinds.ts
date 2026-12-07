@@ -181,6 +181,6 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
       { key: 'line', label: 'Line' },
       { key: 'price', label: 'Price (RM)', numeric: true },
     ],
-    note: 'Items one per row (Line, Item, Qty, Unit), or all in the Items cell as "1. ITEM-CODE | 1 UNIT", one per line. A known code is updated and its items replaced by the file\'s; a file without item columns changes the details only. Pictures stay on the package form.',
+    note: 'Items one per row (Line, Item, Qty, Unit), or all in the Items cell as "1. ITEM-CODE | 1 UNIT", one per line. A known code is updated and its items replaced by the file\'s; a file without item columns changes the details only. Gift rule: None, Always, or Choose 1 / Choose 2 (the customer picks that many different gifts). Pictures stay on the package form.',
   },
 };

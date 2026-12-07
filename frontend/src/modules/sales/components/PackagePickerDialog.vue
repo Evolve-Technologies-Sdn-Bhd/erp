@@ -25,7 +25,7 @@ const props = withDefaults(
   { termsLabel: 'Terms' },
 )
 const visible = defineModel<boolean>('visible', { default: false })
-const emit = defineEmits<{ add: [pick: { pkg: PackageOption; qty: string; giftItemCode: string | null }] }>()
+const emit = defineEmits<{ add: [pick: { pkg: PackageOption; qty: string; giftItemCodes: string[] }] }>()
 
 const ALL = 'All'
 const OTHER = 'Other'
@@ -36,8 +36,8 @@ const loading = ref(false)
 const chosen = ref<string | null>(null)
 /** Sets of each package to add, by code; 0 or missing means none. */
 const counts = ref<Record<string, number>>({})
-/** The free gift picked for each "choose 1" package, by code. */
-const gifts = ref<Record<string, string>>({})
+/** The free gifts picked for each "customer chooses" package, by code (7 Dec 2026: may be 2 of 4, all different). */
+const gifts = ref<Record<string, string[]>>({})
 const tab = ref(ALL)
 
 watch(visible, async (open) => {
@@ -64,7 +64,15 @@ const shown = computed(() => (tab.value === ALL ? packages.value : packages.valu
 const pkg = computed(() => packages.value.find((p) => p.code === chosen.value) ?? null)
 const count = (p: PackageOption) => counts.value[p.code] ?? 0
 const needsGift = (p: PackageOption) => p.giftRule === 'CHOOSE_ONE'
-const giftMissing = (p: PackageOption) => needsGift(p) && count(p) > 0 && !gifts.value[p.code]
+const toChoose = (p: PackageOption) => p.giftChoose || 1
+const picked = (p: PackageOption) => gifts.value[p.code] ?? []
+const giftMissing = (p: PackageOption) => needsGift(p) && count(p) > 0 && picked(p).length !== toChoose(p)
+/** One gift: the pick replaces the last; more: ticked up to the number, all different. */
+function toggleGift(p: PackageOption, code: string) {
+  const now = picked(p)
+  const next = toChoose(p) === 1 ? [code] : now.includes(code) ? now.filter((c) => c !== code) : now.length < toChoose(p) ? [...now, code] : now
+  gifts.value = { ...gifts.value, [p.code]: next }
+}
 
 /** Everything chosen, in the order the packages are listed. */
 const picks = computed(() => packages.value.filter((p) => count(p) > 0 && !p.problem))
@@ -78,7 +86,7 @@ function setCount(p: PackageOption, n: number) {
   if (p.problem) return
   const next = Math.max(0, Math.min(MAX_SETS, n))
   counts.value = { ...counts.value, [p.code]: next }
-  if (next > 0 && needsGift(p) && !gifts.value[p.code] && p.gifts.length === 1) gifts.value = { ...gifts.value, [p.code]: p.gifts[0]!.itemCode }
+  if (next > 0 && needsGift(p) && !picked(p).length && p.gifts.length === toChoose(p)) gifts.value = { ...gifts.value, [p.code]: p.gifts.map((g) => g.itemCode) }
 }
 /** Tapping a card shows its details, and puts one set of it on the list when it has none yet. */
 function open(p: PackageOption) {
@@ -99,12 +107,12 @@ const itemsText = (p: PackageOption) => p.items.map((i) => `${formatQty(i.qty)} 
 function giftText(p: PackageOption) {
   if (p.giftRule === 'NONE' || !p.gifts.length) return 'No gift'
   if (p.giftRule === 'ALWAYS') return p.gifts.map((g) => g.itemName).join(', ')
-  return `Choose 1 of ${p.gifts.length}`
+  return `Choose ${toChoose(p)} of ${p.gifts.length}`
 }
 
 function add() {
   if (!ready.value) return
-  for (const p of picks.value) emit('add', { pkg: p, qty: String(count(p)), giftItemCode: needsGift(p) ? gifts.value[p.code]! : null })
+  for (const p of picks.value) emit('add', { pkg: p, qty: String(count(p)), giftItemCodes: needsGift(p) ? picked(p) : [] })
   visible.value = false
 }
 </script>
@@ -169,10 +177,16 @@ function add() {
           <span v-if="!count(pkg)" class="text-xs text-erp-muted">Not on the list: press + to add it.</span>
         </div>
         <template v-if="needsGift(pkg)">
-          <span class="font-semibold">Free gift</span>
+          <span class="font-semibold">{{ toChoose(pkg) === 1 ? 'Free gift' : `Free gifts (choose ${toChoose(pkg)})` }}</span>
           <div class="flex flex-col gap-1.5">
             <label v-for="g in pkg.gifts" :key="g.itemCode" class="flex items-center gap-2">
-              <input v-model="gifts[pkg.code]" type="radio" :name="`gift-${pkg.code}`" :value="g.itemCode" />
+              <input
+                :type="toChoose(pkg) === 1 ? 'radio' : 'checkbox'"
+                :name="`gift-${pkg.code}`"
+                :checked="picked(pkg).includes(g.itemCode)"
+                :disabled="toChoose(pkg) > 1 && !picked(pkg).includes(g.itemCode) && picked(pkg).length >= toChoose(pkg)"
+                @change="toggleGift(pkg, g.itemCode)"
+              />
               {{ g.itemName }} <span class="text-erp-muted">· {{ g.itemCode }} · {{ formatQty(g.qty) }} {{ g.uomCode }} per set</span>
             </label>
           </div>
@@ -192,7 +206,7 @@ function add() {
 
     <template #footer>
       <span class="mr-auto self-center text-[13px] text-erp-muted">
-        <template v-if="waitingForGift.length">Pick the free gift for {{ waitingForGift.map((p) => p.code).join(', ') }}.</template>
+        <template v-if="waitingForGift.length">Pick the free gift{{ waitingForGift.some((p) => toChoose(p) > 1) ? 's' : '' }} for {{ waitingForGift.map((p) => (toChoose(p) > 1 ? `${p.code} (${toChoose(p)})` : p.code)).join(', ') }}.</template>
         <template v-else-if="picks.length">
           {{ picks.length }} package{{ picks.length === 1 ? '' : 's' }} · {{ sets }} set{{ sets === 1 ? '' : 's' }} · RM {{ formatMoney(value) }} before tax
         </template>

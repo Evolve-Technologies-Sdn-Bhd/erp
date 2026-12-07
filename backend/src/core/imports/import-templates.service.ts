@@ -149,7 +149,7 @@ export class ImportTemplatesService {
     await add('currencies', () => [...CURRENCIES]);
     await add('items', async () => (await this.prisma.mdmItem.findMany({ where: { tenantId, status: 'ACTIVE' }, orderBy: { code: 'asc' }, select: { code: true } })).map((i) => i.code));
     await add('packageCategories', async () => (await this.prisma.mdmPackageCategory.findMany({ where, orderBy: { name: 'asc' } })).map((c) => c.name));
-    await add('giftRules', () => ['None', 'Always', 'Choose one']);
+    await add('giftRules', () => ['None', 'Always', 'Choose 1', 'Choose 2', 'Choose 3']);
     await add('lineKinds', () => ['Item', 'Gift']);
     return out;
   }

@@ -399,6 +399,7 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       priceListCode: r.priceListCode,
       packagePrice: r.packagePrice.toFixed(2),
       giftRule: r.giftRule as MdPackage['giftRule'],
+      giftChoose: r.giftChoose,
       runsFrom: isoDate(r.runsFrom),
       runsUntil: r.runsUntil ? isoDate(r.runsUntil) : null,
       endedOn: r.endedOn ? isoDate(r.endedOn) : null,

@@ -263,6 +263,8 @@ export interface PackageOption {
   uomCode: string
   price: string
   giftRule: 'NONE' | 'ALWAYS' | 'CHOOSE_ONE'
+  /** Customer chooses: how many different gifts (7 Dec 2026); 1 otherwise. */
+  giftChoose: number
   taxCode: string
   taxName: string
   taxRate: string
@@ -407,7 +409,7 @@ export interface OrderInput {
   project?: string
   deliveryAddress?: string
   /** An item with its price, or a package (phase 5) with whole sets and the chosen gift. */
-  lines: (OrderLineInput | { packageCode: string; qty: string; giftItemCode: string | null })[]
+  lines: (OrderLineInput | { packageCode: string; qty: string; giftItemCode?: string | null; giftItemCodes?: string[] })[]
   vouchers?: { voucherNo: string; amount: string; description?: string; taxCode?: string | null }[]
   installOption?: InstallOption | null
   installDate?: string | null

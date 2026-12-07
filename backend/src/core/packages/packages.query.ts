@@ -15,7 +15,8 @@ import { CORE_ENTITY } from '../core.constants';
 import { CORE_PERMISSIONS as P } from '../core.permissions';
 import {
   endRefusal,
-  GIFT_RULE_LABEL,
+  giftRuleLabel,
+  giftSummary,
   linesText,
   PACKAGE_STATUSES,
   packageStatus,
@@ -75,7 +76,7 @@ export class PackagesQuery {
           normalValue: spread.normalValue.toFixed(2),
           saves: spread.missing.length ? null : spread.saves.toFixed(2),
           orders: usage.documents,
-          giftText: p.giftRule === 'NONE' ? 'None' : p.giftRule === 'CHOOSE_ONE' ? `Choose 1 of ${gifts.length}` : linesText(gifts),
+          giftText: giftSummary(p.giftRule as GiftRule, p.giftChoose, gifts),
         };
       }),
     );
@@ -110,7 +111,7 @@ export class PackagesQuery {
     }
     return {
       ...this.fields(p, today),
-      giftRuleLabel: GIFT_RULE_LABEL[p.giftRule as GiftRule],
+      giftRuleLabel: giftRuleLabel(p.giftRule as GiftRule, p.giftChoose),
       normalValue: spread.normalValue.toFixed(2),
       saves: spread.missing.length ? null : spread.saves.toFixed(2),
       priceWarning: priceWarning(spread),
@@ -185,6 +186,7 @@ export class PackagesQuery {
       priceListCode: p.priceListCode,
       packagePrice: p.packagePrice.toFixed(2),
       giftRule: p.giftRule as GiftRule,
+      giftChoose: p.giftChoose,
       category: p.category,
       terms: p.terms,
       pictureId: p.pictureId,

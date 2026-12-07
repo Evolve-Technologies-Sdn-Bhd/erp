@@ -1866,6 +1866,7 @@ model MdmPackage {
   priceListCode String    @db.VarChar(20) // where the items' list prices come from
   packagePrice  Decimal   @db.Decimal(18, 2) // before tax
   giftRule      String    @default("NONE") @db.VarChar(12) // NONE, ALWAYS (every gift), CHOOSE_ONE
+  giftChoose    Int       @default(1) // CHOOSE_ONE: how many different gifts the customer picks (7 Dec 2026); 1 otherwise
   runsFrom      DateTime  @db.Date
   runsUntil     DateTime? @db.Date // null = no end
   endedOn       DateTime? @db.Date // End now: the last day it ran
@@ -1899,7 +1900,7 @@ model MdmPackageItem {
   @@map("mdm_package_item")
 }
 
-/// The free gifts of a package: all of them (ALWAYS) or one the customer picks (CHOOSE_ONE).
+/// The free gifts of a package: all of them (ALWAYS), or `giftChoose` different ones the customer picks (CHOOSE_ONE).
 model MdmPackageGift {
   id          String  @id @default(uuid()) @db.Char(36)
   tenantId    String  @db.Char(36)

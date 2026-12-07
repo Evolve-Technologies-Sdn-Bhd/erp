@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { MY_STATES, POSTCODE_MESSAGE, POSTCODE_OR_EMPTY, STATE_MESSAGE } from '../../../platform/address/address';
 import { ListQueryDto } from '../../../platform/http/list-query.dto';
 import { INSTALL_FILTERS, PAYMENT_FILTERS, type InstallFilter, type PaymentFilter } from '../list-filters.rules';
@@ -101,6 +101,14 @@ export class OrderEntryLineDto {
   @IsString()
   @MaxLength(30)
   giftItemCode?: string | null;
+
+  /** The gifts the customer chose, all different (7 Dec 2026: a package may give 2 of 4). Wins over giftItemCode. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(9)
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  giftItemCodes?: string[];
 }
 
 /** A voucher on the order (phase 5): the number the agent types and the amount off before tax. */

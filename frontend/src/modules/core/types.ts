@@ -580,6 +580,8 @@ interface PackageFields {
   priceListCode: string
   packagePrice: string
   giftRule: GiftRule
+  /** Customer chooses: how many different gifts (7 Dec 2026); 1 otherwise. */
+  giftChoose: number
   runsFrom: string
   runsUntil: string | null
   endedOn: string | null
@@ -618,6 +620,7 @@ export interface PackageInput {
   priceListCode: string
   packagePrice: string
   giftRule: GiftRule
+  giftChoose: number
   runsFrom: string
   runsUntil: string | null
   category: string | null

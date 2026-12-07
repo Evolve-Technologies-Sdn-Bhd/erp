@@ -13,13 +13,21 @@ import { problemOf, resultText, validateDto, type ImportOptions, type Importer, 
 
 type Line = { itemCode: string; qty: string; uomCode: string; warrantyMonths?: string | null };
 
-/** "Choose one", "choose 1", "Customer chooses 1", "CHOOSE_ONE", "NIL" … → the gift rule; null when blank, undefined when unknown. */
+/** "Choose 2", "Customer chooses 2", "Pick two" … → how many gifts the customer chooses, or null when it is not that. */
+function chooseCountOf(value: string): number | null {
+  const v = value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const m = v.match(/^(?:customer)?(?:chooses?|picks?)(one|two|three|\d+)$/);
+  if (!m) return null;
+  return ({ one: 1, two: 2, three: 3 } as Record<string, number>)[m[1]!] ?? Number(m[1]);
+}
+
+/** "Choose one", "choose 2", "Customer chooses 1", "CHOOSE_ONE", "NIL" … → the gift rule; null when blank, undefined when unknown. */
 function giftRuleOf(value: string): GiftRule | null | undefined {
   const v = value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!v) return null;
   if (['none', 'nogift', 'no', 'nil'].includes(v)) return 'NONE';
   if (['always', 'thesegiftsalways', 'all', 'yes'].includes(v)) return 'ALWAYS';
-  if (['chooseone', 'choose1', 'customerchooses1', 'customerchoosesone', 'pickone'].includes(v)) return 'CHOOSE_ONE';
+  if (chooseCountOf(value) !== null) return 'CHOOSE_ONE';
   return GIFT_RULES.find((r) => r.toLowerCase().replace(/_/g, '') === v);
 }
 
@@ -51,32 +59,32 @@ export function itemsCellLines(cell: string): { lines: Line[]; errors: string[] 
 }
 
 /**
- * The Gift rule cell as a client's own sheet writes it (7 Dec 2026): "NIL", or "CHOOSE 1" with the gifts numbered
- * under it ("1.) AC-SHOWER-HEAD"). Zora gives one gift of the customer's choice, so "CHOOSE 2" and a second list
- * ("EVENT ADDITIONAL") are refused with why, rather than saved as something they are not.
+ * The Gift rule cell as a client's own sheet writes it (7 Dec 2026): "NIL", or "CHOOSE 1" / "CHOOSE 2" with the gifts
+ * numbered under it ("1.) AC-SHOWER-HEAD"); the customer picks that many different gifts. A second list ("EVENT
+ * ADDITIONAL") is refused with why, rather than saved as something it is not: event gifts are set up on their own.
  */
-export function giftCell(cell: string): { rule: GiftRule | null | undefined; gifts: Line[] | null; errors: string[] } {
+export function giftCell(cell: string): { rule: GiftRule | null | undefined; choose: number | null; gifts: Line[] | null; errors: string[] } {
   const rows = cell.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  if (rows.length <= 1 && !/^choose\s*\d/i.test(rows[0] ?? '')) return { rule: giftRuleOf(rows[0] ?? ''), gifts: null, errors: [] };
+  if (rows.length <= 1 && !/^choose\s*\d/i.test(rows[0] ?? '')) return { rule: giftRuleOf(rows[0] ?? ''), choose: chooseCountOf(rows[0] ?? ''), gifts: null, errors: [] };
   const errors: string[] = [];
   const gifts: Line[] = [];
   let rule: GiftRule | null | undefined = null;
+  let choose: number | null = null;
   let heading: string | null = null;
   for (const row of rows) {
-    const choose = row.match(/^choose\s*(\d+)$/i);
+    const chooseRow = row.match(/^choose\s*(\d+)$/i);
     const gift = row.match(/^\d+\s*[.)]+\s*(\S+)/);
-    if (choose && !gifts.length && !heading) {
-      const n = Number(choose[1]);
-      if (n === 1) rule = 'CHOOSE_ONE';
-      else errors.push(`Gift rule: Choose ${n} is not something Zora does yet; a customer picks one gift. Ask us before changing the package.`);
+    if (chooseRow && !gifts.length && !heading) {
+      rule = 'CHOOSE_ONE';
+      choose = Number(chooseRow[1]);
     } else if (gift && !heading) gifts.push({ itemCode: gift[1]!.toUpperCase(), qty: '1', uomCode: '' });
     else if (gift && heading) {
-      errors.push(`Gift rule: the gifts under "${heading}" are not something Zora does yet. Ask us before changing the package.`);
+      errors.push(`Gift rule: the gifts under "${heading}" are not package gifts. Leave them out here; extra gifts for an offer period are set up on their own.`);
       break;
     } else if (!gift) heading = row;
   }
   if (rule === null) rule = gifts.length === 0 ? 'NONE' : gifts.length === 1 ? 'ALWAYS' : 'CHOOSE_ONE';
-  return { rule, gifts, errors };
+  return { rule, choose, gifts, errors };
 }
 
 const once = <T>(f: () => Promise<T>) => {
@@ -216,8 +224,10 @@ export class PackageImporter implements Importer {
       plain.gifts = finalGifts;
 
       const rule = gift.gifts ? gift.rule : giftRuleOf(first('giftRule'));
-      if (rule === undefined) errors.push(`Gift rule ${first('giftRule')} is not one of None, Always or Choose one.`);
+      if (rule === undefined) errors.push(`Gift rule ${first('giftRule')} is not one of None, Always, Choose 1 or Choose 2.`);
       else plain.giftRule = rule ?? (before && keepGifts ? before.giftRule : finalGifts.length === 0 ? 'NONE' : finalGifts.length === 1 ? 'ALWAYS' : 'CHOOSE_ONE');
+      // How many the customer chooses: the file's "Choose 2", else the package's own, else 1.
+      if (gift.choose !== null) plain.giftChoose = gift.choose;
 
       const lineText = (r: Record<string, string>) => {
         if ((r.items ?? '').trim()) {
@@ -290,7 +300,7 @@ export class PackageImporter implements Importer {
     const dates = this.query.dates(p);
     return {
       name: p.name, uomCode: p.uomCode, salesTaxCode: p.salesTaxCode, priceListCode: p.priceListCode, packagePrice: p.packagePrice.toFixed(2),
-      giftRule: p.giftRule, runsFrom: dates.runsFrom, runsUntil: dates.runsUntil,
+      giftRule: p.giftRule, giftChoose: p.giftChoose, runsFrom: dates.runsFrom, runsUntil: dates.runsUntil,
     };
   }
 }

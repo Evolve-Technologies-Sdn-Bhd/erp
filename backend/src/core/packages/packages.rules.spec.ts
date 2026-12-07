@@ -57,7 +57,7 @@ describe('package rules (C15, C16)', () => {
     expect(headerErrors({ ...ok, packagePrice: d(0) })).toEqual([{ field: 'packagePrice', message: 'The package price must be more than 0.' }]);
     expect(headerErrors({ ...ok, giftCount: 1 })[0]!.field).toBe('gifts');
     expect(headerErrors({ ...ok, giftRule: 'ALWAYS' })[0]!.message).toBe('Add the gift, or choose No gift.');
-    expect(headerErrors({ ...ok, giftRule: 'CHOOSE_ONE', giftCount: 1 })[0]!.message).toBe('Add at least 2 gifts for the customer to choose from.');
+    expect(headerErrors({ ...ok, giftRule: 'CHOOSE_ONE', giftCount: 1 })[0]!.message).toBe('Add at least 2 gifts for the customer to choose 1 from.');
     expect(headerErrors({ ...ok, giftRule: 'CHOOSE_ONE', giftCount: 2 })).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { GIFT_RULES, PACKAGE_CODE, type GiftRule } from '../packages.rules';
+import { GIFT_RULES, MAX_GIFT_CHOOSE, PACKAGE_CODE, type GiftRule } from '../packages.rules';
 
 const MONEY = /^\d{1,14}(\.\d{1,2})?$/;
 const QTY = /^\d{1,14}(\.\d{1,4})?$/;
@@ -63,6 +63,14 @@ class PackageFieldsDto {
 
   @IsIn(GIFT_RULES, { message: 'Choose how the gift is given.' })
   giftRule!: GiftRule;
+
+  /** Customer chooses: how many different gifts (7 Dec 2026). Not sent: kept as it is (1 for a new package). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The customer chooses a whole number of gifts.' })
+  @Min(1, { message: 'The customer chooses at least 1 gift.' })
+  @Max(MAX_GIFT_CHOOSE, { message: `The customer chooses at most ${MAX_GIFT_CHOOSE} gifts.` })
+  giftChoose?: number;
 
   @Matches(DATE_ONLY, { message: 'Runs from must look like 2026-09-01.' })
   runsFrom!: string;
