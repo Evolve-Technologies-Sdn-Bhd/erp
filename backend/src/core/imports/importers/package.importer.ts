@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MdmPackage } from '@prisma/client';
+import type { MdmPackage, MdmPackageGift, MdmPackageItem } from '@prisma/client';
 import { ClockService } from '../../../platform/clock/clock.service';
 import type { RequestContext } from '../../../platform/context/request-context';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
@@ -9,13 +9,15 @@ import { GIFT_RULES, packageStatus, type GiftRule } from '../../packages/package
 import { PackagesQuery } from '../../packages/packages.query';
 import { PackagesService } from '../../packages/packages.service';
 import { parseAmount, parseDate, updateText } from '../imports.rules';
-import { problemOf, resultText, validateDto, type Importer, type PlannedRow } from './importer';
+import { problemOf, resultText, validateDto, type ImportOptions, type Importer, type PlannedRow } from './importer';
 
-/** "Choose one", "choose 1", "Customer chooses 1", "CHOOSE_ONE" … → the gift rule; null when blank, undefined when unknown. */
+type Line = { itemCode: string; qty: string; uomCode: string; warrantyMonths?: string | null };
+
+/** "Choose one", "choose 1", "Customer chooses 1", "CHOOSE_ONE", "NIL" … → the gift rule; null when blank, undefined when unknown. */
 function giftRuleOf(value: string): GiftRule | null | undefined {
   const v = value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!v) return null;
-  if (['none', 'nogift', 'no'].includes(v)) return 'NONE';
+  if (['none', 'nogift', 'no', 'nil'].includes(v)) return 'NONE';
   if (['always', 'thesegiftsalways', 'all', 'yes'].includes(v)) return 'ALWAYS';
   if (['chooseone', 'choose1', 'customerchooses1', 'customerchoosesone', 'pickone'].includes(v)) return 'CHOOSE_ONE';
   return GIFT_RULES.find((r) => r.toLowerCase().replace(/_/g, '') === v);
@@ -29,17 +31,68 @@ function lineKindOf(value: string): 'ITEM' | 'GIFT' | undefined {
   return undefined;
 }
 
+/**
+ * A package's items written in one cell, one per line, as a client's own sheet keeps them (7 Dec 2026):
+ * "1. WD-OS-UV-WH | 1 UNIT", "2. PRO-SAND | 10 KG", "3. FILTER | 1" (the item's unit), "4. TERMS | UNIT" (one).
+ */
+export function itemsCellLines(cell: string): { lines: Line[]; errors: string[] } {
+  const lines: Line[] = [];
+  const errors: string[] = [];
+  for (const raw of cell.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+    const m = raw.match(/^(?:\d+\s*[.)]+\s*)?([^|]+?)\s*(?:\|\s*(.*))?$/);
+    const amount = (m?.[2] ?? '').trim().match(/^([\d.,]+)?\s*([A-Za-z]+)?$/);
+    if (!m || !amount) {
+      errors.push(`Items: "${raw}" is not "item code | quantity unit".`);
+      continue;
+    }
+    lines.push({ itemCode: m[1]!.trim().toUpperCase(), qty: parseAmount(amount[1] ?? '1'), uomCode: (amount[2] ?? '').toUpperCase() });
+  }
+  return { lines, errors };
+}
+
+/**
+ * The Gift rule cell as a client's own sheet writes it (7 Dec 2026): "NIL", or "CHOOSE 1" with the gifts numbered
+ * under it ("1.) AC-SHOWER-HEAD"). Zora gives one gift of the customer's choice, so "CHOOSE 2" and a second list
+ * ("EVENT ADDITIONAL") are refused with why, rather than saved as something they are not.
+ */
+export function giftCell(cell: string): { rule: GiftRule | null | undefined; gifts: Line[] | null; errors: string[] } {
+  const rows = cell.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (rows.length <= 1 && !/^choose\s*\d/i.test(rows[0] ?? '')) return { rule: giftRuleOf(rows[0] ?? ''), gifts: null, errors: [] };
+  const errors: string[] = [];
+  const gifts: Line[] = [];
+  let rule: GiftRule | null | undefined = null;
+  let heading: string | null = null;
+  for (const row of rows) {
+    const choose = row.match(/^choose\s*(\d+)$/i);
+    const gift = row.match(/^\d+\s*[.)]+\s*(\S+)/);
+    if (choose && !gifts.length && !heading) {
+      const n = Number(choose[1]);
+      if (n === 1) rule = 'CHOOSE_ONE';
+      else errors.push(`Gift rule: Choose ${n} is not something Zora does yet; a customer picks one gift. Ask us before changing the package.`);
+    } else if (gift && !heading) gifts.push({ itemCode: gift[1]!.toUpperCase(), qty: '1', uomCode: '' });
+    else if (gift && heading) {
+      errors.push(`Gift rule: the gifts under "${heading}" are not something Zora does yet. Ask us before changing the package.`);
+      break;
+    } else if (!gift) heading = row;
+  }
+  if (rule === null) rule = gifts.length === 0 ? 'NONE' : gifts.length === 1 ? 'ALWAYS' : 'CHOOSE_ONE';
+  return { rule, gifts, errors };
+}
+
 const once = <T>(f: () => Promise<T>) => {
   let started: Promise<T> | null = null;
   return () => (started ??= f());
 };
 
 /**
- * Packages from CSV (C14, 5 Dec 2026): one row per item or gift of a package; rows with the same package code make one
- * package, whose own details (name, price, dates …) come from its first row with a value. A known code updates the
- * package and the file's lines replace its items and gifts, as saving the package form does (the user's choice); a new
- * code adds a package. Each package is checked by the package form's own rules and saved on its own; every row of a
- * package shows the package's outcome, and a problem sends all its rows back, so the fixed file comes back whole.
+ * Packages from CSV (C14, 5 Dec 2026): rows with the same package code make one package, whose own details (name,
+ * price, dates …) come from its first row with a value. Its items come one per row (Line, Item, Qty, Unit, Warranty)
+ * or, since 7 Dec 2026, all in one Items cell, as a client's sheet keeps them; its gifts as Gift rows or listed in the
+ * Gift rule cell. A known code is updated and the file's lines replace its items and gifts, as saving the package
+ * form does; an item line with no warranty keeps the months the package gave that item. A file with no item columns
+ * changes the packages' details only and never their items (the safeguard, 7 Dec 2026); it cannot add a package.
+ * Each package is checked by the package form's own rules and saved on its own; every row of a package shows the
+ * package's outcome, and a problem sends all its rows back, so the fixed file comes back whole.
  */
 @Injectable()
 export class PackageImporter implements Importer {
@@ -52,8 +105,10 @@ export class PackageImporter implements Importer {
     private readonly clock: ClockService,
   ) {}
 
-  async plan(ctx: RequestContext, rows: Record<string, string>[]): Promise<PlannedRow[]> {
+  async plan(ctx: RequestContext, rows: Record<string, string>[], options?: ImportOptions): Promise<PlannedRow[]> {
     const tenantId = ctx.tenantId;
+    const columns = options?.columns;
+    const hasLines = !columns || columns.has('item') || columns.has('items');
     const codeOf = (r: Record<string, string>) => (r.code ?? '').trim().toUpperCase();
     const groups = new Map<string, number[]>();
     rows.forEach((r, i) => {
@@ -61,8 +116,14 @@ export class PackageImporter implements Importer {
       if (code) groups.set(code, [...(groups.get(code) ?? []), i]);
     });
     const codes = [...groups.keys()];
-    const existing = await this.prisma.mdmPackage.findMany({ where: { tenantId, code: { in: codes } } });
+    const [existing, current, categories, priceLists] = await Promise.all([
+      this.prisma.mdmPackage.findMany({ where: { tenantId, code: { in: codes } } }),
+      this.query.lines(tenantId, codes),
+      this.prisma.mdmPackageCategory.findMany({ where: { tenantId }, select: { name: true } }),
+      this.prisma.mdmPriceList.findMany({ where: { tenantId }, select: { code: true } }),
+    ]);
     const known = new Map(existing.map((p) => [p.code, p]));
+    const categoryOf = (v: string) => categories.find((c) => c.name.toLowerCase() === v.toLowerCase())?.name ?? v;
 
     const planned: PlannedRow[] = rows.map((r) => ({
       status: 'problem',
@@ -86,10 +147,13 @@ export class PackageImporter implements Importer {
       set('name', 'name');
       set('packageUnit', 'uomCode', (s) => s.toUpperCase());
       set('salesTax', 'salesTaxCode', (s) => s.toUpperCase());
-      set('priceList', 'priceListCode', (s) => s.toUpperCase());
       set('price', 'packagePrice', parseAmount);
-      set('category', 'category');
+      set('category', 'category', categoryOf);
       set('description', 'terms');
+      const list = first('priceList').toUpperCase();
+      if (list && !priceLists.some((l) => l.code === list) && /^[\d.,\s]+$/.test(list)) {
+        errors.push(`Price list ${list} looks like a price. Give the code of the price list the items are priced from (${priceLists.map((l) => l.code).slice(0, 3).join(', ')}).`);
+      } else if (list) plain.priceListCode = list;
       for (const [key, field, label] of [['from', 'runsFrom', 'Runs from'], ['until', 'runsUntil', 'Runs until']] as const) {
         const v = first(key);
         if (!v) continue;
@@ -98,34 +162,69 @@ export class PackageImporter implements Importer {
         else errors.push(`${label} ${v} is not a date: write it day first (1/12/2026) or as 2026-12-01.`);
       }
 
-      // The lines: the file's rows replace the package's items and gifts.
-      const items: Record<string, unknown>[] = [];
-      const gifts: Record<string, unknown>[] = [];
+      // The lines: the file's items replace the package's; a file without item columns keeps them.
+      const items: Line[] = [];
+      const gifts: Line[] = [];
       groupRows.forEach((r, n) => {
         const v = (key: string) => (r[key] ?? '').trim();
+        if (v('items')) {
+          const cell = itemsCellLines(v('items'));
+          items.push(...cell.lines);
+          errors.push(...cell.errors);
+        }
+        if (!v('item') && !v('line')) return;
         const kind = lineKindOf(v('line'));
         if (!kind) return void errors.push(`Row ${indexes[n]! + 1}: Line is Item or Gift, not ${v('line')}.`);
         if (!v('item')) return void errors.push(`Row ${indexes[n]! + 1}: give the item code.`);
-        const line: Record<string, unknown> = { itemCode: v('item').toUpperCase(), qty: parseAmount(v('qty') || '1'), uomCode: v('unit').toUpperCase() };
+        const line: Line = { itemCode: v('item').toUpperCase(), qty: parseAmount(v('qty') || '1'), uomCode: v('unit').toUpperCase() };
         if (kind === 'ITEM') {
-          if (v('warranty')) line.warrantyMonths = v('warranty');
+          line.warrantyMonths = v('warranty') || null;
           items.push(line);
         } else gifts.push(line);
       });
-      // A line without a unit takes the item's base unit.
-      const noUnit = [...items, ...gifts].filter((l) => !l.uomCode).map((l) => String(l.itemCode));
-      if (noUnit.length) {
-        const bases = await this.prisma.mdmItem.findMany({ where: { tenantId, code: { in: noUnit } }, select: { code: true, baseUom: true } });
-        for (const l of [...items, ...gifts]) if (!l.uomCode) l.uomCode = bases.find((b) => b.code === l.itemCode)?.baseUom ?? '';
-      }
-      plain.items = items;
-      plain.gifts = gifts;
+      const gift = giftCell(first('giftRule'));
+      errors.push(...gift.errors);
+      if (gift.gifts) gifts.push(...gift.gifts);
 
-      const rule = giftRuleOf(first('giftRule'));
+      const mine = <T extends { packageCode: string }>(list: T[]) => list.filter((l) => l.packageCode === code);
+      const keepItems = !hasLines;
+      const keepGifts = !hasLines && !gift.gifts;
+      if (keepItems && !before) errors.push('A new package needs its items: add the Items column, or the Line, Item and Qty columns.');
+      const finalItems: Line[] = keepItems ? mine(current.items).map(this.lineOf) : items;
+      const finalGifts: Line[] = keepGifts ? mine(current.gifts).map(this.lineOf) : gifts;
+      // An item line with no warranty keeps the months this package already gave that item.
+      if (!keepItems && before) {
+        for (const l of finalItems) {
+          if (l.warrantyMonths) continue;
+          const had = mine(current.items).find((i) => i.itemCode === l.itemCode && i.warrantyMonths);
+          l.warrantyMonths = had ? String(had.warrantyMonths) : null;
+        }
+      }
+      // A line without a unit takes the item's base unit; a package written as an item is said so.
+      const lineCodes = [...new Set([...finalItems, ...finalGifts].map((l) => l.itemCode))];
+      const [bases, nested] = await Promise.all([
+        this.prisma.mdmItem.findMany({ where: { tenantId, code: { in: lineCodes } }, select: { code: true, baseUom: true } }),
+        this.prisma.mdmPackage.findMany({ where: { tenantId, code: { in: lineCodes } }, select: { code: true } }),
+      ]);
+      const inFile = new Set(codes);
+      for (const c of lineCodes) {
+        if (bases.some((b) => b.code === c)) continue;
+        if (nested.some((p) => p.code === c) || inFile.has(c)) errors.push(`${c} is a package, not an item. A package lists items only: write that package's items here instead.`);
+      }
+      for (const l of [...finalItems, ...finalGifts]) if (!l.uomCode) l.uomCode = bases.find((b) => b.code === l.itemCode)?.baseUom ?? '';
+      plain.items = finalItems;
+      plain.gifts = finalGifts;
+
+      const rule = gift.gifts ? gift.rule : giftRuleOf(first('giftRule'));
       if (rule === undefined) errors.push(`Gift rule ${first('giftRule')} is not one of None, Always or Choose one.`);
-      else plain.giftRule = rule ?? (before && !groupRows.some((r) => (r.line ?? '').trim()) ? before.giftRule : gifts.length === 0 ? 'NONE' : gifts.length === 1 ? 'ALWAYS' : 'CHOOSE_ONE');
+      else plain.giftRule = rule ?? (before && keepGifts ? before.giftRule : finalGifts.length === 0 ? 'NONE' : finalGifts.length === 1 ? 'ALWAYS' : 'CHOOSE_ONE');
 
       const lineText = (r: Record<string, string>) => {
+        if ((r.items ?? '').trim()) {
+          const n = itemsCellLines(r.items!).lines.length;
+          return `${n} item${n === 1 ? '' : 's'}${gift.gifts?.length ? ` · ${gift.gifts.length} gift${gift.gifts.length === 1 ? '' : 's'}` : ''}`;
+        }
+        if (keepItems) return 'Items kept';
         const kind = lineKindOf(r.line ?? '') === 'GIFT' ? 'Gift' : 'Item';
         return r.item?.trim() ? `${kind} · ${r.item.trim().toUpperCase()} × ${parseAmount(r.qty?.trim() || '1')}` : '—';
       };
@@ -169,13 +268,24 @@ export class PackageImporter implements Importer {
       const save = once(async () =>
         before ? (await this.packages.update(ctx, before.id, checked.dto as UpdatePackageDto)).code : (await this.packages.create(ctx, checked.dto as CreatePackageDto)).code,
       );
-      const count = `${items.length} item${items.length === 1 ? '' : 's'}${gifts.length ? `, ${gifts.length} gift${gifts.length === 1 ? '' : 's'}` : ''}`;
-      fill({ status: before ? 'update' : 'new', result: before ? updateText(preview.changes) : `New package (${count})`, apply: save });
+      const count = `${finalItems.length} item${finalItems.length === 1 ? '' : 's'}${finalGifts.length ? `, ${finalGifts.length} gift${finalGifts.length === 1 ? '' : 's'}` : ''}`;
+      const kept = keepItems ? ' (items kept)' : '';
+      fill({ status: before ? 'update' : 'new', result: before ? `${updateText(preview.changes)}${kept}` : `New package (${count})`, apply: save });
     }
     return planned;
   }
 
-  /** A stored package as the form's request would send it; its lines are the file's. */
+  /** A stored line as the form's request sends it. */
+  private lineOf(l: MdmPackageItem | MdmPackageGift): Line {
+    return {
+      itemCode: l.itemCode,
+      qty: l.qty.toString(),
+      uomCode: l.uomCode,
+      warrantyMonths: 'warrantyMonths' in l && l.warrantyMonths ? String(l.warrantyMonths) : null,
+    };
+  }
+
+  /** A stored package as the form's request would send it; its lines come separately. */
   private requestOf(p: MdmPackage): Record<string, unknown> {
     const dates = this.query.dates(p);
     return {

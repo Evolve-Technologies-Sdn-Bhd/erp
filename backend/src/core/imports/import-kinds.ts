@@ -172,14 +172,15 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
       { key: 'qty', header: 'Qty', aliases: ['Quantity'] },
       { key: 'unit', header: 'Unit' },
       { key: 'warranty', header: 'Warranty (months)', aliases: ['Warranty'] },
+      { key: 'items', header: 'Items', aliases: ['Package items'] },
     ],
-    required: ['code', 'item'],
+    required: ['code'],
     display: [
       { key: 'code', label: 'Package' },
       { key: 'name', label: 'Name' },
       { key: 'line', label: 'Line' },
       { key: 'price', label: 'Price (RM)', numeric: true },
     ],
-    note: 'One row per item or gift; rows with the same package code make one package, its details read from its first row. A known code is updated and its lines replaced by the file\'s. Pictures stay on the package form.',
+    note: 'Items one per row (Line, Item, Qty, Unit), or all in the Items cell as "1. ITEM-CODE | 1 UNIT", one per line. A known code is updated and its items replaced by the file\'s; a file without item columns changes the details only. Pictures stay on the package form.',
   },
 };

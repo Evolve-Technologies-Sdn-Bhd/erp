@@ -99,7 +99,7 @@ export class ImportsService {
     if (!index.size) throw ValidationFailedError.field('file', `None of the columns are ones a ${def.label.toLowerCase()} import reads. Download the template to see them.`);
     if (missing.length) throw ValidationFailedError.field('file', `The file has no ${missing.join(', ')} column. Download the template to see the columns.`);
     const rows = lines.map((cells) => Object.fromEntries(def.columns.map((c) => [c.key, index.has(c.key) ? (cells[index.get(c.key)!] ?? '') : ''])));
-    const planned = await importer.plan(ctx, rows, options);
+    const planned = await importer.plan(ctx, rows, { ...options, columns: new Set(index.keys()) });
     const notices = unused.length ? [`Columns a ${def.label.toLowerCase()} import does not read are left out: ${unused.join(', ')}.`] : [];
     return { def, importer, headers, lines, planned, notices };
   }

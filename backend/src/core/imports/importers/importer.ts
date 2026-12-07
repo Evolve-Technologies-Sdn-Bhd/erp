@@ -33,6 +33,8 @@ export interface Importer {
 export interface ImportOptions {
   /** Customers and suppliers: an unknown code in the file adds a record with that code, for records from another system. */
   keepCodes: boolean;
+  /** The column keys the file has (7 Dec 2026), so an importer can tell a column left out from a blank cell. */
+  columns?: ReadonlySet<string>;
 }
 
 /** The class-validator messages of a DTO built from a row, the same checks the screens' requests get. */
