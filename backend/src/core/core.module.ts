@@ -19,10 +19,14 @@ import { CustomerImporter } from './imports/importers/customer.importer';
 import { ItemImporter } from './imports/importers/item.importer';
 import { ImportTemplatesService } from './imports/import-templates.service';
 import { PackageImporter } from './imports/importers/package.importer';
+import { GiftEventImporter } from './imports/importers/gift-event.importer';
 import { PriceImporter } from './imports/importers/price.importer';
 import { SupplierImporter } from './imports/importers/supplier.importer';
 import { CoreLookupsController } from './lookups/lookups.controller';
 import { CorePackagesController } from './packages/packages.controller';
+import { CoreGiftEventsController } from './gift-events/gift-events.controller';
+import { GiftEventsQuery } from './gift-events/gift-events.query';
+import { GiftEventsService } from './gift-events/gift-events.service';
 import { PackagesQuery } from './packages/packages.query';
 import { PackagesService } from './packages/packages.service';
 import { CorePriceListsController } from './price-lists/price-lists.controller';
@@ -55,8 +59,8 @@ import { CustomerTransfersService } from './customers/transfers.service';
  * through MasterDataPort. Never imports from purchase/ or sales/, and never reads their tables.
  */
 @Module({
-  controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController, CoreCustomerSettingsController],
-  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter, ImportTemplatesService],
+  controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreGiftEventsController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController, CoreCustomerSettingsController],
+  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, GiftEventsQuery, GiftEventsService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter, GiftEventImporter, ImportTemplatesService],
 })
 export class CoreModule implements OnModuleInit {
   constructor(

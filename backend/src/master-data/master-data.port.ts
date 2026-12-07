@@ -111,6 +111,18 @@ export interface MdPackageLine {
 }
 
 /** Several items sold together at one price, with free gifts (Core C15, C16; phase 5). */
+/** A gift event (7 Dec 2026): extra gifts, per set, for packages sold on an order dated inside its period. */
+export interface MdGiftEvent {
+  code: string;
+  name: string;
+  runsFrom: string;
+  runsUntil: string | null;
+  /** True: every package; false: only those in packageCodes. */
+  allPackages: boolean;
+  packageCodes: string[];
+  gifts: { itemCode: string; qty: string; uomCode: string }[];
+}
+
 export interface MdPackage {
   code: string;
   name: string;
@@ -261,6 +273,8 @@ export interface MasterDataPort {
   findPackage(tenantId: string, code: string): Promise<MdPackage | null>;
   /** Packages that can be sold on a date (YYYY-MM-DD), by code. */
   listRunningPackages(tenantId: string, onDate: string): Promise<MdPackage[]>;
+  /** Gift events running on that date (7 Dec 2026), with their gifts and packages. */
+  listRunningGiftEvents(tenantId: string, onDate: string): Promise<MdGiftEvent[]>;
 }
 
 /** A stock item the warehouse counts: short stock is only said of these. */

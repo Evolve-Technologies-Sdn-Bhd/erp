@@ -191,6 +191,16 @@ function add() {
             </label>
           </div>
         </template>
+        <template v-if="pkg.events?.length">
+          <span class="font-semibold">Event gifts</span>
+          <div class="flex flex-col gap-0.5 text-xs">
+            <span v-for="e in pkg.events" :key="e.code">
+              <span class="font-semibold text-chip-done-text">{{ e.name }}</span> · {{ e.gifts.map((g) => `${formatQty(g.qty)} × ${g.itemName}`).join(', ') }}
+              <span v-if="e.runsUntil" class="text-erp-muted"> · until {{ e.runsUntil }}</span>
+            </span>
+            <span class="text-erp-muted">Added on top of the package's gift. Take it off on the order if the customer does not want it.</span>
+          </div>
+        </template>
         <template v-if="pkg.terms">
           <span class="font-semibold">{{ termsLabel }}</span>
           <div class="max-h-[140px] overflow-y-auto whitespace-pre-line text-xs text-erp-subtle">{{ pkg.terms }}</div>

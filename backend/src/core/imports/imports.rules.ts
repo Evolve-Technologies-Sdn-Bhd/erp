@@ -8,7 +8,7 @@ import { inSentence, type FieldChange } from '../shared/audit.rules';
 export const MAX_ROWS = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
 
-export const IMPORT_KINDS = ['customers', 'suppliers', 'items', 'prices', 'packages'] as const;
+export const IMPORT_KINDS = ['customers', 'suppliers', 'items', 'prices', 'packages', 'giftEvents'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 /**

@@ -15,6 +15,7 @@ import type {
   MdPriceList,
   MdSupplier,
   MdLocation,
+  MdGiftEvent,
   MdPackage,
   MdTaxCode,
   MdUser,
@@ -380,6 +381,29 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       orderBy: { code: 'asc' },
     });
     return this.withLines(tenantId, rows);
+  }
+
+  async listRunningGiftEvents(tenantId: string, onDate: string): Promise<MdGiftEvent[]> {
+    const on = day(onDate);
+    const rows = await this.prisma.mdmGiftEvent.findMany({
+      where: { tenantId, runsFrom: { lte: on }, OR: [{ runsUntil: null }, { runsUntil: { gte: on } }] },
+      orderBy: { code: 'asc' },
+    });
+    if (!rows.length) return [];
+    const codes = rows.map((r) => r.code);
+    const [gifts, packages] = await Promise.all([
+      this.prisma.mdmGiftEventItem.findMany({ where: { tenantId, eventCode: { in: codes } }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.mdmGiftEventPackage.findMany({ where: { tenantId, eventCode: { in: codes } } }),
+    ]);
+    return rows.map((r) => ({
+      code: r.code,
+      name: r.name,
+      runsFrom: isoDate(r.runsFrom),
+      runsUntil: r.runsUntil ? isoDate(r.runsUntil) : null,
+      allPackages: r.allPackages,
+      packageCodes: packages.filter((p) => p.eventCode === r.code).map((p) => p.packageCode),
+      gifts: gifts.filter((g) => g.eventCode === r.code).map((g) => ({ itemCode: g.itemCode, qty: g.qty.toFixed(4), uomCode: g.uomCode })),
+    }));
   }
 
   private async withLines(tenantId: string, rows: MdmPackage[]): Promise<MdPackage[]> {

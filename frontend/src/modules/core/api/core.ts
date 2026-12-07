@@ -1,6 +1,6 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
-import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, CustomerSettings, CustomerSettingsView } from '../types'
+import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, GiftEventDetail, GiftEventInput, GiftEventListItem, CustomerSettings, CustomerSettingsView } from '../types'
 
 /** Core API (/api/v1/core). Each build step adds its resources here. */
 export const coreApi = {
@@ -76,6 +76,15 @@ export const corePriceListsApi = {
   update: (id: string, input: PriceListInput & { version: number }) => api<PriceListDetail>(`/core/price-lists/${id}`, { method: 'PATCH', body: input }),
   setStatus: (id: string, action: 'deactivate' | 'activate', version: number) => api<PriceListDetail>(`/core/price-lists/${id}/${action}`, { method: 'POST', body: { version } }),
   remove: (id: string, version: number) => api<{ deleted: boolean; code: string }>(`/core/price-lists/${id}`, { method: 'DELETE', query: { version } }),
+}
+
+export const coreGiftEventsApi = {
+  list: (query: ListQuery) => api<ListResponse<GiftEventListItem>>('/core/gift-events', { query }),
+  get: (id: string) => api<GiftEventDetail>(`/core/gift-events/${id}`),
+  create: (input: GiftEventInput & { code: string }) => api<GiftEventDetail>('/core/gift-events', { method: 'POST', body: input }),
+  update: (id: string, input: GiftEventInput & { version: number }) => api<GiftEventDetail>(`/core/gift-events/${id}`, { method: 'PATCH', body: input }),
+  end: (id: string, version: number) => api<GiftEventDetail>(`/core/gift-events/${id}/end`, { method: 'POST', body: { version } }),
+  remove: (id: string, version: number) => api<{ deleted: boolean; code: string }>(`/core/gift-events/${id}`, { method: 'DELETE', query: { version } }),
 }
 
 export const corePackagesApi = {

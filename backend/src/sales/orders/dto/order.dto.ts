@@ -109,6 +109,27 @@ export class OrderEntryLineDto {
   @IsString({ each: true })
   @MaxLength(30, { each: true })
   giftItemCodes?: string[];
+
+  /** Gift events whose gift the customer does not take, each with why (7 Dec 2026). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => DeclinedEventDto)
+  declinedEvents?: DeclinedEventDto[];
+}
+
+/** An event gift the customer does not take. */
+export class DeclinedEventDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  code!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Keep the reason to 200 characters.' })
+  reason?: string | null;
 }
 
 /** A voucher on the order (phase 5): the number the agent types and the amount off before tax. */

@@ -35,6 +35,7 @@ const COLUMN_LISTS: Record<ImportKind, Record<string, ListName>> = {
     category: 'packageCategories', packageUnit: 'units', salesTax: 'taxCodes', priceList: 'priceLists', giftRule: 'giftRules', line: 'lineKinds',
     item: 'items', unit: 'units',
   },
+  giftEvents: { gift: 'items', unit: 'units' },
 };
 
 const LIST_TITLES: Record<ListName, string> = {

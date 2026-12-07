@@ -1,4 +1,4 @@
-import { ArrowLeftRight, FileUp, Gift, ListChecks, Package, Percent, Ruler, SlidersHorizontal, Tags, Truck, UserCog, Users, Warehouse } from '@lucide/vue'
+import { ArrowLeftRight, FileUp, Gift, PartyPopper, ListChecks, Package, Percent, Ruler, SlidersHorizontal, Tags, Truck, UserCog, Users, Warehouse } from '@lucide/vue'
 import type { MenuGroup } from '../common/menu'
 
 /** Core sidebar (CoreHome.html and the other Core mockups). Labels exactly as in the mockups. */
@@ -33,6 +33,7 @@ export const CORE_MENU: MenuGroup[] = [
     items: [
       { key: 'price-lists', label: 'Price Lists', to: '/core/price-lists', icon: Tags },
       { key: 'packages', label: 'Packages', to: '/core/packages', icon: Gift },
+      { key: 'gift-events', label: 'Gift Events', to: '/core/gift-events', icon: PartyPopper },
       { key: 'tax-codes', label: 'Tax Codes', to: '/core/tax-codes', icon: Percent },
     ],
   },

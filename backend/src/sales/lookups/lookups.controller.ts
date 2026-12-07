@@ -11,6 +11,7 @@ import type { RequestContext } from '../../platform/context/request-context';
 import { dec, toMoney, toPrice, toQty } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { spreadPrice } from '../../master-data/package-price.rules';
+import { eventsFor } from '../shared/package-lines.rules';
 import { SALES_PERMISSIONS as P } from '../sales.permissions';
 import { SAL_ROLE } from '../shared/sales.constants';
 import { VouchersService } from '../vouchers/vouchers.service';
@@ -183,8 +184,8 @@ export class SalesLookupsController {
   @Get('packages')
   async packages(@CurrentContext() ctx: RequestContext, @Query() query: PackageQuery) {
     const date = query.date ?? this.clock.today();
-    const packages = await this.masterData.listRunningPackages(ctx.tenantId, date);
-    const codes = [...new Set(packages.flatMap((p) => [...p.items, ...p.gifts].map((l) => l.itemCode)))];
+    const [packages, events] = await Promise.all([this.masterData.listRunningPackages(ctx.tenantId, date), this.masterData.listRunningGiftEvents(ctx.tenantId, date)]);
+    const codes = [...new Set([...packages.flatMap((p) => [...p.items, ...p.gifts].map((l) => l.itemCode)), ...events.flatMap((e) => e.gifts.map((g) => g.itemCode))])];
     const [items, taxes, prices] = await Promise.all([
       codes.length ? this.masterData.findItems(ctx.tenantId, codes) : Promise.resolve([]),
       this.masterData.listTaxCodes(ctx.tenantId),
@@ -214,6 +215,11 @@ export class SalesLookupsController {
             unitPrice: spread.missing.length ? null : spread.lines[n]!.unitPrice.toFixed(4),
           })),
           gifts: p.gifts.map((g) => ({ itemCode: g.itemCode, itemName: name(g.itemCode), qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
+          /** Gift events running on the date that give their gifts with this package too (7 Dec 2026). */
+          events: eventsFor(p.code, events).map((e) => ({
+            code: e.code, name: e.name, runsUntil: e.runsUntil,
+            gifts: e.gifts.map((g) => ({ itemCode: g.itemCode, itemName: name(g.itemCode), qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
+          })),
           problem: spread.missing.length ? `No list price on ${p.priceListCode} for ${spread.missing.join(', ')}` : null,
         };
       }),

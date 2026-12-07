@@ -488,7 +488,14 @@ export class OrdersQuery {
         purchaseOrderNo: l.purchaseOrderNo,
         purchase: buyToOrderStatus(l),
         lineKind: l.lineKind,
-        package: l.packageCode ? { group: l.packageGroup, code: l.packageCode, name: l.packageName, qty: l.packageQty ? toQty(l.packageQty) : null, price: l.packagePrice ? toMoney(l.packagePrice) : null, uomCode: l.packageUomCode, terms: l.packageTerms } : null,
+        package: l.packageCode
+          ? {
+              group: l.packageGroup, code: l.packageCode, name: l.packageName, qty: l.packageQty ? toQty(l.packageQty) : null, price: l.packagePrice ? toMoney(l.packagePrice) : null, uomCode: l.packageUomCode, terms: l.packageTerms,
+              declinedEvents: declinedOf(l.declinedEvents),
+            }
+          : null,
+        /** A gift a gift event gave (7 Dec 2026), not one chosen from the package. */
+        giftEvent: l.giftEventCode ? { code: l.giftEventCode, name: l.giftEventName ?? l.giftEventCode } : null,
         /** The item's description from Core, for the field sales printout. */
         description: items.find((i) => i.code === l.itemCode)?.description ?? null,
       })),
@@ -554,5 +561,16 @@ export class OrdersQuery {
         needs: Boolean(revisionState?.approval.needs),
       }),
     };
+  }
+}
+
+/** The event gifts a package's customer did not take, as kept on its item lines (7 Dec 2026). */
+function declinedOf(json: string | null): { code: string; name: string; reason: string }[] {
+  if (!json) return [];
+  try {
+    const list = JSON.parse(json) as { code: string; name: string; reason: string }[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
   }
 }

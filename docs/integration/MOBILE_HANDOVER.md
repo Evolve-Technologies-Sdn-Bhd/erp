@@ -111,7 +111,7 @@ POST /sales/orders
 }
 ```
 
-`installOption` is `INSTALLATION`, `DELIVERY` or `COLLECT`. Where a package's `giftRule` is `CHOOSE_ONE`, the line also carries the gifts chosen: `giftItemCodes`, exactly `giftChoose` different codes from the package's gifts (7 Dec 2026: a package may give 2 of 4). `giftItemCode` (one code) still works for a package with `giftChoose` 1. The same gift twice, or the wrong number, is a 400 on `lines[n].giftItemCode`.
+`installOption` is `INSTALLATION`, `DELIVERY` or `COLLECT`. Where a package's `giftRule` is `CHOOSE_ONE`, the line also carries the gifts chosen: `giftItemCodes`, exactly `giftChoose` different codes from the package's gifts (7 Dec 2026: a package may give 2 of 4). `giftItemCode` (one code) still works for a package with `giftChoose` 1. The same gift twice, or the wrong number, is a 400 on `lines[n].giftItemCode`. Gift events (7 Dec 2026): `GET sales/lookups/packages` gives each package its running `events` (code, name, gifts); their gifts are added to the order by the server. When the customer does not want one, send `declinedEvents: [{ code, reason }]` on the package line (a reason is required). The order detail marks those gift lines with `giftEvent: { code, name }` and lists `package.declinedEvents`.
 
 A payment. Account verifies it against the bank; only then does it count.
 

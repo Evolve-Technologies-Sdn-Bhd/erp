@@ -6,6 +6,7 @@ export const CORE_ENTITY = {
   SUPPLIER: 'MDM_SUPPLIER',
   PRICE_LIST: 'MDM_PRICE_LIST',
   PACKAGE: 'MDM_PACKAGE',
+  GIFT_EVENT: 'MDM_GIFT_EVENT',
   TAX_CODE: 'MDM_TAX_CODE',
   WAREHOUSE: 'MDM_WAREHOUSE',
   /** An item group, customer category, area or credit term (C12). */
@@ -43,6 +44,8 @@ export const CORE_EVENT = {
   PRICE_LIST_DELETED: 'mdm.price_list.deleted',
   PACKAGE_UPDATED: 'mdm.package.updated',
   PACKAGE_DELETED: 'mdm.package.deleted',
+  GIFT_EVENT_UPDATED: 'mdm.gift_event.updated',
+  GIFT_EVENT_DELETED: 'mdm.gift_event.deleted',
   TAX_CODE_UPDATED: 'mdm.tax_code.updated',
   TAX_CODE_DELETED: 'mdm.tax_code.deleted',
   UOM_UPDATED: 'mdm.uom.updated',

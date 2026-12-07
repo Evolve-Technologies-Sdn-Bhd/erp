@@ -31,7 +31,7 @@ import ReceiptDialog from '../components/ReceiptDialog.vue'
 import { PAYMENT_GROUP, RECEIPT_GROUP } from './receipts'
 import { salesFlow } from '../flow'
 import { docRoute } from '../routes'
-import type { CustomerOption, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherKind, VoucherOption } from '../types'
+import type { CustomerOption, DeclinedEvent, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageEventOption, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherKind, VoucherOption } from '../types'
 
 /** S11 · Sales order (SalesOrderForm.html) and S12 · Credit check failed (CreditApproval.html). */
 const route = useRoute()
@@ -94,6 +94,9 @@ interface EditPackage {
   qty: string
   /** The gifts chosen, all different. */
   giftItemCodes: string[]
+  /** Gift events that add their gifts with this package (7 Dec 2026), and the ones the customer does not take. */
+  events: PackageEventOption[]
+  declined: DeclinedEvent[]
 }
 type FormLine = EditLine | EditPackage
 /** A voucher the agent typed (phase 5): it lowers the amount taxed, so the server prices its tax. */
@@ -172,7 +175,7 @@ const installHint = computed(() => {
 const snapshot = () =>
   JSON.stringify({
     ...form,
-    lines: form.lines.map((l) => (l.kind === 'package' ? { pkg: l.code, qty: l.qty, gift: l.giftItemCodes } : { code: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })),
+    lines: form.lines.map((l) => (l.kind === 'package' ? { pkg: l.code, qty: l.qty, gift: l.giftItemCodes, declined: l.declined } : { code: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct })),
     vouchers: form.vouchers.map((v) => ({ no: v.voucherNo, amount: v.amount, description: v.description, taxCode: v.taxCode, kind: v.kind, pkg: v.packageCode })),
   })
 const dirty = computed(() => snapshot() !== saved.value)
@@ -261,7 +264,17 @@ function toFormLines(lines: OrderLine[]): FormLine[] {
     const own = lines.filter((x) => x.package?.group === p.group)
     const sets = plainQty(p.qty)
     const perSet = (qty: string) => plainQty((Number(qty) / Number(sets)).toFixed(4))
-    const giftLines = own.filter((x) => x.lineKind === 'GIFT')
+    const giftLines = own.filter((x) => x.lineKind === 'GIFT' && !x.giftEvent)
+    // Event gifts on the order, and the ones the customer did not take (7 Dec 2026); Core's events refresh them below.
+    const eventLines = own.filter((x) => x.lineKind === 'GIFT' && x.giftEvent)
+    const events: PackageEventOption[] = [...new Map(eventLines.map((x) => [x.giftEvent!.code, x.giftEvent!.name])).entries()].map(([code, name]) => ({
+      code,
+      name,
+      runsUntil: null,
+      gifts: eventLines.filter((x) => x.giftEvent!.code === code).map((x) => ({ itemCode: x.itemCode, itemName: x.itemName, qty: perSet(x.orderedQty), uomCode: x.uomCode })),
+    }))
+    const declined = p.declinedEvents ?? []
+    for (const d of declined) if (!events.some((e) => e.code === d.code)) events.push({ code: d.code, name: d.name, runsUntil: null, gifts: [] })
     out.push({
       kind: 'package',
       key: nextKey++,
@@ -278,6 +291,8 @@ function toFormLines(lines: OrderLine[]): FormLine[] {
       gifts: giftLines.map((g) => ({ itemCode: g.itemCode, itemName: g.itemName, qty: perSet(g.orderedQty), uomCode: g.uomCode })),
       qty: sets,
       giftItemCodes: giftLines.map((g) => g.itemCode),
+      events,
+      declined: declined.map((d) => ({ ...d })),
     })
   }
   return out
@@ -427,6 +442,8 @@ function addPackage({ pkg, qty, giftItemCodes }: { pkg: PackageOption; qty: stri
     gifts: pkg.gifts,
     qty,
     giftItemCodes,
+    events: pkg.events ?? [],
+    declined: [],
   })
 }
 /** A draft's packages get their gift choices from Core again, so the agent can still change the gift. */
@@ -439,6 +456,8 @@ async function loadPackageChoices() {
       l.giftRule = p.giftRule
       l.giftChoose = p.giftChoose || 1
       l.gifts = p.gifts
+      l.events = p.events ?? []
+      l.declined = l.declined.filter((d) => l.events.some((e) => e.code === d.code))
     }
   }
   saved.value = snapshot()
@@ -465,6 +484,15 @@ function linePreview(l: FormLine) {
 }
 const taxOf = (l: FormLine) => (l.kind === 'item' ? { code: l.item.taxCode, name: l.item.taxName } : { code: l.taxCode, name: l.taxName })
 const giftName = (l: EditPackage) => l.giftItemCodes.map((c) => l.gifts.find((g) => g.itemCode === c)?.itemName ?? c).join(', ')
+/** The customer does not take an event's gift, or takes it after all (7 Dec 2026). A reason is asked for. */
+function declineEvent(l: EditPackage, e: PackageEventOption) {
+  if (!l.declined.some((d) => d.code === e.code)) l.declined.push({ code: e.code, name: e.name, reason: '' })
+}
+function takeEvent(l: EditPackage, code: string) {
+  l.declined = l.declined.filter((d) => d.code !== code)
+}
+const declinedOf = (l: EditPackage, code: string) => l.declined.find((d) => d.code === code) ?? null
+const eventGiftText = (e: PackageEventOption) => e.gifts.map((g) => `${formatQty(g.qty)} × ${g.itemName}`).join(', ')
 /** One gift: picking replaces it; more: ticked up to the number, all different (7 Dec 2026). */
 function toggleOrderGift(l: EditPackage, code: string) {
   if (l.giftChoose <= 1) l.giftItemCodes = [code]
@@ -582,6 +610,7 @@ function validate(): boolean {
   form.lines.forEach((l, i) => {
     if (l.kind === 'package') {
       if (!/^[1-9]\d*$/.test(l.qty.trim())) e[`lines[${i}].qty`] = 'Packages are sold in whole sets.'
+      if (l.declined.some((d) => !d.reason.trim())) e[`lines[${i}].declinedEvents`] = `Say why the customer does not take the event gift.`
       if (l.giftRule === 'CHOOSE_ONE' && l.giftItemCodes.length !== l.giftChoose) {
         e[`lines[${i}].giftItemCode`] = l.giftChoose === 1 ? `Pick the free gift for ${l.code}.` : `Pick ${l.giftChoose} different free gifts for ${l.code}.`
       }
@@ -639,7 +668,12 @@ async function save(): Promise<OrderDetail | null> {
       }),
       lines: form.lines.map((l) =>
         l.kind === 'package'
-          ? { packageCode: l.code, qty: l.qty.trim(), giftItemCodes: l.giftRule === 'CHOOSE_ONE' ? l.giftItemCodes : [] }
+          ? {
+              packageCode: l.code,
+              qty: l.qty.trim(),
+              giftItemCodes: l.giftRule === 'CHOOSE_ONE' ? l.giftItemCodes : [],
+              declinedEvents: l.declined.map((d) => ({ code: d.code, reason: d.reason.trim() })),
+            }
           : { itemCode: l.item.code, qty: l.qty, unitPrice: l.unitPrice, discountPct: l.discountPct || '0' },
       ),
       vouchers: form.vouchers.map((v) => ({ voucherNo: v.voucherNo.trim(), amount: v.amount, description: v.description.trim() || undefined, taxCode: voucherTax(v), kind: v.kind, packageCode: v.packageCode })),
@@ -833,10 +867,13 @@ const lineNote = (l: EditLine) => {
   return belowList(l) ? ' · below the price list, invoices at this price need approval' : ''
 }
 const lineErrors = (i: number) =>
-  ['itemCode', 'packageCode', 'qty', 'unitPrice', 'discountPct', 'giftItemCode'].map((k) => errors.value[`lines[${i}].${k}`]).filter((m): m is string => Boolean(m))
+  ['itemCode', 'packageCode', 'qty', 'unitPrice', 'discountPct', 'giftItemCode', 'declinedEvents'].map((k) => errors.value[`lines[${i}].${k}`]).filter((m): m is string => Boolean(m))
 
 /** Released or locked order: a package shows as one line with its items and its gift under it (FsOrder.html). */
-type ViewRow = { kind: 'line'; line: OrderLine; sub: boolean } | { kind: 'package'; key: string; pkg: NonNullable<OrderLine['package']>; amount: string; taxName: string }
+type ViewRow =
+  | { kind: 'line'; line: OrderLine; sub: boolean }
+  | { kind: 'package'; key: string; pkg: NonNullable<OrderLine['package']>; amount: string; taxName: string }
+  | { kind: 'declined'; key: string; event: DeclinedEvent }
 const viewRows = computed<ViewRow[]>(() => {
   const lines = order.value?.lines ?? []
   const rows: ViewRow[] = []
@@ -851,6 +888,7 @@ const viewRows = computed<ViewRow[]>(() => {
     const own = lines.filter((x) => x.package?.group === l.package!.group)
     rows.push({ kind: 'package', key: `pk-${l.package.group}`, pkg: l.package, amount: sumMoney(own.map((x) => x.amount)), taxName: l.taxName })
     for (const x of own) rows.push({ kind: 'line', line: x, sub: true })
+    for (const d of l.package.declinedEvents ?? []) rows.push({ kind: 'declined', key: `dc-${l.package.group}-${d.code}`, event: d })
   }
   return rows
 })
@@ -1272,6 +1310,31 @@ const viewRows = computed<ViewRow[]>(() => {
                         <td class="num font-semibold text-chip-done-text">Free</td>
                         <td />
                       </tr>
+                      <!-- Gift events (7 Dec 2026): their gifts come on top of the package's own, unless the customer does not want them. -->
+                      <tr v-for="ev in l.events" :key="`ev-${ev.code}`" class="text-xs">
+                        <td />
+                        <td class="pl-6" colspan="3">
+                          <span class="font-semibold">Event gift · {{ ev.name }}</span>
+                          <template v-if="!declinedOf(l, ev.code)"> · {{ eventGiftText(ev) || 'gift from the event' }}</template>
+                          <div v-else class="mt-1 flex items-center gap-2">
+                            <span class="text-erp-muted">Not taken because</span>
+                            <input
+                              v-model="declinedOf(l, ev.code)!.reason"
+                              class="erp-input h-8 w-[260px] text-xs"
+                              maxlength="200"
+                              placeholder="The customer does not want it"
+                              :aria-invalid="Boolean(errors[`lines[${i}].declinedEvents`]) && !declinedOf(l, ev.code)!.reason.trim()"
+                              :aria-label="`Why the customer does not take ${ev.name}`"
+                            />
+                          </div>
+                        </td>
+                        <td class="num text-erp-muted" colspan="3">
+                          <button v-if="!declinedOf(l, ev.code)" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-xs" @click="declineEvent(l, ev)">Customer does not want it</button>
+                          <button v-else type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-xs" @click="takeEvent(l, ev.code)">Give it after all</button>
+                        </td>
+                        <td class="num font-semibold" :class="declinedOf(l, ev.code) ? 'text-erp-muted line-through' : 'text-chip-done-text'">Free</td>
+                        <td />
+                      </tr>
                       <tr v-if="lineErrors(i).length">
                         <td />
                         <td colspan="8" class="!pt-0 text-xs text-note-error-text">{{ lineErrors(i).join(' ') }}</td>
@@ -1368,8 +1431,11 @@ const viewRows = computed<ViewRow[]>(() => {
                 </template>
 
                 <template v-else>
-                  <template v-for="row in viewRows" :key="row.kind === 'package' ? row.key : row.line.id">
-                  <tr v-if="row.kind === 'package'">
+                  <template v-for="row in viewRows" :key="row.kind === 'line' ? row.line.id : row.key">
+                  <tr v-if="row.kind === 'declined'" class="text-xs">
+                    <td class="pl-6 text-erp-muted" colspan="8">Event gift not taken · {{ row.event.name }}: {{ row.event.reason }}</td>
+                  </tr>
+                  <tr v-else-if="row.kind === 'package'">
                     <td>
                       <div class="flex items-center gap-2 font-bold whitespace-nowrap">{{ row.pkg.code }} <StatusChip status="DRAFT" label="Package" group="draft" /></div>
                       <div class="text-xs text-erp-muted">{{ row.pkg.name }}</div>
@@ -1384,7 +1450,7 @@ const viewRows = computed<ViewRow[]>(() => {
                     <td :class="{ 'pl-6': row.sub }">
                       <template v-if="row.sub">
                         <span class="font-semibold">{{ row.line.itemCode }}</span> · {{ row.line.itemName }}
-                        <span v-if="row.line.lineKind === 'GIFT'" class="font-semibold text-chip-done-text"> · free gift</span>
+                        <span v-if="row.line.lineKind === 'GIFT'" class="font-semibold text-chip-done-text"> · {{ row.line.giftEvent ? `event gift (${row.line.giftEvent.name})` : 'free gift' }}</span>
                       </template>
                       <template v-else>
                         <div class="font-bold whitespace-nowrap">{{ row.line.itemCode }}</div>

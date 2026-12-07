@@ -9,6 +9,7 @@ import { CustomerImporter } from './importers/customer.importer';
 import { problemOf, type Importer, type ImportOptions, type PlannedRow } from './importers/importer';
 import { ItemImporter } from './importers/item.importer';
 import { PackageImporter } from './importers/package.importer';
+import { GiftEventImporter } from './importers/gift-event.importer';
 import { PriceImporter } from './importers/price.importer';
 import { SupplierImporter } from './importers/supplier.importer';
 import { readXlsx } from './import-templates.service';
@@ -37,8 +38,9 @@ export class ImportsService {
     items: ItemImporter,
     prices: PriceImporter,
     packages: PackageImporter,
+    giftEvents: GiftEventImporter,
   ) {
-    this.importers = { customers, suppliers, items, prices, packages };
+    this.importers = { customers, suppliers, items, prices, packages, giftEvents };
   }
 
   /** What can be imported, with the template's columns and the Check table's columns. */

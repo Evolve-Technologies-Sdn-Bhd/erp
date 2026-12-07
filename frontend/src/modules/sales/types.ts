@@ -151,6 +151,8 @@ export interface OrderLine {
   /** ITEM, PACKAGE (an item of a package) or GIFT (phase 5). */
   lineKind: 'ITEM' | 'PACKAGE' | 'GIFT'
   package: OrderLinePackage | null
+  /** A gift a gift event gave (7 Dec 2026), not one chosen from the package. */
+  giftEvent?: { code: string; name: string } | null
   /** The item's description from Core (1 Dec 2026), for the field sales printout; not sent on quotations. */
   description?: string | null
 }
@@ -182,6 +184,23 @@ export interface OrderLinePackage {
   uomCode: string
   /** What the package includes and its warranty, as they were when the order was saved; printed on the order. */
   terms: string | null
+  /** Event gifts the customer did not take, with why (7 Dec 2026). */
+  declinedEvents?: DeclinedEvent[]
+}
+
+/** An event gift the customer did not take (7 Dec 2026). */
+export interface DeclinedEvent {
+  code: string
+  name: string
+  reason: string
+}
+
+/** A gift event running on the order date that gives its gifts with a package (7 Dec 2026). */
+export interface PackageEventOption {
+  code: string
+  name: string
+  runsUntil: string | null
+  gifts: { itemCode: string; itemName: string; qty: string; uomCode: string }[]
 }
 
 /** A running package for Add package on the order form (phase 5). */
@@ -278,6 +297,8 @@ export interface PackageOption {
   pictureUrl: string | null
   items: { itemCode: string; itemName: string; qty: string; uomCode: string; unitPrice: string | null }[]
   gifts: { itemCode: string; itemName: string; qty: string; uomCode: string }[]
+  /** Gift events running on the date that add their gifts with this package (7 Dec 2026). */
+  events: PackageEventOption[]
   problem: string | null
 }
 
@@ -409,7 +430,7 @@ export interface OrderInput {
   project?: string
   deliveryAddress?: string
   /** An item with its price, or a package (phase 5) with whole sets and the chosen gift. */
-  lines: (OrderLineInput | { packageCode: string; qty: string; giftItemCode?: string | null; giftItemCodes?: string[] })[]
+  lines: (OrderLineInput | { packageCode: string; qty: string; giftItemCode?: string | null; giftItemCodes?: string[]; declinedEvents?: { code: string; reason: string }[] })[]
   vouchers?: { voucherNo: string; amount: string; description?: string; taxCode?: string | null }[]
   installOption?: InstallOption | null
   installDate?: string | null

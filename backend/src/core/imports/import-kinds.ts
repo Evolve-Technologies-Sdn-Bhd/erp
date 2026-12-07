@@ -183,4 +183,26 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
     ],
     note: 'Items one per row (Line, Item, Qty, Unit), or all in the Items cell as "1. ITEM-CODE | 1 UNIT", one per line. A known code is updated and its items replaced by the file\'s; a file without item columns changes the details only. Gift rule: None, Always, or Choose 1 / Choose 2 (the customer picks that many different gifts). Pictures stay on the package form.',
   },
+  giftEvents: {
+    kind: 'giftEvents',
+    label: 'Gift events',
+    noun: 'gift event',
+    columns: [
+      { key: 'code', header: 'Event code', aliases: ['Event', 'Code'] },
+      { key: 'name', header: 'Name', aliases: ['Event name'] },
+      { key: 'from', header: 'Runs from', aliases: ['From'] },
+      { key: 'until', header: 'Runs until', aliases: ['Until'] },
+      { key: 'packages', header: 'Packages', aliases: ['For packages'] },
+      { key: 'gift', header: 'Gift item', aliases: ['Gift', 'Item'] },
+      { key: 'qty', header: 'Qty', aliases: ['Quantity'] },
+      { key: 'unit', header: 'Unit' },
+    ],
+    required: ['code'],
+    display: [
+      { key: 'code', label: 'Event' },
+      { key: 'name', label: 'Name' },
+      { key: 'gift', label: 'Gift' },
+    ],
+    note: 'One row per gift; rows with the same event code make one event. Packages: All, or the package codes one per line in the cell. The gift is given per set, on top of the package\'s own gift, on orders dated from Runs from to Runs until. A known code is updated and its gifts and packages replaced by the file\'s.',
+  },
 };

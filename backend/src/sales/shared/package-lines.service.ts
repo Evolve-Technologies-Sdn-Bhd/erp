@@ -13,6 +13,7 @@ export interface EnteredLine {
   discountPct?: string;
   giftItemCode?: string | null;
   giftItemCodes?: string[];
+  declinedEvents?: { code: string; reason?: string | null }[];
 }
 
 export interface ExpandedEntry {
@@ -39,6 +40,7 @@ export class PackageLines {
     const packages = await Promise.all(codes.map((c) => this.masterData.findPackage(tenantId, c)));
     const found = new Map(codes.map((c, i) => [c, packages[i] ?? null]));
     const itemCodes = [...new Set([...found.values()].flatMap((p) => (p ? [...p.items, ...p.gifts].map((l) => l.itemCode) : [])))];
+    const events = codes.length ? await this.masterData.listRunningGiftEvents(tenantId, docDate) : [];
     const [items, prices] = await Promise.all([
       itemCodes.length ? this.masterData.findItems(tenantId, itemCodes) : Promise.resolve([]),
       Promise.all([...new Set([...found.values()].filter((p) => p).map((p) => p!.priceListCode))].map(async (priceListCode) => ({
@@ -61,8 +63,8 @@ export class PackageLines {
       }
       const pkg = found.get(packageCode) ?? null;
       const priceRows = prices.find((p) => p.priceListCode === pkg?.priceListCode)?.rows ?? [];
-      const result = expandPackage({ index, packageCode, qty: l.qty, giftItemCode: l.giftItemCode, giftItemCodes: l.giftItemCodes }, pkg, {
-        docDate, group: index + 1, salesUnits, prices: new Map(priceRows.map((p) => [`${p.itemCode}|${p.uomCode}`, p.unitPrice])),
+      const result = expandPackage({ index, packageCode, qty: l.qty, giftItemCode: l.giftItemCode, giftItemCodes: l.giftItemCodes, declinedEvents: l.declinedEvents }, pkg, {
+        docDate, group: index + 1, salesUnits, events, prices: new Map(priceRows.map((p) => [`${p.itemCode}|${p.uomCode}`, p.unitPrice])),
       });
       errors.push(...result.errors);
       for (const line of result.lines) {

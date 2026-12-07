@@ -1884,6 +1884,54 @@ model MdmPackage {
   @@map("mdm_package")
 }
 
+/// A gift event (7 Dec 2026, a client's "EVENT ADDITIONAL"): extra free gifts, on top of the package's own gift, for
+/// packages sold on an order dated inside the event's period. All packages, or the ones listed. Status from the dates.
+model MdmGiftEvent {
+  id          String    @id @default(uuid()) @db.Char(36)
+  tenantId    String    @db.Char(36)
+  code        String    @db.VarChar(40) // typed once, never changed or reused
+  name        String    @db.VarChar(100) // shown on the order: "ADDITIONAL 500L BOTTLE"
+  runsFrom    DateTime  @db.Date
+  runsUntil   DateTime? @db.Date // null = no end; End now sets today
+  allPackages Boolean   @default(true) // false: only the packages in mdm_gift_event_package
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.DateTime(3)
+  version     Int       @default(1)
+  createdBy   String?   @db.VarChar(20)
+  updatedBy   String?   @db.VarChar(20)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, runsFrom])
+  @@map("mdm_gift_event")
+}
+
+/// The gifts an event gives, per set of the package.
+model MdmGiftEventItem {
+  id        String  @id @default(uuid()) @db.Char(36)
+  tenantId  String  @db.Char(36)
+  eventCode String  @db.VarChar(40)
+  itemCode  String  @db.VarChar(30)
+  qty       Decimal @db.Decimal(18, 4)
+  uomCode   String  @db.VarChar(10)
+  sortOrder Int     @default(0)
+
+  @@index([tenantId, eventCode])
+  @@index([tenantId, itemCode])
+  @@map("mdm_gift_event_item")
+}
+
+/// The packages an event is for, when it is not for all of them.
+model MdmGiftEventPackage {
+  id          String @id @default(uuid()) @db.Char(36)
+  tenantId    String @db.Char(36)
+  eventCode   String @db.VarChar(40)
+  packageCode String @db.VarChar(40)
+
+  @@index([tenantId, eventCode])
+  @@index([tenantId, packageCode])
+  @@map("mdm_gift_event_package")
+}
+
 /// The items in a package, in their order. A line's share of the package price is worked out, not stored.
 model MdmPackageItem {
   id          String  @id @default(uuid()) @db.Char(36)
@@ -2363,6 +2411,9 @@ model SalSalesOrderLine {
   packagePrice         Decimal?             @db.Decimal(18, 2) // one set, before tax, as it was on the order
   packageUomCode       String?              @db.VarChar(10)
   packageTerms         String?              @db.Text // what the package includes and its warranty when the order was saved; printed on the order
+  giftEventCode        String?              @db.VarChar(40) // a GIFT line given by a gift event (7 Dec 2026), not chosen from the package
+  giftEventName        String?              @db.VarChar(100)
+  declinedEvents       String?              @db.Text // PACKAGE lines: JSON [{code, name, reason}] of event gifts the customer did not take
   salesOrder           SalSalesOrder        @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
   deliveryLines        SalDeliveryLine[]
   invoiceLines         SalInvoiceLine[]

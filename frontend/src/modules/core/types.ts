@@ -693,3 +693,41 @@ export interface CustomerSettingsView extends CustomerSettings {
   creditTerms: { name: string; days: number }[]
   allowedActions: 'edit'[]
 }
+
+// ── Gift events (7 Dec 2026): extra gifts on top of a package's own, for an offer period ──
+
+export type GiftEventAction = 'edit' | 'end' | 'delete'
+
+interface GiftEventFields {
+  id: string
+  code: string
+  name: string
+  runsFrom: string
+  runsUntil: string | null
+  allPackages: boolean
+  status: PackageStatus
+  statusLabel: string
+  version: number
+}
+
+export interface GiftEventListItem extends GiftEventFields {
+  giftsText: string
+  packagesText: string
+}
+
+export interface GiftEventInput {
+  name: string
+  runsFrom: string
+  runsUntil: string | null
+  allPackages: boolean
+  packageCodes: string[]
+  gifts: PackageLineInput[]
+}
+
+export interface GiftEventDetail extends GiftEventFields {
+  gifts: { itemId: string | null; itemCode: string; itemName: string; qty: string; uomCode: string }[]
+  packages: { id: string | null; code: string; name: string }[]
+  activity: CoreActivity[]
+  allowedActions: GiftEventAction[]
+  refusals: Partial<Record<GiftEventAction, string>>
+}

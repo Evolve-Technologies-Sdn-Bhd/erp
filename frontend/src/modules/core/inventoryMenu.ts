@@ -1,5 +1,5 @@
 import { computed, reactive } from 'vue'
-import { ArrowLeftRight, Boxes, ClipboardCheck, ClipboardList, Gift, Layers, Package, PackageCheck, Percent, Ruler, SlidersHorizontal, Tags, Warehouse } from '@lucide/vue'
+import { ArrowLeftRight, Boxes, ClipboardCheck, ClipboardList, Gift, PartyPopper, Layers, Package, PackageCheck, Percent, Ruler, SlidersHorizontal, Tags, Warehouse } from '@lucide/vue'
 import { api } from '@/api/http'
 import type { ModuleTile } from '@/api/session'
 import type { MenuGroup } from '../common/menu'
@@ -40,6 +40,7 @@ const INVENTORY: MenuGroup = {
     { key: 'uoms', label: 'Units of Measure', to: '/core/uoms', icon: Ruler },
     { key: 'price-lists', label: 'Price Lists', to: '/core/price-lists', icon: Tags },
     { key: 'packages', label: 'Packages', to: '/core/packages', icon: Gift },
+    { key: 'gift-events', label: 'Gift Events', to: '/core/gift-events', icon: PartyPopper },
     { key: 'tax-codes', label: 'Tax Codes', to: '/core/tax-codes', icon: Percent },
   ],
 }

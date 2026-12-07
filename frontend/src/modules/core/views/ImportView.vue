@@ -117,7 +117,7 @@ const resultClass = (s: ImportRowStatus) =>
 
 <template>
   <section class="erp-card flex flex-col gap-3.5 px-6 py-[18px]">
-    <PageHeader title="Import" subtitle="Load customers, suppliers, items, price-list prices or packages from the Excel template or a CSV file: a first load from the old system, or many changes at once." />
+    <PageHeader title="Import" subtitle="Load customers, suppliers, items, price-list prices, packages or gift events from the Excel template or a CSV file: a first load from the old system, or many changes at once." />
 
     <ol class="m-0 flex list-none flex-wrap gap-6 p-0">
       <li v-for="(label, n) in STEPS" :key="label" class="inline-flex items-center gap-2.5 text-[13px] font-semibold" :class="n + 1 <= step ? 'text-erp-text' : 'text-erp-muted'">
