@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ITEM_TYPES } from '../../items/items.rules';
 
 import { AREA_CODE } from '../reference.rules';
 
@@ -26,6 +27,35 @@ export class ReferenceEntryDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
   @Matches(AREA_CODE, { message: 'Use 1 to 6 capitals and digits, like KL.' })
   code?: string | null;
+
+  /** Item groups only (7 Dec 2026): what a new item of the group starts with. Not sent: kept; null: no default. */
+  @IsOptional()
+  @IsIn([...ITEM_TYPES, null], { message: 'Pick Stock, Non-stock, Service or Asset.' })
+  defaultType?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  defaultCanBuy?: boolean | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsString()
+  @MaxLength(20)
+  defaultPurchaseTax?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  defaultCanSell?: boolean | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsString()
+  @MaxLength(20)
+  defaultSalesTax?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  defaultHasTag?: boolean | null;
 }
 
 export class UpdateReferenceEntryDto extends ReferenceEntryDto {

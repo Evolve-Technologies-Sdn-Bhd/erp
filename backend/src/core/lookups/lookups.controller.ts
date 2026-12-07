@@ -9,6 +9,7 @@ import { CORE_PERMISSIONS as P } from '../core.permissions';
 import { ID_TYPE_LABEL, ID_TYPES } from '../customers/customers.rules';
 import { itemUnits } from '../price-lists/price-lists.rules';
 import { EINVOICE_CLASSIFICATIONS } from '../shared/einvoice-classifications';
+import { groupDefaults } from '../reference/reference.query';
 import { CURRENCIES } from '../suppliers/suppliers.rules';
 
 /** What Core forms pick from — /api/v1/core/lookups. Only active entries; tax codes with the rate valid today. */
@@ -28,13 +29,15 @@ export class CoreLookupsController {
     const today = this.clock.todayDate();
     const [roles, users] = await Promise.all([this.masterData.listRoles(tenantId), this.masterData.listUsers(tenantId)]);
     const [groups, uoms, taxes, packageCategories] = await Promise.all([
-      this.prisma.mdmItemGroup.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } }),
+      this.prisma.mdmItemGroup.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' } }),
       this.prisma.mdmUom.findMany({ where: { tenantId, isActive: true }, orderBy: { code: 'asc' }, select: { code: true, name: true, decimals: true } }),
       this.prisma.mdmTaxCode.findMany({ where: { tenantId, isActive: true, validFrom: { lte: today } }, orderBy: [{ code: 'asc' }, { validFrom: 'asc' }] }),
       this.prisma.mdmPackageCategory.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } }),
     ]);
     return {
       itemGroups: groups.map((g) => g.name),
+      /** What a new item of each group starts with (7 Dec 2026); only the defaults set. */
+      itemGroupDefaults: Object.fromEntries(groups.map((g) => [g.name, groupDefaults(g)])),
       packageCategories: packageCategories.map((c) => c.name),
       /** Who can be told before a unit's warranty ends (2 Dec 2026): a role (everyone holding it at the unit's branch) or a person. */
       notifyChoices: [

@@ -9,11 +9,13 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { CORE_PERMISSIONS as P } from '../core.permissions';
 import {
   daysChangeError,
+  defaultsText,
   LIST_WORDS,
   lookAlikeWarning,
   referenceDeleteRefusal,
   renameError,
   usedByText,
+  type ItemGroupDefaults,
   type ReferenceList,
   type ReferenceUse,
 } from './reference.rules';
@@ -26,6 +28,12 @@ export interface ReferenceRow {
   code?: string | null;
   isActive: boolean;
   version: number;
+  defaultType?: string | null;
+  defaultCanBuy?: boolean | null;
+  defaultPurchaseTax?: string | null;
+  defaultCanSell?: boolean | null;
+  defaultSalesTax?: string | null;
+  defaultHasTag?: boolean | null;
 }
 
 /** The part of a Prisma delegate the reference lists use. The four tables share their shape. */
@@ -76,6 +84,7 @@ export class ReferenceQuery {
       this.prisma.mdmSalesGroup.findMany({ where, orderBy: { name: 'asc' } }),
       this.masterData.listUsers(tenantId),
     ]);
+    const taxCodes = await this.prisma.mdmTaxCode.findMany({ where: { tenantId, isActive: true }, select: { code: true }, distinct: ['code'], orderBy: { code: 'asc' } });
     const same = (a: string | null, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
     const useOf = (list: ReferenceList, row: ReferenceRow): ReferenceUse => {
       if (list === 'item-groups') return { items: items.filter((i) => same(i.itemGroup, row.name)).length };
@@ -98,6 +107,7 @@ export class ReferenceQuery {
           name: row.name,
           ...(list === 'credit-terms' && { days: row.days }),
           ...(list === 'areas' && { code: row.code ?? null }),
+          ...(list === 'item-groups' && { defaults: groupDefaults(row), defaultsText: defaultsText(groupDefaults(row)) }),
           isActive: row.isActive,
           version: row.version,
           usedBy: usedByText(use),
@@ -115,6 +125,8 @@ export class ReferenceQuery {
       },
       lookAlike: lookAlikeWarning(groups.map((g) => ({ name: g.name, items: items.filter((i) => same(i.itemGroup, g.name)).map((i) => i.code) }))),
       canEdit: this.permissions.has(ctx.user.roles, P.REFERENCE_EDIT),
+      /** Item groups' defaults pick a tax code from these (7 Dec 2026). */
+      taxCodes: taxCodes.map((t) => t.code),
     };
   }
 
@@ -141,4 +153,16 @@ export class ReferenceQuery {
     ]);
     return { customers, suppliers };
   }
+}
+
+/** An item group's defaults for new items, null where none is set. */
+export function groupDefaults(row: Partial<ItemGroupDefaults>): ItemGroupDefaults {
+  return {
+    defaultType: row.defaultType ?? null,
+    defaultCanBuy: row.defaultCanBuy ?? null,
+    defaultPurchaseTax: row.defaultPurchaseTax ?? null,
+    defaultCanSell: row.defaultCanSell ?? null,
+    defaultSalesTax: row.defaultSalesTax ?? null,
+    defaultHasTag: row.defaultHasTag ?? null,
+  };
 }

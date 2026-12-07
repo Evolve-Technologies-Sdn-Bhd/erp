@@ -1938,6 +1938,13 @@ model MdmItemGroup {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
   name      String   @db.VarChar(50) // matches MdmItem.itemGroup
+  // What a new item of this group starts with (7 Dec 2026), on the item form and in an import; empty: no default.
+  defaultType        String?  @db.VarChar(20)
+  defaultCanBuy      Boolean?
+  defaultPurchaseTax String?  @db.VarChar(20)
+  defaultCanSell     Boolean?
+  defaultSalesTax    String?  @db.VarChar(20)
+  defaultHasTag      Boolean?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.DateTime(3)
   updatedAt DateTime @updatedAt @db.DateTime(3)

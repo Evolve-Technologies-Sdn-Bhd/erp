@@ -14,7 +14,8 @@ import StatusTabs from '@/components/erp/StatusTabs.vue'
 import SwitchToggle from '@/components/erp/SwitchToggle.vue'
 import { coreInventoryMenu } from '../inventoryMenu'
 import { coreReferenceApi } from '../api/core'
-import type { ReferenceData, ReferenceEntry, ReferenceListKey } from '../types'
+import type { ItemGroupDefaults, ItemType, ReferenceData, ReferenceEntry, ReferenceListKey } from '../types'
+import { ITEM_TYPE_OPTIONS } from './items'
 
 /** C12 · Reference lists: item groups, customer categories, areas, credit terms, package categories, salesman groups (CoreReference.html) */
 const route = useRoute()
@@ -54,6 +55,7 @@ const rows = computed(() => data.value?.lists[active.value] ?? [])
 const counts = computed(() => (data.value ? Object.fromEntries(LISTS_REF.value.map((l) => [l.key, data.value!.lists[l.key].length])) : null))
 const isTerms = computed(() => active.value === 'credit-terms')
 const isAreas = computed(() => active.value === 'areas')
+const isGroups = computed(() => active.value === 'item-groups')
 const select = (key: string) => router.replace({ query: { ...route.query, list: key === first.value ? undefined : key } })
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -61,6 +63,22 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const open = ref(false)
 const editing = ref<ReferenceEntry | null>(null)
 const form = reactive({ name: '', days: '' as number | '', code: '', isActive: true })
+/** Item groups (7 Dec 2026): what a new item of the group starts with; '' is no default. */
+type YesNo = '' | 'yes' | 'no'
+const defaults = reactive({ type: '' as ItemType | '', canBuy: '' as YesNo, purchaseTax: '', canSell: '' as YesNo, salesTax: '', hasTag: '' as YesNo })
+const yn = (v: boolean | null | undefined): YesNo => (v === true ? 'yes' : v === false ? 'no' : '')
+const bool = (v: YesNo) => (v === 'yes' ? true : v === 'no' ? false : null)
+function defaultsInput(): Partial<ItemGroupDefaults> {
+  if (!isGroups.value) return {}
+  return {
+    defaultType: defaults.type || null,
+    defaultCanBuy: bool(defaults.canBuy),
+    defaultPurchaseTax: defaults.purchaseTax || null,
+    defaultCanSell: bool(defaults.canSell),
+    defaultSalesTax: defaults.salesTax || null,
+    defaultHasTag: bool(defaults.hasTag),
+  }
+}
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 
@@ -68,6 +86,11 @@ function edit(entry: ReferenceEntry | null) {
   errors.value = {}
   editing.value = entry
   Object.assign(form, { name: entry?.name ?? '', days: entry?.days ?? '', code: entry?.code ?? '', isActive: entry?.isActive ?? true })
+  const d = entry?.defaults
+  Object.assign(defaults, {
+    type: d?.defaultType ?? '', canBuy: yn(d?.defaultCanBuy), purchaseTax: d?.defaultPurchaseTax ?? '',
+    canSell: yn(d?.defaultCanSell), salesTax: d?.defaultSalesTax ?? '', hasTag: yn(d?.defaultHasTag),
+  })
   open.value = true
 }
 
@@ -79,8 +102,8 @@ async function save() {
   const code = isAreas.value ? form.code.trim().toUpperCase() || null : undefined
   try {
     data.value = editing.value
-      ? await coreReferenceApi.update(list, editing.value.id, { name: form.name.trim(), days, code, isActive: form.isActive, version: editing.value.version })
-      : await coreReferenceApi.create(list, { name: form.name.trim(), days, code })
+      ? await coreReferenceApi.update(list, editing.value.id, { name: form.name.trim(), days, code, ...defaultsInput(), isActive: form.isActive, version: editing.value.version })
+      : await coreReferenceApi.create(list, { name: form.name.trim(), days, code, ...defaultsInput() })
     toast.add({ severity: 'success', summary: editing.value ? `${cap(current.value.one)} saved` : `${cap(current.value.one)} “${form.name.trim()}” added`, life: 3000 })
     open.value = false
   } catch (error) {
@@ -129,6 +152,7 @@ function remove() {
           <th>Name</th>
           <th v-if="isTerms">Days</th>
           <th v-if="isAreas">Short code</th>
+          <th v-if="isGroups">New items start as</th>
           <th>Used by</th>
           <th>Status</th>
         </tr>
@@ -141,16 +165,17 @@ function remove() {
           </td>
           <td v-if="isTerms">{{ e.days }}</td>
           <td v-if="isAreas"><span v-if="e.code" class="font-mono">{{ e.code }}</span><span v-else class="text-note-error-text">Missing</span></td>
+          <td v-if="isGroups" class="text-erp-muted">{{ e.defaultsText || '—' }}</td>
           <td>{{ e.usedBy }}</td>
           <td><StatusChip :status="e.isActive ? 'ACTIVE' : 'INACTIVE'" :label="e.isActive ? 'Active' : 'Inactive'" :group="e.isActive ? 'done' : 'draft'" /></td>
         </tr>
-        <tr v-if="!rows.length"><td :colspan="isTerms || isAreas ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
+        <tr v-if="!rows.length"><td :colspan="isTerms || isAreas || isGroups ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
       </tbody>
     </table>
     <span class="text-xs text-erp-muted">An entry in use cannot be deleted; make it inactive instead, and new records can no longer pick it.</span>
   </section>
 
-  <Dialog v-model:visible="open" data-tour="ref:dialog" modal :header="editing ? `${cap(current.one)} “${editing.name}”` : `Add ${current.one}`" :style="{ width: '440px' }">
+  <Dialog v-model:visible="open" data-tour="ref:dialog" modal :header="editing ? `${cap(current.one)} “${editing.name}”` : `Add ${current.one}`" :style="{ width: isGroups ? '520px' : '440px' }">
     <div class="flex flex-col gap-3.5">
       <FormField label="Name" for="ref-name" :error="errors.name">
         <input id="ref-name" v-model="form.name" class="erp-input" maxlength="50" :disabled="Boolean(editing?.refusals.rename)" :placeholder="isTerms ? '60 days' : ''" />
@@ -167,6 +192,51 @@ function remove() {
           <input id="ref-code" v-model="form.code" class="erp-input uppercase" maxlength="6" placeholder="KL" />
         </FormField>
         <span class="-mt-2 text-xs text-erp-muted">Document numbers carry it, like QUO-KL2026110001. Numbers already given never change.</span>
+      </template>
+      <template v-if="isGroups">
+        <div class="mt-1 border-t border-erp-border pt-3 text-[13px] font-semibold">New items start as</div>
+        <span class="-mt-2 text-xs text-erp-muted">Filled in when a new item picks this group, on the item form and in an import. Items already saved do not change. Every item needs at least one tax code, even one that is neither bought nor sold.</span>
+        <div class="grid grid-cols-2 gap-3">
+          <FormField label="Type" for="def-type">
+            <select id="def-type" v-model="defaults.type" class="erp-input">
+              <option value="">No default</option>
+              <option v-for="t in ITEM_TYPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option>
+            </select>
+          </FormField>
+          <FormField label="RFID tag" for="def-tag">
+            <select id="def-tag" v-model="defaults.hasTag" class="erp-input">
+              <option value="">No default</option>
+              <option value="yes">Has a tag</option>
+              <option value="no">No tag</option>
+            </select>
+          </FormField>
+          <FormField label="Can be sold" for="def-sell">
+            <select id="def-sell" v-model="defaults.canSell" class="erp-input">
+              <option value="">No default</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </FormField>
+          <FormField label="Sales tax" for="def-stax" :error="errors.defaultSalesTax">
+            <select id="def-stax" v-model="defaults.salesTax" class="erp-input">
+              <option value="">No default</option>
+              <option v-for="t in data?.taxCodes ?? []" :key="t" :value="t">{{ t }}</option>
+            </select>
+          </FormField>
+          <FormField label="Can be bought" for="def-buy">
+            <select id="def-buy" v-model="defaults.canBuy" class="erp-input">
+              <option value="">No default</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </FormField>
+          <FormField label="Purchase tax" for="def-ptax" :error="errors.defaultPurchaseTax">
+            <select id="def-ptax" v-model="defaults.purchaseTax" class="erp-input">
+              <option value="">No default</option>
+              <option v-for="t in data?.taxCodes ?? []" :key="t" :value="t">{{ t }}</option>
+            </select>
+          </FormField>
+        </div>
       </template>
       <template v-if="editing">
         <span class="inline-flex items-center gap-2 text-[13px] font-medium"><SwitchToggle v-model="form.isActive" label="Active" />{{ form.isActive ? 'Active' : 'Inactive: new records can no longer pick it' }}</span>

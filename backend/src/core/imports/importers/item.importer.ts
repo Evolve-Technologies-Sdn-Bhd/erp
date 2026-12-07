@@ -8,7 +8,7 @@ import { CreateItemDto, UpdateItemDto } from '../../items/dto/item.dto';
 import { ITEM_TYPES, TYPE_LABEL, type Conversion } from '../../items/items.rules';
 import { ItemsService } from '../../items/items.service';
 import { duplicateOf, parseAmount, parseYesNo } from '../imports.rules';
-import { finder, outcome, problem, validateDto, type Importer, type PlannedRow } from './importer';
+import { finder, outcome, problem, validateDto, type ImportOptions, type Importer, type PlannedRow } from './importer';
 
 const conversionOf = (c: MdmUomConversion): Conversion => ({ fromUom: c.fromUom, toUom: c.toUom, factor: c.factor.toString() });
 
@@ -56,9 +56,13 @@ export class ItemImporter implements Importer {
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
-  async plan(ctx: RequestContext, rows: Record<string, string>[]): Promise<PlannedRow[]> {
+  async plan(ctx: RequestContext, fileRows: Record<string, string>[], options?: ImportOptions): Promise<PlannedRow[]> {
     const tenantId = ctx.tenantId;
     const where = { tenantId };
+    // A stock list kept elsewhere (7 Dec 2026): no Name column, the name is Description's first line, and a row with no
+    // code carries more lines of the description above it.
+    const nameFromDescription = !!options?.columns && !options.columns.has('name') && options.columns.has('description');
+    const { rows, partOf } = nameFromDescription ? foldDescriptions(fileRows) : { rows: fileRows, partOf: fileRows.map(() => null) };
     const codes = rows.map((r) => r.code!.trim().toUpperCase() || null);
     const known = codes.filter((c): c is string => !!c);
     const [existing, conversions, groups, units, taxes, suppliers] = await Promise.all([
@@ -86,6 +90,11 @@ export class ItemImporter implements Importer {
     for (const [i, row] of rows.entries()) {
       const v = (key: string) => (row[key] ?? '').trim();
       const code = codes[i];
+      const above = partOf[i];
+      if (above !== null && above !== undefined) {
+        planned.push({ status: 'unchanged', code: codes[above], display: { code: codes[above] ?? '', name: v('description').slice(0, 60) }, result: `Description of ${codes[above]} (row ${above + 1})` });
+        continue;
+      }
       if (!code) {
         planned.push(problem('Give the item code: items keep the code you type.'));
         continue;
@@ -140,6 +149,20 @@ export class ItemImporter implements Importer {
       yesNo('hasTag', 'hasTag', 'Has an RFID tag');
       pick('notifyTo', notify, 'Warranty notify to % is not a role or a person in Configuration.', (n) => (plain.warrantyNotifyTo = n.value));
 
+      // A new item takes its group's defaults where the file leaves the cell blank (7 Dec 2026).
+      if (!before) {
+        const g = groups.find((x) => x.name === plain.itemGroup);
+        const blank = (key: string) => !v(key);
+        if (g) {
+          if (g.defaultType && blank('type')) plain.type = g.defaultType;
+          if (g.defaultCanBuy !== null && blank('canBuy')) plain.isPurchasable = g.defaultCanBuy;
+          if (g.defaultPurchaseTax && blank('purchaseTax')) plain.purchaseTaxCode = g.defaultPurchaseTax;
+          if (g.defaultCanSell !== null && blank('canSell')) plain.isSellable = g.defaultCanSell;
+          if (g.defaultSalesTax && blank('salesTax')) plain.salesTaxCode = g.defaultSalesTax;
+          if (g.defaultHasTag !== null && blank('hasTag')) plain.hasTag = g.defaultHasTag;
+        }
+      }
+
       const display = {
         code: before ? code : `New · ${code}`,
         name: String(plain.name ?? ''),
@@ -167,6 +190,40 @@ export class ItemImporter implements Importer {
           : async () => (await this.items.create(ctx, checked.dto as CreateItemDto)).code,
       });
     }
+    // A description line goes back with its item when the item has a problem, so the fixed file comes back whole.
+    partOf.forEach((above, i) => {
+      if (above === null || above === undefined || planned[above]?.status !== 'problem') return;
+      planned[i] = { ...planned[i]!, status: 'problem', result: `Goes with ${codes[above]} (row ${above + 1}), which has a problem` };
+    });
     return planned;
   }
+}
+
+/**
+ * A stock list's layout (7 Dec 2026): the first line of Description is the name and the rest its description; a row
+ * with no code adds its Description to the item above. Returns one row per file row: the item rows carry the folded
+ * name and description, and each folded row points at its item's row.
+ */
+export function foldDescriptions(fileRows: Record<string, string>[]): { rows: Record<string, string>[]; partOf: (number | null)[] } {
+  const rows = fileRows.map((r) => ({ ...r }));
+  const partOf: (number | null)[] = rows.map(() => null);
+  const extra = new Map<number, string[]>();
+  let last: number | null = null;
+  rows.forEach((r, i) => {
+    const code = (r.code ?? '').trim();
+    const text = (r.description ?? '').trim();
+    if (code) {
+      last = i;
+      const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      r.name = lines[0] ?? '';
+      extra.set(i, lines.slice(1));
+      return;
+    }
+    if (last !== null && text && Object.entries(r).every(([k, v]) => k === 'description' || !(v ?? '').trim())) {
+      partOf[i] = last;
+      extra.get(last)!.push(text);
+    }
+  });
+  for (const [i, lines] of extra) rows[i]!.description = lines.join('\n');
+  return { rows, partOf };
 }

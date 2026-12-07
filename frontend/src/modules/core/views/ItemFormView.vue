@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -124,6 +124,21 @@ function fill(i: ItemDetail | null) {
   saved.value = snapshot()
   errors.value = {}
 }
+
+/** A new item takes its group's defaults when the group is picked (7 Dec 2026); the person can still change each. */
+watch(
+  () => form.itemGroup,
+  (group) => {
+    const d = isNew.value && group ? options.value?.itemGroupDefaults?.[group] : null
+    if (!d) return
+    if (d.defaultType) form.type = d.defaultType
+    if (d.defaultCanBuy !== null) form.isPurchasable = d.defaultCanBuy
+    if (d.defaultPurchaseTax) form.purchaseTaxCode = d.defaultPurchaseTax
+    if (d.defaultCanSell !== null) form.isSellable = d.defaultCanSell
+    if (d.defaultSalesTax) form.salesTaxCode = d.defaultSalesTax
+    if (d.defaultHasTag !== null) form.hasTag = d.defaultHasTag
+  },
+)
 
 async function load() {
   loading.value = true

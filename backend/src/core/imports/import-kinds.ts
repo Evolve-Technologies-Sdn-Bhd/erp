@@ -94,11 +94,11 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
     label: 'Items',
     noun: 'item',
     columns: [
-      { key: 'code', header: 'Code' },
+      { key: 'code', header: 'Code', aliases: ['Item code', 'Item'] },
       { key: 'name', header: 'Name' },
       { key: 'group', header: 'Group', aliases: ['Item group'] },
       { key: 'type', header: 'Type' },
-      { key: 'baseUnit', header: 'Base unit' },
+      { key: 'baseUnit', header: 'Base unit', aliases: ['UOM', 'Unit'] },
       { key: 'barcode', header: 'Barcode' },
       { key: 'classification', header: 'e-Invoice classification', aliases: ['Classification'] },
       { key: 'canBuy', header: 'Can be bought' },
@@ -128,7 +128,7 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
       { key: 'purchaseTax', label: 'Purchase tax' },
       { key: 'salesTax', label: 'Sales tax' },
     ],
-    note: 'Items keep the code you type: a known code updates that item, a new code adds one. Blank cells leave a known item as it is. Units and conversions stay on the item form.',
+    note: 'Items keep the code you type: a known code updates that item, a new code adds one. Blank cells leave a known item as it is, and a new item takes the defaults of its group. A file without a Name column takes the name from the first line of Description, and rows with no code add to the description above them. Units and conversions stay on the item form.',
   },
   prices: {
     kind: 'prices',

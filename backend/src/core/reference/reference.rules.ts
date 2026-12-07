@@ -83,4 +83,64 @@ export function lookAlikeWarning(groups: { name: string; items: string[] }[]): s
   return `${names} look like the same group. Moving ${shown} to “${keep.name}” would leave one: change the group on the item, then make ${others} inactive.`;
 }
 
-export const REFERENCE_LABELS: Record<string, string> = { name: 'Name', code: 'Short code', days: 'Days', isActive: 'Status' };
+export const REFERENCE_LABELS: Record<string, string> = {
+  name: 'Name',
+  code: 'Short code',
+  days: 'Days',
+  isActive: 'Status',
+  defaultType: 'New items: type',
+  defaultCanBuy: 'New items: can be bought',
+  defaultPurchaseTax: 'New items: purchase tax',
+  defaultCanSell: 'New items: can be sold',
+  defaultSalesTax: 'New items: sales tax',
+  defaultHasTag: 'New items: RFID tag',
+};
+
+/** What a new item of an item group starts with (7 Dec 2026); null: no default, the item form's own. */
+export interface ItemGroupDefaults {
+  defaultType: string | null;
+  defaultCanBuy: boolean | null;
+  defaultPurchaseTax: string | null;
+  defaultCanSell: boolean | null;
+  defaultSalesTax: string | null;
+  defaultHasTag: boolean | null;
+}
+
+export const DEFAULT_FIELDS = ['defaultType', 'defaultCanBuy', 'defaultPurchaseTax', 'defaultCanSell', 'defaultSalesTax', 'defaultHasTag'] as const;
+
+export const DEFAULT_LABELS: Record<(typeof DEFAULT_FIELDS)[number], string> = {
+  defaultType: 'New items: type',
+  defaultCanBuy: 'New items: can be bought',
+  defaultPurchaseTax: 'New items: purchase tax',
+  defaultCanSell: 'New items: can be sold',
+  defaultSalesTax: 'New items: sales tax',
+  defaultHasTag: 'New items: RFID tag',
+};
+
+const TYPE_WORDS: Record<string, string> = { STOCK: 'Stock', NON_STOCK: 'Non-stock', SERVICE: 'Service', ASSET: 'Asset' };
+
+/** The defaults as the C12 table shows them: "Stock · sold, SST10 · bought, SST10 · no tag"; "" when none is set. */
+export function defaultsText(d: ItemGroupDefaults): string {
+  const yes = (v: boolean | null, word: string, tax: string | null) => (v === null ? null : v ? `${word}${tax ? `, ${tax}` : ''}` : `not ${word}`);
+  return [
+    d.defaultType ? TYPE_WORDS[d.defaultType] ?? d.defaultType : null,
+    yes(d.defaultCanSell, 'sold', d.defaultSalesTax),
+    yes(d.defaultCanBuy, 'bought', d.defaultPurchaseTax),
+    d.defaultHasTag === null ? null : d.defaultHasTag ? 'RFID tag' : 'no tag',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The audit words of the defaults, in the shape diffRecord compares. */
+export function defaultsAudit(d: Partial<ItemGroupDefaults>): Record<string, string | undefined> {
+  const word = (v: boolean | null | undefined) => (v === null || v === undefined ? undefined : v ? 'Yes' : 'No');
+  return {
+    defaultType: d.defaultType ? TYPE_WORDS[d.defaultType] ?? d.defaultType : undefined,
+    defaultCanBuy: word(d.defaultCanBuy),
+    defaultPurchaseTax: d.defaultPurchaseTax ?? undefined,
+    defaultCanSell: word(d.defaultCanSell),
+    defaultSalesTax: d.defaultSalesTax ?? undefined,
+    defaultHasTag: word(d.defaultHasTag),
+  };
+}

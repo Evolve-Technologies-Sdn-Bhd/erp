@@ -153,7 +153,8 @@ export interface ItemDetail extends ItemInput {
 
 export interface ItemFormOptions {
   itemGroups: string[]
-  /** A new item's code starts with its group's prefix: { 'OUTDOOR-FILTER': 'OD-FL' }. */
+  /** What a new item of each group starts with (7 Dec 2026); null: no default. */
+  itemGroupDefaults: Record<string, ItemGroupDefaults>
   uoms: { code: string; name: string; decimals: number }[]
   taxCodes: { code: string; name: string; type: string; rate: string }[]
   classifications: { code: string; name: string }[]
@@ -478,13 +479,25 @@ export interface TaxCodeDetail {
 
 export type ReferenceListKey = 'item-groups' | 'customer-categories' | 'areas' | 'credit-terms' | 'package-categories' | 'salesman-groups'
 
+/** What a new item of an item group starts with (7 Dec 2026); null: no default. */
+export interface ItemGroupDefaults {
+  defaultType: ItemType | null
+  defaultCanBuy: boolean | null
+  defaultPurchaseTax: string | null
+  defaultCanSell: boolean | null
+  defaultSalesTax: string | null
+  defaultHasTag: boolean | null
+}
+
 export interface ReferenceEntry {
   id: string
   name: string
   days?: number
-  /** Item groups (30 Nov 2026): a new item's code starts with it, like OD-FL. */
   /** Areas only (3 Dec 2026): the short code document numbers carry */
   code?: string | null
+  /** Item groups only (7 Dec 2026) */
+  defaults?: ItemGroupDefaults
+  defaultsText?: string
   isActive: boolean
   version: number
   usedBy: string
@@ -495,6 +508,8 @@ export interface ReferenceData {
   lists: Record<ReferenceListKey, ReferenceEntry[]>
   lookAlike: string | null
   canEdit: boolean
+  /** Tax codes the item groups' defaults pick from */
+  taxCodes: string[]
 }
 
 export interface WarehouseRow {
