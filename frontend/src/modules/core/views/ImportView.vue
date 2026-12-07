@@ -2,14 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { Check, Minus, Upload, X } from '@lucide/vue'
-import { ApiError } from '@/api/http'
+import { ApiError, downloadFile } from '@/api/http'
 import NoticeBanner from '@/components/erp/NoticeBanner.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import { useSession } from '@/composables/useSession'
 import { coreImportsApi } from '../api/core'
 import type { ImportAnswer, ImportKind, ImportKindInfo, ImportRowStatus } from '../types'
 
-/** C14 · Import from CSV (CoreImport.html): choose what, upload the file, check the rows, load. */
+/** C14 · Import from the Excel template or CSV (CoreImport.html): choose what, upload the file, check the rows, load. */
 const toast = useToast()
 const session = useSession()
 
@@ -92,8 +92,9 @@ function download(name: string, rows: string[][]) {
   a.click()
   URL.revokeObjectURL(url)
 }
-const downloadTemplate = () => current.value && download(`${kind.value}-template.csv`, [current.value.columns])
-const downloadProblems = () => answer.value && download(`${answer.value.fileName.replace(/\.csv$/i, '')}-problems.csv`, [answer.value.problems.headers, ...answer.value.problems.rows])
+/** The template as Excel, with dropdowns filled from Core as it is now (7 Dec 2026). */
+const downloadTemplate = () => current.value && downloadFile('/core/imports/template', { kind: kind.value }, `${kind.value}-template.xlsx`)
+const downloadProblems = () => answer.value && download(`${answer.value.fileName.replace(/\.(csv|xlsx)$/i, '')}-problems.csv`, [answer.value.problems.headers, ...answer.value.problems.rows])
 
 /** "… each on its own. Load saves …": the word Load in bold, as in C14. */
 const summaryParts = computed(() => {
@@ -116,7 +117,7 @@ const resultClass = (s: ImportRowStatus) =>
 
 <template>
   <section class="erp-card flex flex-col gap-3.5 px-6 py-[18px]">
-    <PageHeader title="Import" subtitle="Load customers, suppliers, items or price-list prices from a CSV file: a first load from the old system, or many changes at once." />
+    <PageHeader title="Import" subtitle="Load customers, suppliers, items, price-list prices or packages from the Excel template or a CSV file: a first load from the old system, or many changes at once." />
 
     <ol class="m-0 flex list-none flex-wrap gap-6 p-0">
       <li v-for="(label, n) in STEPS" :key="label" class="inline-flex items-center gap-2.5 text-[13px] font-semibold" :class="n + 1 <= step ? 'text-erp-text' : 'text-erp-muted'">
@@ -141,9 +142,9 @@ const resultClass = (s: ImportRowStatus) =>
           <span v-if="busy === 'check'">Checking {{ file?.name }}…</span>
           <span v-else-if="file && answer" class="truncate">{{ file.name }} · {{ answer.rows.length }} row{{ answer.rows.length === 1 ? '' : 's' }}</span>
           <span v-else-if="file" class="truncate">{{ file.name }}</span>
-          <span v-else class="text-erp-subtle">Choose a CSV file</span>
+          <span v-else class="text-erp-subtle">Choose the filled template (.xlsx) or a CSV file</span>
         </button>
-        <input ref="input" type="file" accept=".csv,text/csv" class="hidden" aria-label="CSV file" @change="pick" />
+        <input ref="input" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" aria-label="File to import" @change="pick" />
       </div>
       <button type="button" class="erp-btn erp-btn-secondary" :disabled="!current" @click="downloadTemplate">Download the template</button>
     </div>
@@ -194,7 +195,7 @@ const resultClass = (s: ImportRowStatus) =>
       </div>
     </template>
     <p v-else-if="!fileError" class="m-0 rounded-[10px] border border-dashed border-erp-border px-4 py-8 text-center text-[13px] text-erp-muted">
-      Choose what to import and upload a CSV file. Each row is checked first and nothing is saved until you click Load.
+      Choose what to import, download the template (its dropdowns show what Zora has) and upload it filled, or upload a CSV file. Each row is checked first and nothing is saved until you click Load.
     </p>
   </section>
 </template>

@@ -134,7 +134,8 @@ export class ItemImporter implements Importer {
       pick('salesTax', tax, 'Tax code % is not in Master Data.', (t) => (plain.salesTaxCode = t.code));
       pick('preferredSupplier', supplier, 'Supplier % is not in Master Data.', (s) => (plain.preferredSupplierCode = s.code));
       text('barcode', 'barcode');
-      text('classification', 'einvoiceClassification');
+      // The template offers "022 Others"; the code is what is kept.
+      text('classification', 'einvoiceClassification', (s) => s.split(/\s+/)[0]!);
       yesNo('canBuy', 'isPurchasable', 'Can be bought');
       yesNo('buyToOrder', 'isBuyToOrder', 'Buy to order');
       yesNo('canSell', 'isSellable', 'Can be sold');

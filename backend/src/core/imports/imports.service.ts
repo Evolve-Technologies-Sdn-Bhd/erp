@@ -11,6 +11,7 @@ import { ItemImporter } from './importers/item.importer';
 import { PackageImporter } from './importers/package.importer';
 import { PriceImporter } from './importers/price.importer';
 import { SupplierImporter } from './importers/supplier.importer';
+import { readXlsx } from './import-templates.service';
 import { checkSummary, loadSummary, matchColumns, MAX_BYTES, MAX_ROWS, parseCsv, type ImportKind } from './imports.rules';
 
 export interface ImportFile {
@@ -88,10 +89,16 @@ export class ImportsService {
     const def = IMPORT_KIND_DEFINITIONS[kind];
     const importer = this.importers[kind];
     if (!this.permissions.has(ctx.user.roles, importer.permission)) throw new PermissionDeniedError(importer.permission);
-    if (!file) throw ValidationFailedError.field('file', 'Upload a CSV file.');
-    if (!/\.csv$/i.test(file.originalname)) throw ValidationFailedError.field('file', 'Upload a CSV file (.csv). In Excel, use Save As and pick CSV UTF-8.');
-    if (file.size > MAX_BYTES) throw ValidationFailedError.field('file', 'The file is larger than 2 MB. Split it into smaller files.');
-    const table = parseCsv(file.buffer.toString('utf8'));
+    if (!file) throw ValidationFailedError.field('file', 'Upload the filled template (.xlsx) or a CSV file.');
+    const excel = /\.xlsx$/i.test(file.originalname);
+    if (!excel && !/\.csv$/i.test(file.originalname)) throw ValidationFailedError.field('file', 'Upload the filled template (.xlsx) or a CSV file (.csv).');
+    if (file.size > (excel ? MAX_BYTES * 2 : MAX_BYTES)) throw ValidationFailedError.field('file', `The file is larger than ${excel ? 4 : 2} MB. Split it into smaller files.`);
+    let table: string[][];
+    try {
+      table = excel ? await readXlsx(file.buffer) : parseCsv(file.buffer.toString('utf8'));
+    } catch {
+      throw ValidationFailedError.field('file', 'The file could not be read as an Excel workbook. Save it again in Excel as .xlsx, or as CSV UTF-8.');
+    }
     const [headers = [], ...lines] = table;
     if (!lines.length) throw ValidationFailedError.field('file', 'The file has no rows under the header.');
     if (lines.length > MAX_ROWS) throw ValidationFailedError.field('file', `The file has ${lines.length.toLocaleString('en-MY')} rows. Load at most ${MAX_ROWS.toLocaleString('en-MY')} at a time.`);

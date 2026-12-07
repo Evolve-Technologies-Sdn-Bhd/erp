@@ -17,6 +17,7 @@ import { CoreImportsController } from './imports/imports.controller';
 import { ImportsService } from './imports/imports.service';
 import { CustomerImporter } from './imports/importers/customer.importer';
 import { ItemImporter } from './imports/importers/item.importer';
+import { ImportTemplatesService } from './imports/import-templates.service';
 import { PackageImporter } from './imports/importers/package.importer';
 import { PriceImporter } from './imports/importers/price.importer';
 import { SupplierImporter } from './imports/importers/supplier.importer';
@@ -55,7 +56,7 @@ import { CustomerTransfersService } from './customers/transfers.service';
  */
 @Module({
   controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController, CoreCustomerSettingsController],
-  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter],
+  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter, ImportTemplatesService],
 })
 export class CoreModule implements OnModuleInit {
   constructor(
