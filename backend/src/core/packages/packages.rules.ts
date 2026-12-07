@@ -3,8 +3,8 @@ import type { FieldError } from '../../platform/http/errors';
 
 /** Package rules (C15, C16; CLAUDE.md → Phase 5). Pure functions, tested in packages.rules.spec.ts. */
 
-/** Like an item code since 3 Dec 2026: any characters, 1 to 30, no space at the start or end (CLEAN+@2Y@ALL-IN, SET@2Y@FG). */
-export const PACKAGE_CODE = /^\S(?:[^\r\n\t]{0,28}\S)?$/u;
+/** Like an item code since 3 Dec 2026: any characters, no space at the start or end (CLEAN+@2Y@ALL-IN, SET@2Y@FG); 1 to 40 since 7 Dec 2026, for codes kept from another system. */
+export const PACKAGE_CODE = /^\S(?:[^\r\n\t]{0,38}\S)?$/u;
 
 export const GIFT_RULES = ['NONE', 'ALWAYS', 'CHOOSE_ONE'] as const;
 export type GiftRule = (typeof GIFT_RULES)[number];

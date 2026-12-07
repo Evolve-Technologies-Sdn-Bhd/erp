@@ -1859,7 +1859,7 @@ model MdmPriceList {
 model MdmPackage {
   id            String    @id @default(uuid()) @db.Char(36)
   tenantId      String    @db.Char(36)
-  code          String    @db.VarChar(30) // PK-DIN-06, SET@2Y@FG; typed once, never changed or reused
+  code          String    @db.VarChar(40) // PK-DIN-06, SET@2Y@FG; typed once, never changed or reused; 40 since 7 Dec 2026
   name          String    @db.VarChar(100) // shown to customers
   uomCode       String    @db.VarChar(10) // SET
   salesTaxCode  String    @db.VarChar(10)
@@ -1887,7 +1887,7 @@ model MdmPackage {
 model MdmPackageItem {
   id          String  @id @default(uuid()) @db.Char(36)
   tenantId    String  @db.Char(36)
-  packageCode String  @db.VarChar(30)
+  packageCode String  @db.VarChar(40)
   itemCode    String  @db.VarChar(30)
   qty         Decimal @db.Decimal(18, 4)
   uomCode     String  @db.VarChar(10)
@@ -1903,7 +1903,7 @@ model MdmPackageItem {
 model MdmPackageGift {
   id          String  @id @default(uuid()) @db.Char(36)
   tenantId    String  @db.Char(36)
-  packageCode String  @db.VarChar(30)
+  packageCode String  @db.VarChar(40)
   itemCode    String  @db.VarChar(30)
   qty         Decimal @db.Decimal(18, 4)
   uomCode     String  @db.VarChar(10)
@@ -2356,7 +2356,7 @@ model SalSalesOrderLine {
   // Packages (phase 5): a package is kept as its items, priced from the package; its gifts are lines at 0.00.
   lineKind             String               @default("ITEM") @db.VarChar(10) // ITEM, PACKAGE (an item of a package), GIFT
   packageGroup         Int? // the lines of one package on this order share it
-  packageCode          String?              @db.VarChar(30)
+  packageCode          String?              @db.VarChar(40)
   packageName          String?              @db.VarChar(100)
   packageQty           Decimal?             @db.Decimal(18, 4) // sets
   packagePrice         Decimal?             @db.Decimal(18, 2) // one set, before tax, as it was on the order
@@ -2409,7 +2409,7 @@ model SalOrderVoucher {
   invoiceId    String?       @db.Char(36)
   invoiceNo    String?       @db.VarChar(30)
   kind         String        @default("VOUCHER") @db.VarChar(10) // VOUCHER or REBATE (cash rebate), 3 Dec 2026
-  packageCode  String?       @db.VarChar(30) // the package it comes off, for one limited to packages; one row per set it is used on
+  packageCode  String?       @db.VarChar(40) // the package it comes off, for one limited to packages; one row per set it is used on
   salesOrder   SalSalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
 
   @@index([salesOrderId, voucherNo])
@@ -3450,7 +3450,7 @@ model SvcJobItem {
   uomCode  String  @db.VarChar(10)
   serialNo String? @db.VarChar(60)
   extra    Boolean @default(false) // a part or accessory the warehouse added when picking (phase 5): never on the order or the warranty register
-  packageCode String? @db.VarChar(30) // the package the order sold it in, for the package's warranty months (30 Nov 2026)
+  packageCode String? @db.VarChar(40) // the package the order sold it in, for the package's warranty months (30 Nov 2026)
   job      SvcJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@unique([jobId, lineNo])

@@ -83,7 +83,7 @@ export class OrderEntryLineDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(30)
+  @MaxLength(40)
   packageCode?: string;
 
   @Matches(DECIMAL_4, { message: 'Quantity must be a number with up to 4 decimals.' })
@@ -131,7 +131,7 @@ export class OrderVoucherDto {
   /** For one limited to packages: the package it comes off (once per set). Left out with one such package on the order. */
   @IsOptional()
   @IsString()
-  @MaxLength(30)
+  @MaxLength(40)
   packageCode?: string | null;
 }
 

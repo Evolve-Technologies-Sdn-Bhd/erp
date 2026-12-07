@@ -263,7 +263,7 @@ const savedLine = (i: number, l: Line) => {
           <h2 class="m-0 text-[15px] font-bold">General</h2>
           <div class="grid grid-cols-4 gap-x-[18px] gap-y-3.5">
             <FormField v-if="isNew" label="Code" for="code" :error="errors.code">
-              <input id="code" v-model="form.code" class="erp-input uppercase placeholder:normal-case" maxlength="30" placeholder="PK-DIN-06" />
+              <input id="code" v-model="form.code" class="erp-input uppercase placeholder:normal-case" maxlength="40" placeholder="PK-DIN-06" />
             </FormField>
             <div v-else class="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-erp-muted">
               <span class="flex justify-between gap-2">

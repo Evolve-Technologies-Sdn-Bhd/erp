@@ -104,7 +104,7 @@ class PackageFieldsDto {
 
 export class CreatePackageDto extends PackageFieldsDto {
   @Transform(upper)
-  @Matches(PACKAGE_CODE, { message: 'The code is 1 to 30 characters, with no space at the start or end.' })
+  @Matches(PACKAGE_CODE, { message: 'The code is 1 to 40 characters, with no space at the start or end.' })
   code!: string;
 }
 
