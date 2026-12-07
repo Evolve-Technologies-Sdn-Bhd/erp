@@ -67,7 +67,7 @@ export class ImportsService {
           const code = await p.apply!();
           if (p.status === 'new') {
             status = 'added';
-            p.result = read.importer.numbering || kind === 'items' || kind === 'packages' ? `Added ${code}` : 'Added';
+            p.result = read.importer.numbering || kind === 'items' || kind === 'packages' || kind === 'giftEvents' ? `Added ${code}` : 'Added';
             if (read.importer.numbering) p.display = { ...p.display, code };
             p.code = code;
           } else {
@@ -75,6 +75,8 @@ export class ImportsService {
             p.result = p.result.replace(/^Update:/, 'Updated:');
           }
         } catch (error) {
+          // A save that fails is a problem to fix, never "no change" (7 Dec 2026).
+          status = 'problem';
           p.status = 'problem';
           p.result = problemOf(error);
         }

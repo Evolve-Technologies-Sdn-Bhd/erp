@@ -73,7 +73,7 @@ model SysActivity {
   tenantId      String   @db.Char(36)
   entityType    String   @db.VarChar(40) // e.g. PUR_ORDER
   entityId      String   @db.Char(36)
-  docNo         String?  @db.VarChar(30)
+  docNo         String?  @db.VarChar(40) // 40 since 7 Dec 2026: package and gift event codes
   action        String   @db.VarChar(40) // created, submitted, approved, released …
   message       String   @db.VarChar(500)
   comment       String?  @db.Text
