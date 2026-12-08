@@ -63,7 +63,7 @@ const visibleMenu = computed<MenuGroup[]>(() => {
     // A group's own link must not point at a page that is now hidden.
     const to = items.some((i) => i.to === g.to) ? g.to : (items[0]?.to ?? g.to)
     return { ...g, to, items }
-  })
+  }).filter((g) => g.items.length) // a group with every page switched off (Promotions without the voucher list) goes
 })
 
 /** The Sales menu as this company uses it. */

@@ -840,7 +840,7 @@ const VOUCHER_LIST: Tour = {
     { target: 'flow:prices', page: FLOW, title: 'The Prices card', text: 'Look at this card.', expect: '“Prices come from the price list and cannot be typed” and “Vouchers come from the voucher list” are on.' },
 
     support({ row: 2 }),
-    ...openPage('policies', 'Operation Policies', 'vouchers', 'Vouchers', VOUCHERS),
+    ...openPage('promotions', 'Promotions', 'vouchers', 'Vouchers', VOUCHERS),
     {
       target: 'vc:form',
       page: VOUCHERS,
@@ -883,7 +883,7 @@ const VOUCHER_LIST: Tour = {
     { target: 'page-header', page: ORDER, remember: 'order', title: '{order} is released', text: 'No approval was needed: the price is the list price.', expect: 'Released.' },
 
     support({ row: 5 }),
-    ...openPage('policies', 'Operation Policies', 'vouchers', 'Vouchers', VOUCHERS),
+    ...openPage('promotions', 'Promotions', 'vouchers', 'Vouchers', VOUCHERS),
     { target: 'status-tabs', page: VOUCHERS, pick: 'Ended or used up', wait: { kind: 'click' }, title: 'Where it went', text: 'Click Ended or used up.' },
     { target: 'list', page: VOUCHERS, title: 'Used up', text: 'No other order can take it. Cancelling {order} would give it back.', expect: '1 of 1 orders, Used up.', placement: 'top' },
   ],

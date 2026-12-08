@@ -52,7 +52,7 @@ const REPORT_VIEWS: Record<(typeof SALES_REPORTS)[number]['key'], ScreenDef['com
   'paid-orders': () => import('./views/PaidOrdersReportView.vue'),
 }
 
-type Group = 'transaction' | 'billing' | 'policies' | 'reports'
+type Group = 'transaction' | 'billing' | 'promotions' | 'policies' | 'reports'
 
 interface ScreenDef {
   code: string
@@ -109,12 +109,12 @@ const SCREENS: ScreenDef[] = [
   { code: 'S36', path: 'receipts/:id/print', name: 'sales-receipt-print', title: 'Print preview', group: 'billing', item: 'receipts', step: 10, mockup: '', parent: doc('Official Receipts', '/sales/receipts'), component: ReceiptPrint, bare: true },
   { code: 'S29', path: 'settings/credit-control', name: 'sales-credit-control', title: 'Credit Control', group: 'policies', item: 'credit-control', step: 9, mockup: 'Policies.html', component: CreditControl },
   { code: 'S34', path: 'settings/sales-flow', name: 'sales-flow', title: 'Sales Flow', group: 'policies', item: 'sales-flow', step: 9, mockup: 'FsPolicies.html', component: SalesFlow },
-  { code: 'S37', path: 'settings/vouchers', name: 'sales-vouchers', title: 'Vouchers', group: 'policies', item: 'vouchers', step: 10, mockup: '', component: Vouchers },
+  { code: 'S37', path: 'settings/vouchers', name: 'sales-vouchers', title: 'Vouchers', group: 'promotions', item: 'vouchers', step: 10, mockup: '', component: Vouchers },
   // Cash Rebates (3 Dec 2026, the client's design): the voucher page for rebates, which come off chosen packages.
-  { code: 'S40', path: 'settings/cash-rebates', name: 'sales-cash-rebates', title: 'Cash Rebates', group: 'policies', item: 'cash-rebates', step: 10, mockup: '', component: Vouchers },
+  { code: 'S40', path: 'settings/cash-rebates', name: 'sales-cash-rebates', title: 'Cash Rebates', group: 'promotions', item: 'cash-rebates', step: 10, mockup: '', component: Vouchers },
   // Sales Types (1 Dec 2026): the company's own order tags.
   { code: 'S39', path: 'settings/sales-types', name: 'sales-types', title: 'Sales Types', group: 'policies', item: 'sales-types', step: 10, mockup: '', component: SalesTypes },
-  { code: 'S38', path: 'settings/targets', name: 'sales-targets', title: 'Sales Targets', group: 'policies', item: 'targets', step: 10, mockup: '', component: Targets },
+  { code: 'S38', path: 'settings/targets', name: 'sales-targets', title: 'Sales Targets', group: 'reports', item: 'targets', step: 10, mockup: '', component: Targets },
   { code: 'S30', path: 'settings/document-types', name: 'sales-document-types', title: 'Document Types', group: 'policies', item: 'document-types', step: 9, mockup: 'DocTypes.html', component: DocumentTypes },
   { code: 'S31', path: 'settings/enquiry-types', name: 'sales-enquiry-types', title: 'Enquiry Types', group: 'policies', item: 'enquiry-types', step: 9, mockup: 'EnquiryTypes.html', component: EnquiryTypes },
   { code: 'S32', path: 'settings/excluded-items', name: 'sales-excluded-items', title: 'Excluded Items', group: 'policies', item: 'excluded-items', step: 9, mockup: 'ExcludedItems.html', component: ExcludedItems },

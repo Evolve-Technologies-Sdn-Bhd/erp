@@ -1,5 +1,6 @@
 import {
   Tag,
+  BadgePercent,
   Ban,
   Banknote,
   ChartColumn,
@@ -66,6 +67,19 @@ export const SALES_MENU: MenuGroup[] = [
       { key: 'receipts', label: 'Official Receipts', to: '/sales/receipts?status=waiting', icon: Wallet },
     ],
   },
+  // Promotions (8 Dec 2026, the user's choice): what a salesperson can give off an order, out of Operation Policies.
+  {
+    key: 'promotions',
+    title: 'Promotions',
+    icon: BadgePercent,
+    to: '/sales/settings/vouchers?status=running',
+    items: [
+      // Phase 5: shown only with the Sales Flow switch "Vouchers come from the voucher list".
+      { key: 'vouchers', label: 'Vouchers', to: '/sales/settings/vouchers?status=running', icon: Ticket },
+      // 3 Dec 2026: cash rebates for packages, on the voucher list's switch.
+      { key: 'cash-rebates', label: 'Cash Rebates', to: '/sales/settings/cash-rebates?status=running', icon: Ticket },
+    ],
+  },
   {
     key: 'policies',
     title: 'Operation Policies',
@@ -74,12 +88,6 @@ export const SALES_MENU: MenuGroup[] = [
     items: [
       { key: 'credit-control', label: 'Credit Control', to: '/sales/settings/credit-control', icon: Shield },
       { key: 'sales-flow', label: 'Sales Flow', to: '/sales/settings/sales-flow', icon: Workflow },
-      // Phase 5: shown only with the Sales Flow switch "Vouchers come from the voucher list".
-      { key: 'vouchers', label: 'Vouchers', to: '/sales/settings/vouchers?status=running', icon: Ticket },
-      // 3 Dec 2026: cash rebates for packages, on the voucher list's switch.
-      { key: 'cash-rebates', label: 'Cash Rebates', to: '/sales/settings/cash-rebates?status=running', icon: Ticket },
-      // Phase 5: each branch's monthly target and its salespeople's share (the phone's Sales home shows it).
-      { key: 'targets', label: 'Sales Targets', to: '/sales/settings/targets', icon: Target },
       // Sales Types (1 Dec 2026): the company's own order tags; once it keeps any, an order needs one to be released.
       { key: 'sales-types', label: 'Sales Types', to: '/sales/settings/sales-types', icon: Tag },
       { key: 'document-types', label: 'Document Types', to: '/sales/settings/document-types', icon: File },
@@ -92,7 +100,12 @@ export const SALES_MENU: MenuGroup[] = [
     key: 'reports',
     title: 'Reports',
     icon: ChartColumn,
-    to: '/sales/reports/by-customer',
-    items: SALES_REPORTS.map((r) => ({ key: `report-${r.key}`, label: r.label, to: `/sales/reports/${r.key}`, icon: ChartLine })),
+    // Sales Targets first (8 Dec 2026, the user's choice), so it is the first thing seen under Reports.
+    to: '/sales/settings/targets',
+    items: [
+      // Phase 5: each branch's monthly target and its salespeople's share (the phone's Sales home shows it).
+      { key: 'targets', label: 'Sales Targets', to: '/sales/settings/targets', icon: Target },
+      ...SALES_REPORTS.map((r) => ({ key: `report-${r.key}`, label: r.label, to: `/sales/reports/${r.key}`, icon: ChartLine })),
+    ],
   },
 ]

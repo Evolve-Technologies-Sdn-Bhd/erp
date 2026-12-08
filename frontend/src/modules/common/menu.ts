@@ -13,6 +13,7 @@ export type MenuGroupKey =
   | 'planning'
   | 'transaction'
   | 'billing'
+  | 'promotions'
   | 'policies'
   | 'reports'
   | 'catalog'
