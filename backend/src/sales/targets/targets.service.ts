@@ -10,8 +10,10 @@ import { NotFoundError, StaleVersionError, ValidationFailedError } from '../../p
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { SALES_PERMISSIONS as P } from '../sales.permissions';
 import { SAL_ENTITY, SAL_ROLE } from '../shared/sales.constants';
+import { PaidOrdersQuery } from '../reports/paid-orders.query';
+import { monthRange } from '../reports/report.rules';
 import type { SaveTargetsDto } from './targets.dto';
-import { allocation, cleanAmount, MONTH, monthText, targetChanges, targetErrors } from './targets.rules';
+import { allocation, cleanAmount, MONTH, monthText, pctOf, targetChanges, targetErrors } from './targets.rules';
 
 const money = (v: SalTarget['amount']) => (v == null ? null : toMoney(v));
 
@@ -24,6 +26,7 @@ export class TargetsService {
     private readonly clock: ClockService,
     private readonly permissions: PermissionRegistry,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly paidOrders: PaidOrdersQuery,
   ) {}
 
   /** The active salespeople of a branch, by name. */
@@ -40,11 +43,32 @@ export class TargetsService {
   async view(ctx: RequestContext, month?: string) {
     const m = month ?? this.clock.today().slice(0, 7);
     if (!MONTH.test(m)) throw ValidationFailedError.field('month', 'Month must look like 2026-11.');
-    const [branches, rows, agents] = await Promise.all([
+    const { from, to } = monthRange(m);
+    const [branches, rows, agents, orderedRows, paid] = await Promise.all([
       this.masterData.listBranches(ctx.tenantId),
       this.prisma.salTarget.findMany({ where: { tenantId: ctx.tenantId, month: m } }),
       this.agentsOf(ctx.tenantId),
+      // How far each one has got (8 Dec 2026), counted as the Sales home on the phone counts it: released orders
+      // dated this month, and orders fully paid this month by verified official receipts.
+      this.prisma.salSalesOrder.groupBy({
+        by: ['branchCode', 'agentCode'],
+        where: { tenantId: ctx.tenantId, revision: 0, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, docDate: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) } },
+        _sum: { total: true },
+        _count: { _all: true },
+      }),
+      this.paidOrders.report(ctx, { period: m }),
     ]);
+    const sumOf = (list: { total: string | number | { toString(): string } }[]) => list.reduce((acc, x) => acc.add(dec(String(x.total))), dec(0));
+    const progress = (branchCode: string, agentCode: string | null, target: SalTarget['amount'] | null) => {
+      const ord = orderedRows.filter((r) => r.branchCode === branchCode && (agentCode == null || r.agentCode === agentCode));
+      const orderedTotal = ord.reduce((acc, r) => acc.add(r._sum.total ?? 0), dec(0));
+      const paidRows = paid.rows.filter((r) => r.branchCode === branchCode && (agentCode == null || r.agentCode === agentCode));
+      const paidTotal = sumOf(paidRows);
+      return {
+        ordered: { count: ord.reduce((n, r) => n + r._count._all, 0), total: toMoney(orderedTotal), pct: pctOf(orderedTotal, target ?? null) },
+        paid: { count: paidRows.length, total: toMoney(paidTotal), pct: pctOf(paidTotal, target ?? null) },
+      };
+    };
     const mine = branches.filter((b) => b.isActive && ctx.user.branchCodes.includes(b.code));
     return {
       month: m,
@@ -57,13 +81,17 @@ export class TargetsService {
         for (const r of rows) {
           if (r.branchCode === b.code && r.agentCode && r.amount != null && !people.some((p) => p.code === r.agentCode)) people.push({ code: r.agentCode, name: agents.names.get(r.agentCode) ?? r.agentCode });
         }
-        const list = people.map((p) => ({ ...p, amount: money(rows.find((r) => r.branchCode === b.code && r.agentCode === p.code)?.amount ?? null) }));
+        const list = people.map((p) => {
+          const amount = rows.find((r) => r.branchCode === b.code && r.agentCode === p.code)?.amount ?? null;
+          return { ...p, amount: money(amount), ...progress(b.code, p.code, amount) };
+        });
         return {
           code: b.code,
           name: b.name,
           amount: money(own?.amount ?? null),
           version: own?.version ?? 0,
           ...allocation(own?.amount ?? null, list.map((a) => a.amount)),
+          ...progress(b.code, null, own?.amount ?? null),
           agents: list,
         };
       }),

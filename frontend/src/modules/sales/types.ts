@@ -233,7 +233,17 @@ export interface TargetBranch {
   allocated: string
   left: string | null
   over: boolean
-  agents: { code: string; name: string; amount: string | null }[]
+  /** How far the branch has got this month (8 Dec 2026): released orders, and fully paid by verified receipts. */
+  ordered: TargetProgress
+  paid: TargetProgress
+  agents: { code: string; name: string; amount: string | null; ordered: TargetProgress; paid: TargetProgress }[]
+}
+
+export interface TargetProgress {
+  count: number
+  total: string
+  /** Of the target, rounded; null without a target. */
+  pct: number | null
 }
 
 export interface SalesTargets {
