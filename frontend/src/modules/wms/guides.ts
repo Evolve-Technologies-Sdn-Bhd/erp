@@ -111,7 +111,8 @@ const DATA: Tour = {
     { target: 'page-header', page: CUSTOMER, title: '{customer}', text: 'Its agent is the salesperson who sees it.', expect: 'The customer’s page, with its salesperson under Sales agent.' },
 
     ...row(5, openPage('warehouses', 'Warehouses & Locations', 'warehouses', 'Warehouses', WAREHOUSES)),
-    { target: 'core:locations', page: WAREHOUSES, title: 'The racks', text: 'Click another warehouse’s row to see its own.', expect: '{racks}, marked Read only: racks belong to the WMS.', placement: 'top' },
+    { target: 'core:warehouses', page: WAREHOUSES, wait: { kind: 'appear', selector: '[data-tour="core:locations"]' }, title: 'A warehouse', text: 'Click the warehouse that has locations.', placement: 'top' },
+    { target: 'core:locations', page: WAREHOUSES, title: 'The racks', text: 'They open at the side. Close it and click another warehouse to see its own.', expect: '{racks}, marked Read only: racks belong to the WMS.', placement: 'left' },
 
     ...row(6, openPage('pricing', 'Prices & Tax', 'price-lists', 'Price Lists', PRICE_LISTS)),
     { target: 'list', page: PRICE_LISTS, pick: '{priceList}', wait: { kind: 'page', to: PRICE_LIST }, title: 'Open the price list', text: 'Click {priceList}.', placement: 'top' },

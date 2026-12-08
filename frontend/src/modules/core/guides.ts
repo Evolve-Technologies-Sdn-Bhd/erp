@@ -286,7 +286,8 @@ const REFUSED: Tour = {
     { target: 'page-actions', page: PRICE_LIST, title: 'A price list in use', text: 'Point at Deactivate.', expect: 'Grey, naming the customers who have it.' },
 
     ...row(4, warehouses()),
-    { target: 'core:warehouses', page: WAREHOUSES, pick: '{warehouse}', wait: { kind: 'appear', selector: '[data-tour="wh:dialog"]' }, title: 'A warehouse', text: 'Click {warehouse}.', placement: 'top' },
+    { target: 'core:warehouses', page: WAREHOUSES, pick: '{warehouse}', wait: { kind: 'appear', selector: '[data-tour="wh:drawer"]' }, title: 'A warehouse', text: 'Click {warehouse}.', placement: 'top' },
+    { target: 'wh:drawer', page: WAREHOUSES, pick: 'Edit', wait: { kind: 'appear', selector: '[data-tour="wh:dialog"]' }, title: 'Its details', text: 'Its details and locations open at the side. Click Edit.', placement: 'left' },
     { target: 'wh:dialog', page: WAREHOUSES, wait: { kind: 'gone', selector: '[data-tour="wh:dialog"]' }, waiting: 'Waiting for you to close it.', title: 'In use as well', text: 'Read it, then click Cancel.', expect: 'It is on open documents, and Active cannot be turned off.' },
 
     ...row(5, openPage('setup', 'Setup', 'reference', 'Reference Lists', REFERENCE)),

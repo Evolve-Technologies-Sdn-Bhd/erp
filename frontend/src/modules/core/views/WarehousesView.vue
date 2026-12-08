@@ -7,9 +7,10 @@ import Pager from '@/components/erp/Pager.vue'
 import { useLocalList } from '@/composables/useLocalList'
 import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
+import Drawer from 'primevue/drawer'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
-import { Lock, Plus } from '@lucide/vue'
+import { Info, Lock, Pencil, Plus, X } from '@lucide/vue'
 import { ApiError } from '@/api/http'
 import FormField from '@/components/erp/FormField.vue'
 import NoticeBanner from '@/components/erp/NoticeBanner.vue'
@@ -19,7 +20,10 @@ import SwitchToggle from '@/components/erp/SwitchToggle.vue'
 import { coreWarehousesApi } from '../api/core'
 import type { WarehouseDetail, WarehouseRow, WarehousesData } from '../types'
 
-/** C13 · Warehouses, with their locations read only (CoreWarehouses.html) */
+/**
+ * C13 · Warehouses, with their locations read only (CoreWarehouses.html). Since 8 Dec 2026 the list takes the full
+ * width like every other list, and a warehouse opens in a drawer: its details, Edit, and its locations.
+ */
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -34,12 +38,17 @@ onMounted(async () => {
   data.value = await coreWarehousesApi.list()
 })
 
-/** The warehouse whose locations show (?w=HQ-MAIN); at first the one with the most locations. */
-const selected = computed<WarehouseRow | null>(() => {
-  const all = data.value?.warehouses ?? []
-  return all.find((w) => w.code === route.query.w) ?? [...all].sort((a, b) => b.locations.length - a.locations.length)[0] ?? null
-})
+/** The warehouse open in the drawer (?w=HQ-MAIN, so back and refresh keep it); none until one is clicked. */
+const selected = computed<WarehouseRow | null>(() => (data.value?.warehouses ?? []).find((w) => w.code === route.query.w) ?? null)
 const select = (w: WarehouseRow) => router.replace({ query: { ...route.query, w: w.code } })
+const drawerOpen = computed({
+  get: () => Boolean(selected.value),
+  set: (v: boolean) => {
+    if (!v) void router.replace({ query: { ...route.query, w: undefined } })
+  },
+})
+/** "CHM · Intact Water …" → "CHM": the name is the warehouse's own column already. */
+const branchCode = (w: WarehouseRow) => w.branchCode || w.branch.split(' · ')[0]
 
 // ── Add / edit dialog ────────────────────────────────────────────────────────
 const open = ref(false)
@@ -50,7 +59,6 @@ const saving = ref(false)
 
 async function edit(w: WarehouseRow | null) {
   errors.value = {}
-  if (w) select(w)
   editing.value = w ? await coreWarehousesApi.get(w.id) : null
   Object.assign(form, { code: w?.code ?? '', name: w?.name ?? '', branchCode: w?.branchCode ?? data.value?.branches[0]?.code ?? '', isActive: w?.isActive ?? true })
   open.value = true
@@ -104,64 +112,100 @@ function remove() {
 <template>
   <div v-if="!data" class="erp-card px-6 py-10 text-center text-[13px] text-erp-muted">Loading…</div>
 
-  <div v-else class="grid items-start gap-4 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-    <section class="flex min-w-0 flex-col gap-3.5">
-      <PageHeader title="Warehouses" subtitle="Where goods are received, stored and delivered from.">
-        <template v-if="data.canEdit" #actions>
-          <button type="button" class="erp-btn erp-btn-add" @click="edit(null)"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add warehouse</button>
-        </template>
-      </PageHeader>
-      <ListBox v-model:search="warehouses.search.value" placeholder="Search warehouse" :count="warehouseCount">
-        <div data-tour="core:warehouses">
-          <DataList :rows="warehouses.shown.value" empty-text="No warehouse matches.">
-            <Column header="Code">
-              <template #body="{ data: w }">
-                <button v-if="data!.canEdit" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-left font-semibold whitespace-nowrap text-erp-link" @click="edit(w)">{{ w.code }}</button>
-                <span v-else class="font-semibold whitespace-nowrap text-erp-link">{{ w.code }}</span>
-              </template>
-            </Column>
-            <Column header="Name" field="name" />
-            <Column header="Branch" field="branch" />
-            <Column header="Locations">
-              <template #body="{ data: w }">
-                <button type="button" class="erp-btn h-7 px-2.5 text-xs" :class="selected?.code === w.code ? 'erp-btn-primary' : 'erp-btn-secondary'" :aria-pressed="selected?.code === w.code" @click="select(w)">
-                  {{ w.locations.length }} location{{ w.locations.length === 1 ? '' : 's' }}
-                </button>
-              </template>
-            </Column>
-            <Column header="Status">
-              <template #body="{ data: w }"><StatusChip :status="w.isActive ? 'ACTIVE' : 'INACTIVE'" :label="w.isActive ? 'Active' : 'Inactive'" :group="w.isActive ? 'done' : 'draft'" /></template>
-            </Column>
-          </DataList>
-        </div>
-        <template #footer>
-          <div class="flex items-center justify-between">
-            <span class="text-xs text-erp-muted">{{ warehouseCount }}</span>
-            <Pager v-if="warehouses.matches.value.length > warehouses.pageSize" :page="warehouses.page.value" :page-size="warehouses.pageSize" :total="warehouses.matches.value.length" @change="(n: number) => (warehouses.page.value = n)" />
-          </div>
-        </template>
-      </ListBox>
-    </section>
-
-    <section v-if="selected" data-tour="core:locations" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="m-0 text-[15px] font-bold">Locations in {{ selected.code }}</h2>
-        <span class="inline-flex items-center gap-1.5 text-xs text-erp-muted"><Lock :size="12" aria-hidden="true" />Read only</span>
+  <section v-else class="flex min-w-0 flex-col gap-3.5">
+    <PageHeader title="Warehouses" subtitle="Where goods are received, stored and delivered from. Click a warehouse to see its details and locations.">
+      <template v-if="data.canEdit" #actions>
+        <button type="button" class="erp-btn erp-btn-add" @click="edit(null)"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add warehouse</button>
+      </template>
+    </PageHeader>
+    <ListBox v-model:search="warehouses.search.value" placeholder="Search warehouse" :count="warehouseCount">
+      <div data-tour="core:warehouses">
+        <DataList :rows="warehouses.shown.value" empty-text="No warehouse matches.">
+          <Column header="Code">
+            <template #body="{ data: w }">
+              <button type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-left font-semibold whitespace-nowrap text-erp-link" @click="select(w)">{{ w.code }}</button>
+            </template>
+          </Column>
+          <Column header="Name" field="name" />
+          <Column header="Branch">
+            <template #body="{ data: w }"><span class="whitespace-nowrap" :title="w.branch">{{ branchCode(w) }}</span></template>
+          </Column>
+          <Column header="Locations">
+            <template #body="{ data: w }">
+              <button v-if="w.locations.length" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 whitespace-nowrap" @click="select(w)">
+                {{ w.locations.length }} location{{ w.locations.length === 1 ? '' : 's' }}
+              </button>
+              <span v-else class="whitespace-nowrap text-erp-muted">No locations</span>
+            </template>
+          </Column>
+          <Column header="Status">
+            <template #body="{ data: w }"><StatusChip :status="w.isActive ? 'ACTIVE' : 'INACTIVE'" :label="w.isActive ? 'Active' : 'Inactive'" :group="w.isActive ? 'done' : 'draft'" /></template>
+          </Column>
+        </DataList>
       </div>
-      <NoticeBanner kind="info">Locations belong to the WMS. Once it is connected, racks and bins are added and changed there, and Core shows them. Until then these are the opening locations.</NoticeBanner>
-      <table v-if="selected.locations.length" class="erp-table">
-        <thead><tr><th>Code</th><th>Name</th><th>Status</th></tr></thead>
-        <tbody>
-          <tr v-for="l in selected.locations" :key="l.code">
-            <td class="font-semibold whitespace-nowrap">{{ l.code }}</td>
-            <td>{{ l.name }}</td>
-            <td><StatusChip :status="l.isActive ? 'ACTIVE' : 'INACTIVE'" :label="l.isActive ? 'Active' : 'Inactive'" :group="l.isActive ? 'done' : 'draft'" /></td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="m-0 text-[13px] text-erp-muted">No locations yet. The WMS adds them once it is connected.</p>
-    </section>
-  </div>
+      <template #footer>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-erp-muted">{{ warehouseCount }}</span>
+          <Pager v-if="warehouses.matches.value.length > warehouses.pageSize" :page="warehouses.page.value" :page-size="warehouses.pageSize" :total="warehouses.matches.value.length" @change="(n: number) => (warehouses.page.value = n)" />
+        </div>
+      </template>
+    </ListBox>
+  </section>
+
+  <!-- One warehouse: its details, Edit, and its locations (read only, from the WMS). -->
+  <Drawer v-model:visible="drawerOpen" position="right" :show-close-icon="false" class="wh-drawer" :style="{ width: '560px', maxWidth: '96vw' }">
+    <template #container>
+      <div v-if="selected" data-tour="wh:drawer" class="flex h-full flex-col">
+        <header class="flex items-start justify-between gap-3 border-b border-erp-border px-6 py-5">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="m-0 text-lg font-bold">{{ selected.code }}</h2>
+              <StatusChip :status="selected.isActive ? 'ACTIVE' : 'INACTIVE'" :label="selected.isActive ? 'Active' : 'Inactive'" :group="selected.isActive ? 'done' : 'draft'" />
+            </div>
+            <p class="m-0 mt-1 text-[13px] text-erp-muted">{{ selected.name }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <button v-if="data?.canEdit" type="button" class="erp-btn erp-btn-secondary" @click="edit(selected)"><Pencil :size="14" aria-hidden="true" />Edit</button>
+            <button type="button" class="wh-close" aria-label="Close" @click="drawerOpen = false"><X :size="16" aria-hidden="true" /></button>
+          </div>
+        </header>
+
+        <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+          <dl class="m-0 grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-[13px]">
+            <dt class="text-erp-muted">Code</dt>
+            <dd class="m-0 font-semibold">{{ selected.code }}</dd>
+            <dt class="text-erp-muted">Name</dt>
+            <dd class="m-0">{{ selected.name }}</dd>
+            <dt class="text-erp-muted">Branch</dt>
+            <dd class="m-0">{{ selected.branch }}</dd>
+            <dt class="text-erp-muted">Locations</dt>
+            <dd class="m-0">{{ selected.locations.length }}</dd>
+          </dl>
+
+          <section data-tour="core:locations" class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="m-0 text-[14px] font-bold">Locations</h3>
+              <span class="inline-flex items-center gap-1.5 text-xs text-erp-muted"><Lock :size="12" aria-hidden="true" />Read only</span>
+            </div>
+            <p class="m-0 inline-flex items-start gap-1.5 text-xs text-erp-muted">
+              <Info :size="13" aria-hidden="true" class="mt-px shrink-0" />Racks and bins come from the WMS: they are added and changed there.
+            </p>
+            <table v-if="selected.locations.length" class="erp-table">
+              <thead><tr><th>Code</th><th>Name</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr v-for="l in selected.locations" :key="l.code">
+                  <td class="font-semibold whitespace-nowrap">{{ l.code }}</td>
+                  <td>{{ l.name }}</td>
+                  <td><StatusChip :status="l.isActive ? 'ACTIVE' : 'INACTIVE'" :label="l.isActive ? 'Active' : 'Inactive'" :group="l.isActive ? 'done' : 'draft'" /></td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-else class="m-0 rounded-lg border border-dashed border-erp-border px-4 py-6 text-center text-[13px] text-erp-muted">No locations yet. The WMS adds them once it is connected.</p>
+          </section>
+        </div>
+      </div>
+    </template>
+  </Drawer>
 
   <Dialog v-model:visible="open" data-tour="wh:dialog" modal :header="editing ? `Warehouse ${editing.code}` : 'Add warehouse'" :style="{ width: '460px' }">
     <div class="flex flex-col gap-3.5">
@@ -202,6 +246,22 @@ function remove() {
 </template>
 
 <style scoped>
+.wh-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--erp-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--erp-border);
+  border-radius: 999px;
+}
+.wh-close:hover {
+  color: var(--erp-text);
+  background: var(--erp-head-bg);
+}
 .erp-input:disabled {
   color: var(--erp-subtle);
   background: var(--erp-head-bg);
