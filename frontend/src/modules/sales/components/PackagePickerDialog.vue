@@ -87,6 +87,11 @@ const shown = computed(() => {
 const initials = (p: PackageOption) => p.name.split(/[\s&+-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || p.code.slice(0, 2)
 
 const pkg = computed(() => packages.value.find((p) => p.code === chosen.value) ?? null)
+/** The right panel: the package tapped first, then every other one chosen, each with its full details. */
+const sideList = computed(() => {
+  const list = picks.value.filter((p) => p.code !== chosen.value)
+  return pkg.value ? [pkg.value, ...list] : list
+})
 const count = (p: PackageOption) => counts.value[p.code] ?? 0
 const needsGift = (p: PackageOption) => p.giftRule === 'CHOOSE_ONE'
 const toChoose = (p: PackageOption) => p.giftChoose || 1
@@ -214,106 +219,98 @@ function add() {
 
       <!-- Right: the package looked at, and what is chosen -->
       <aside class="pk-side">
+        <!-- Every package chosen, each with its full details (8 Dec 2026), the one tapped first. -->
+        <div class="pk-side-head">
+          <span>On this order</span>
+          <span v-if="picks.length" class="text-erp-muted">{{ picks.length }} package{{ picks.length === 1 ? '' : 's' }} · {{ sets }} set{{ sets === 1 ? '' : 's' }}</span>
+        </div>
         <div class="pk-side-top">
-        <div v-if="pkg" data-tour="pk:chosen" class="pk-detail">
-          <div class="pk-detail-pic">
-            <AuthImage v-if="pkg.pictureUrl" :src="pkg.pictureUrl" :alt="pkg.name" />
-            <div v-else class="pk-ph" aria-hidden="true"><span>{{ initials(pkg) }}</span></div>
+          <div v-if="!sideList.length" class="pk-hint">
+            <Gift :size="28" aria-hidden="true" />
+            <p class="m-0 font-semibold">Pick a package</p>
+            <p class="m-0 text-xs text-erp-muted">Tap a card to see what it includes, choose its gifts and read its {{ termsLabel.toLowerCase() }}. Press + to add sets.</p>
           </div>
-          <div>
-            <div class="text-[16px] font-bold leading-snug">{{ pkg.name }}</div>
-            <div class="mt-0.5 font-mono text-[11px] text-erp-muted">{{ pkg.code }}</div>
-            <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-              <span class="pk-num text-[20px] font-bold">RM {{ formatMoney(pkg.price) }}</span>
-              <span class="text-xs text-erp-muted">/ {{ pkg.uomCode }}</span>
-              <span v-if="pkg.saves && Number(pkg.saves) > 0" class="text-xs font-semibold text-chip-done-text">saves RM {{ formatMoney(pkg.saves) }}</span>
+          <div v-if="sideList.length" data-tour="pk:chosen">
+          <article
+            v-for="(d, n) in sideList"
+            :key="d.code"
+            class="pk-detail"
+            :class="{ on: chosen === d.code, warn: giftMissing(d), looking: !count(d) }"
+            @click="chosen = d.code"
+          >
+            <div class="pk-detail-top">
+              <div class="pk-detail-pic">
+                <AuthImage v-if="d.pictureUrl" :src="d.pictureUrl" :alt="d.name" />
+                <div v-else class="pk-ph" aria-hidden="true"><span>{{ initials(d) }}</span></div>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[14px] font-bold leading-snug">{{ d.name }}</div>
+                <div class="mt-0.5 truncate font-mono text-[10.5px] text-erp-muted">{{ d.code }}</div>
+                <div class="mt-1 flex flex-wrap items-baseline gap-x-2">
+                  <span class="text-[17px] font-bold">RM {{ formatMoney(d.price) }}</span>
+                  <span class="text-xs text-erp-muted">/ {{ d.uomCode }}</span>
+                </div>
+                <div v-if="d.saves && Number(d.saves) > 0" class="text-xs font-semibold text-chip-done-text">saves RM {{ formatMoney(d.saves) }}</div>
+                <div v-if="d.runsUntil" class="text-[11px] text-erp-muted">Until {{ formatDate(d.runsUntil) }}</div>
+              </div>
+              <button v-if="count(d)" type="button" class="pk-remove" :aria-label="`Take ${d.code} off`" title="Take it off" @click.stop="setCount(d, 0)"><X :size="14" aria-hidden="true" /></button>
             </div>
-            <div v-if="pkg.runsUntil" class="text-xs text-erp-muted">Until {{ formatDate(pkg.runsUntil) }}</div>
-          </div>
 
-          <div class="flex items-center gap-3">
-            <span class="text-[13px] font-semibold">Sets</span>
-            <div class="pk-step w-[140px]" role="group" aria-label="Sets">
-              <button type="button" :disabled="!count(pkg)" aria-label="One set less" @click="setCount(pkg, count(pkg) - 1)"><Minus :size="15" aria-hidden="true" /></button>
-              <input id="pk-qty" :value="count(pkg)" inputmode="numeric" aria-label="Sets" @change="typed(pkg, $event)" />
-              <button type="button" :disabled="count(pkg) >= MAX_SETS" aria-label="One set more" @click="plus(pkg)"><Plus :size="15" aria-hidden="true" /></button>
+            <div class="flex items-center gap-3">
+              <span class="text-[13px] font-semibold">Sets</span>
+              <div class="pk-step w-[132px]" role="group" :aria-label="`Sets of ${d.code}`">
+                <button type="button" :disabled="!count(d)" :aria-label="`One set less of ${d.code}`" @click.stop="setCount(d, count(d) - 1)"><Minus :size="15" aria-hidden="true" /></button>
+                <input :id="n === 0 ? 'pk-qty' : undefined" :value="count(d)" inputmode="numeric" :aria-label="`Sets of ${d.code}`" @click.stop @change="typed(d, $event)" />
+                <button type="button" :disabled="count(d) >= MAX_SETS" :aria-label="`One set more of ${d.code}`" @click.stop="plus(d)"><Plus :size="15" aria-hidden="true" /></button>
+              </div>
+              <span v-if="count(d)" class="ml-auto text-[13px] font-semibold">RM {{ formatMoney((Number(d.price) * count(d)).toFixed(2)) }}</span>
+              <span v-else class="ml-auto text-[11px] text-erp-muted">Not added yet</span>
             </div>
-          </div>
 
-          <div v-if="needsGift(pkg)" class="pk-block">
-            <div class="pk-block-h">{{ toChoose(pkg) === 1 ? 'Free gift · pick 1' : `Free gifts · pick ${toChoose(pkg)} different` }}<span class="text-erp-muted"> ({{ picked(pkg).length }}/{{ toChoose(pkg) }})</span></div>
-            <label v-for="g in pkg.gifts" :key="g.itemCode" class="pk-gift" :class="{ on: picked(pkg).includes(g.itemCode) }">
-              <input
-                :type="toChoose(pkg) === 1 ? 'radio' : 'checkbox'"
-                :name="`gift-${pkg.code}`"
-                :checked="picked(pkg).includes(g.itemCode)"
-                :disabled="toChoose(pkg) > 1 && !picked(pkg).includes(g.itemCode) && picked(pkg).length >= toChoose(pkg)"
-                @change="toggleGift(pkg, g.itemCode)"
-              />
-              <span class="min-w-0">
-                <span class="block truncate font-semibold">{{ g.itemName }}</span>
-                <span class="block text-[11px] text-erp-muted">{{ g.itemCode }} · {{ formatQty(g.qty) }} {{ g.uomCode }} per set</span>
-              </span>
-            </label>
-          </div>
-          <div v-else-if="pkg.giftRule === 'ALWAYS' && pkg.gifts.length" class="pk-block">
-            <div class="pk-block-h">Free gift</div>
-            <div class="text-[13px]">{{ pkg.gifts.map((g) => g.itemName).join(', ') }}</div>
-          </div>
-
-          <div v-if="pkg.events?.length" class="pk-block ev">
-            <div class="pk-block-h"><Sparkles :size="13" aria-hidden="true" class="inline align-[-2px]" /> Event gift</div>
-            <div v-for="e in pkg.events" :key="e.code" class="text-[13px]">
-              <span class="font-semibold">{{ e.name }}</span> · {{ e.gifts.map((g) => `${formatQty(g.qty)} × ${g.itemName}`).join(', ') }}
-              <span v-if="e.runsUntil" class="text-xs text-erp-muted"> · until {{ formatDate(e.runsUntil) }}</span>
-            </div>
-            <div class="text-[11px] text-erp-muted">Added on top of the package's gift. Take it off on the order if the customer does not want it.</div>
-          </div>
-
-          <div class="pk-block">
-            <div class="pk-block-h">What's inside</div>
-            <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
-              <li v-for="i in pkg.items" :key="i.itemCode" class="flex justify-between gap-2">
-                <span class="min-w-0 truncate">{{ formatQty(i.qty) }} × {{ i.itemName }}</span>
-                <span class="shrink-0 text-xs text-erp-muted">{{ i.unitPrice ? formatPrice(i.unitPrice) : '—' }}</span>
-              </li>
-            </ul>
-          </div>
-
-          <div v-if="pkg.terms" class="pk-block">
-            <div class="pk-block-h">{{ termsLabel }}</div>
-            <div class="max-h-[180px] overflow-y-auto whitespace-pre-line text-xs text-erp-subtle">{{ pkg.terms }}</div>
-          </div>
-        </div>
-        <div v-else class="pk-hint">
-          <Gift :size="28" aria-hidden="true" />
-          <p class="m-0 font-semibold">Pick a package</p>
-          <p class="m-0 text-xs text-erp-muted">Tap a card to see what it includes, choose its gifts and read its {{ termsLabel.toLowerCase() }}. Press + to add sets.</p>
-        </div>
-
-        </div>
-
-        <!-- Always in view (8 Dec 2026): what is chosen so far, under the package looked at. -->
-        <div class="pk-chosen-list">
-          <div class="pk-block-h flex justify-between">
-            <span>On this order</span>
-            <span v-if="picks.length" class="text-erp-muted">{{ picks.length }} package{{ picks.length === 1 ? '' : 's' }} · {{ sets }} set{{ sets === 1 ? '' : 's' }}</span>
-          </div>
-          <p v-if="!picks.length" class="m-0 text-xs text-erp-muted">Nothing yet. Press + on a package to add it.</p>
-          <div v-else class="pk-chosen-rows">
-            <div v-for="p in picks" :key="p.code" class="pk-chosen-row" :class="{ on: chosen === p.code, warn: giftMissing(p) }">
-              <button type="button" class="pk-chosen-name" :title="p.name" @click="chosen = p.code">
-                <span class="block truncate font-semibold">{{ p.name }}</span>
-                <span class="block text-[11px]" :class="giftMissing(p) ? 'text-attention' : 'text-erp-muted'">
-                  {{ giftMissing(p) ? `Pick the free gift${toChoose(p) > 1 ? 's' : ''}` : `RM ${formatMoney((Number(p.price) * count(p)).toFixed(2))}` }}
+            <div v-if="needsGift(d)" class="pk-block" :class="{ warn: giftMissing(d) }">
+              <div class="pk-block-h">{{ toChoose(d) === 1 ? 'Free gift · pick 1' : `Free gifts · pick ${toChoose(d)} different` }}<span class="text-erp-muted"> ({{ picked(d).length }}/{{ toChoose(d) }})</span></div>
+              <label v-for="g in d.gifts" :key="g.itemCode" class="pk-gift" :class="{ on: picked(d).includes(g.itemCode) }" @click.stop>
+                <input
+                  :type="toChoose(d) === 1 ? 'radio' : 'checkbox'"
+                  :name="`gift-${d.code}`"
+                  :checked="picked(d).includes(g.itemCode)"
+                  :disabled="toChoose(d) > 1 && !picked(d).includes(g.itemCode) && picked(d).length >= toChoose(d)"
+                  @change="toggleGift(d, g.itemCode)"
+                />
+                <span class="min-w-0">
+                  <span class="block truncate font-semibold">{{ g.itemName }}</span>
+                  <span class="block text-[11px] text-erp-muted">{{ g.itemCode }} · {{ formatQty(g.qty) }} {{ g.uomCode }} per set</span>
                 </span>
-              </button>
-              <div class="pk-mini" role="group" :aria-label="`Sets of ${p.code}`">
-                <button type="button" :aria-label="`One set less of ${p.code}`" @click="setCount(p, count(p) - 1)"><Minus :size="12" aria-hidden="true" /></button>
-                <span>{{ count(p) }}</span>
-                <button type="button" :disabled="count(p) >= MAX_SETS" :aria-label="`One set more of ${p.code}`" @click="plus(p)"><Plus :size="12" aria-hidden="true" /></button>
+              </label>
+            </div>
+            <div v-else-if="d.giftRule === 'ALWAYS' && d.gifts.length" class="pk-block">
+              <div class="pk-block-h">Free gift</div>
+              <div class="text-[13px]">{{ d.gifts.map((g) => g.itemName).join(', ') }}</div>
+            </div>
+
+            <div v-if="d.events?.length" class="pk-block ev">
+              <div class="pk-block-h"><Sparkles :size="13" aria-hidden="true" class="inline align-[-2px]" /> Event gift</div>
+              <div v-for="e in d.events" :key="e.code" class="text-[13px]">
+                <span class="font-semibold">{{ e.name }}</span> · {{ e.gifts.map((g) => `${formatQty(g.qty)} × ${g.itemName}`).join(', ') }}
+                <span v-if="e.runsUntil" class="text-xs text-erp-muted"> · until {{ formatDate(e.runsUntil) }}</span>
               </div>
             </div>
+
+            <div class="pk-block">
+              <div class="pk-block-h">What's inside</div>
+              <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
+                <li v-for="i in d.items" :key="i.itemCode" class="flex justify-between gap-2">
+                  <span class="min-w-0 truncate" :title="i.itemName">{{ formatQty(i.qty) }} × {{ i.itemName }}</span>
+                  <span class="shrink-0 text-xs text-erp-muted">{{ i.unitPrice ? formatPrice(i.unitPrice) : '—' }}</span>
+                </li>
+              </ul>
+            </div>
+
+            <div v-if="d.terms" class="pk-block">
+              <div class="pk-block-h">{{ termsLabel }}</div>
+              <div class="max-h-[160px] overflow-y-auto whitespace-pre-line text-xs text-erp-subtle">{{ d.terms }}</div>
+            </div>
+          </article>
           </div>
         </div>
       </aside>
@@ -649,16 +646,6 @@ function add() {
   padding: 14px 18px 16px;
   overflow-y: auto;
 }
-.pk-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.pk-detail-pic {
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border-radius: 12px;
-}
 .pk-block {
   display: flex;
   flex-direction: column;
@@ -700,77 +687,72 @@ function add() {
   color: var(--erp-muted);
   text-align: center;
 }
-.pk-chosen-list {
+.pk-side-head {
   display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
+  justify-content: space-between;
   gap: 8px;
-  max-height: 42%;
-  padding: 12px 18px 14px;
-  background: var(--erp-card);
-  border-top: 1px solid var(--erp-border);
-  box-shadow: 0 -8px 16px -14px var(--mod-glow);
-}
-.pk-chosen-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  overflow-y: auto;
-}
-.pk-chosen-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 8px 6px 10px;
-  background: var(--erp-head-bg);
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-}
-.pk-chosen-row.on {
-  border-color: var(--mod-primary);
-}
-.pk-chosen-row.warn {
-  border-color: var(--attention-text);
-}
-.pk-chosen-name {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  color: var(--erp-text);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-}
-.pk-mini {
-  display: grid;
-  grid-template-columns: 24px 28px 24px;
-  align-items: center;
-  height: 26px;
-  overflow: hidden;
+  padding: 12px 18px 10px;
   font-size: 12px;
   font-weight: 700;
-  text-align: center;
+  letter-spacing: 0.02em;
+  color: var(--erp-subtle);
+  border-bottom: 1px solid var(--erp-border);
+}
+.pk-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+  cursor: pointer;
   background: var(--erp-card);
   border: 1px solid var(--erp-border);
-  border-radius: 7px;
+  border-radius: 14px;
 }
-.pk-mini button {
+.pk-detail.on {
+  border-color: var(--mod-primary);
+  box-shadow: 0 0 0 1px var(--mod-primary);
+}
+.pk-detail.warn {
+  border-color: var(--attention-text);
+}
+.pk-detail.looking {
+  border-style: dashed;
+}
+.pk-detail-top {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.pk-detail-pic {
+  flex-shrink: 0;
+  width: 96px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.pk-detail-pic .pk-ph span {
+  font-size: 24px;
+}
+.pk-remove {
   display: grid;
   place-items: center;
-  height: 100%;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  color: var(--erp-text);
+  color: var(--erp-muted);
   cursor: pointer;
-  background: transparent;
-  border: 0;
+  background: var(--erp-head-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 999px;
 }
-.pk-mini button:hover:not(:disabled) {
+.pk-remove:hover {
   color: var(--erp-on-dark);
   background: var(--mod-primary);
+  border-color: var(--mod-primary);
+}
+.pk-block.warn {
+  border-color: var(--attention-text);
 }
 @media (max-width: 900px) {
   .pk-body {
