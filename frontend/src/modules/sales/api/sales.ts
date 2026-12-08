@@ -1,6 +1,7 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
 import type {
+  ActivityItem,
   SalesTypeChip,
   SalesTypesData,
   SalesTypeColor,
@@ -378,6 +379,7 @@ export const salesTargetsApi = {
 /** S37 · Vouchers (phase 5). */
 export const salesVouchersApi = {
   list: (query: ListQuery) => api<ListResponse<VoucherRow> & { on: boolean; canManage: boolean }>('/sales/vouchers', { query }),
+  get: (id: string) => api<VoucherRow & { activity: ActivityItem[] }>(`/sales/vouchers/${id}`),
   create: (body: VoucherInput) => api<VoucherRow>('/sales/vouchers', { method: 'POST', body }),
   update: (id: string, body: VoucherInput) => api<VoucherRow>(`/sales/vouchers/${id}`, { method: 'PATCH', body }),
   end: (id: string, version: number) => api<VoucherRow>(`/sales/vouchers/${id}/end`, { method: 'POST', body: { version } }),

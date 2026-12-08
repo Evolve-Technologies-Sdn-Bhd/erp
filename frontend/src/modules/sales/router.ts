@@ -34,6 +34,7 @@ const ReceiptList = () => import('./views/ReceiptListView.vue')
 const ReceiptForm = () => import('./views/ReceiptFormView.vue')
 const SalesFlow = () => import('./views/SalesFlowView.vue')
 const Vouchers = () => import('./views/VouchersView.vue')
+const VoucherForm = () => import('./views/VoucherFormView.vue')
 const SalesTypes = () => import('./views/SalesTypesView.vue')
 const Targets = () => import('./views/TargetsView.vue')
 const DocumentTypes = () => import('./views/DocumentTypesView.vue')
@@ -110,6 +111,9 @@ const SCREENS: ScreenDef[] = [
   { code: 'S29', path: 'settings/credit-control', name: 'sales-credit-control', title: 'Credit Control', group: 'policies', item: 'credit-control', step: 9, mockup: 'Policies.html', component: CreditControl },
   { code: 'S34', path: 'settings/sales-flow', name: 'sales-flow', title: 'Sales Flow', group: 'policies', item: 'sales-flow', step: 9, mockup: 'FsPolicies.html', component: SalesFlow },
   { code: 'S37', path: 'settings/vouchers', name: 'sales-vouchers', title: 'Vouchers', group: 'promotions', item: 'vouchers', step: 10, mockup: '', component: Vouchers },
+  // One voucher or rebate on its own page (8 Dec 2026, the user's choice), like the other forms.
+  { code: 'S41', path: 'settings/vouchers/:id', name: 'sales-voucher', title: 'Voucher', group: 'promotions', item: 'vouchers', step: 10, mockup: '', parent: doc('Vouchers', '/sales/settings/vouchers?status=running'), component: VoucherForm },
+  { code: 'S42', path: 'settings/cash-rebates/:id', name: 'sales-cash-rebate', title: 'Cash rebate', group: 'promotions', item: 'cash-rebates', step: 10, mockup: '', parent: doc('Cash Rebates', '/sales/settings/cash-rebates?status=running'), component: VoucherForm },
   // Cash Rebates (3 Dec 2026, the client's design): the voucher page for rebates, which come off chosen packages.
   { code: 'S40', path: 'settings/cash-rebates', name: 'sales-cash-rebates', title: 'Cash Rebates', group: 'promotions', item: 'cash-rebates', step: 10, mockup: '', component: Vouchers },
   // Sales Types (1 Dec 2026): the company's own order tags.

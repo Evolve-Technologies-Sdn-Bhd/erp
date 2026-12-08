@@ -813,6 +813,7 @@ const INVOICE_PAID: Tour = {
 }
 
 const VOUCHERS = { code: 'S37' }
+const VOUCHER = { code: 'S41' }
 const support = (extra: Partial<TourStep> = {}) => be('ADMIN', 'support', 'person who keeps the vouchers', extra)
 
 const VOUCHER_LIST: Tour = {
@@ -841,10 +842,10 @@ const VOUCHER_LIST: Tour = {
 
     support({ row: 2 }),
     ...openPage('promotions', 'Promotions', 'vouchers', 'Vouchers', VOUCHERS),
-    { target: 'vc:add', page: VOUCHERS, wait: { kind: 'appear', selector: '[data-tour="vc:form"]' }, title: 'A new voucher', text: 'Click Add voucher.' },
+    { target: 'vc:add', page: VOUCHERS, wait: { kind: 'page', to: VOUCHER }, title: 'A new voucher', text: 'Click Add voucher.' },
     {
       target: 'vc:form',
-      page: VOUCHERS,
+      page: VOUCHER,
       wait: { kind: 'use' },
       title: 'A voucher for one order',
       text: 'Type these, then Next.',
@@ -856,7 +857,7 @@ const VOUCHER_LIST: Tour = {
       ],
       placement: 'left',
     },
-    { target: 'vc:save', page: VOUCHERS, wait: { kind: 'click' }, title: 'Add it', text: 'Click Add voucher.', placement: 'left' },
+    { target: 'vc:save', page: VOUCHER, wait: { kind: 'page', to: VOUCHERS }, title: 'Add it', text: 'Click Add voucher.', placement: 'bottom' },
     { target: 'list', page: VOUCHERS, title: 'It is running', text: 'Salespeople can pick it from now.', expect: '{newVoucher}, Running, 0 of 1 orders.', placement: 'top' },
 
     agent('hqAgent', { row: 3 }),
