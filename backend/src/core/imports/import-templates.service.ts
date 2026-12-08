@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { RequestContext } from '../../platform/context/request-context';
+import { MY_STATES } from '../../platform/address/address';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { ID_TYPES, TAX_MODES } from '../customers/customers.rules';
 import { TYPE_LABEL } from '../items/items.rules';
@@ -16,13 +17,13 @@ const ROWS = 2000;
 type ListName =
   | 'yesNo' | 'itemType' | 'itemGroups' | 'units' | 'taxCodes' | 'suppliers' | 'notifyTo' | 'classifications'
   | 'branches' | 'priceLists' | 'creditTerms' | 'customerCategories' | 'areas' | 'agents' | 'idTypes' | 'taxModes'
-  | 'currencies' | 'items' | 'packageCategories' | 'giftRules' | 'lineKinds';
+  | 'currencies' | 'items' | 'packageCategories' | 'giftRules' | 'lineKinds' | 'states';
 
 /** Which list each column of each kind picks from; a column without one is typed freely. */
 const COLUMN_LISTS: Record<ImportKind, Record<string, ListName>> = {
   customers: {
     branch: 'branches', priceList: 'priceLists', creditTerm: 'creditTerms', category: 'customerCategories', area: 'areas', agent: 'agents',
-    allBranches: 'yesNo', idType: 'idTypes', taxMode: 'taxModes',
+    allBranches: 'yesNo', idType: 'idTypes', taxMode: 'taxModes', state: 'states',
   },
   suppliers: { walkIn: 'yesNo', paymentTerm: 'creditTerms', currency: 'currencies', idType: 'idTypes' },
   items: {
@@ -43,7 +44,7 @@ const LIST_TITLES: Record<ListName, string> = {
   notifyTo: 'Warranty notify to', classifications: 'e-Invoice classifications', branches: 'Branches', priceLists: 'Price lists',
   creditTerms: 'Credit terms', customerCategories: 'Customer categories', areas: 'Areas', agents: 'Sales agents', idTypes: 'ID types',
   taxModes: 'Tax modes', currencies: 'Currencies', items: 'Items', packageCategories: 'Package categories', giftRules: 'Gift rules',
-  lineKinds: 'Line',
+  lineKinds: 'Line', states: 'States',
 };
 
 /**
@@ -146,6 +147,7 @@ export class ImportTemplatesService {
     await add('areas', async () => (await this.prisma.mdmArea.findMany({ where, orderBy: { name: 'asc' } })).map((a) => a.name));
     await add('agents', async () => (await this.masterData.listUsers(tenantId)).filter((u) => u.isActive && u.roles.includes('SALES_AGENT')).map((u) => u.code));
     await add('idTypes', () => [...ID_TYPES]);
+    await add('states', () => [...MY_STATES]);
     await add('taxModes', () => TAX_MODES.map((m) => m.charAt(0) + m.slice(1).toLowerCase()));
     await add('currencies', () => [...CURRENCIES]);
     await add('items', async () => (await this.prisma.mdmItem.findMany({ where: { tenantId, status: 'ACTIVE' }, orderBy: { code: 'asc' }, select: { code: true } })).map((i) => i.code));

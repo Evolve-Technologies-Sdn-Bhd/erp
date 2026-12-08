@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MdmCustomer } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../../master-data/master-data.port';
 import type { RequestContext } from '../../../platform/context/request-context';
+import { normalPostcode, stateName } from '../../../platform/address/address';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { CORE_DOC_TYPE } from '../../core.constants';
 import { CORE_PERMISSIONS as P } from '../../core.permissions';
@@ -32,6 +33,8 @@ function requestOf(c: MdmCustomer): Record<string, unknown> {
     serviceTaxNo: c.serviceTaxNo,
     einvoiceEmail: c.einvoiceEmail,
     taxMode: c.taxMode,
+    postcode: c.postcode,
+    state: c.state,
     creditTermDays: c.creditTermDays,
     creditLimit: c.creditLimit?.toFixed(2) ?? null,
     overdueLimit: c.overdueLimit?.toFixed(2) ?? null,
@@ -130,6 +133,17 @@ export class CustomerImporter implements Importer {
       text('billingAddress', 'billingAddress');
       text('deliveryAddress', 'deliveryAddress');
       text('taxMode', 'taxMode', (s) => s.toUpperCase());
+      // Postcode and state (8 Dec 2026): "5000" gets its leading zero back; a state is named as the list names it.
+      if (v('postcode')) {
+        const postcode = normalPostcode(v('postcode'));
+        if (postcode) plain.postcode = postcode;
+        else errors.push(`Postcode ${v('postcode')} is not 5 digits.`);
+      }
+      if (v('state')) {
+        const state = stateName(v('state'));
+        if (state) plain.state = state;
+        else errors.push(`State ${v('state')} is not a Malaysian state.`);
+      }
 
       const display = {
         code: before?.code ?? kept ?? '',

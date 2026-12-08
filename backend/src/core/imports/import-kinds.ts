@@ -51,6 +51,9 @@ export const IMPORT_KIND_DEFINITIONS: Record<ImportKind, KindDefinition> = {
       ...party([
         { key: 'billingAddress', header: 'Billing address' },
         { key: 'deliveryAddress', header: 'Delivery address' },
+        // Postcode and state (8 Dec 2026): with Core's postcode list a postcode also fills in the state and the area.
+        { key: 'postcode', header: 'Postcode', aliases: ['Postal code'] },
+        { key: 'state', header: 'State' },
         { key: 'taxMode', header: 'Tax mode' },
       ]),
     ],
