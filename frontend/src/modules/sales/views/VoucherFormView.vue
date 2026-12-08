@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
-import { Lock } from '@lucide/vue'
+import { Lock, Search } from '@lucide/vue'
 import { ApiError } from '@/api/http'
 import ActivityList from '@/components/erp/ActivityList.vue'
 import FormField from '@/components/erp/FormField.vue'
@@ -52,8 +52,11 @@ const form = reactive({
 /** What the limits pick from: areas with a short code, branches, and the packages running today. */
 const areaChoices = ref<{ name: string; code: string }[]>([])
 const branchChoices = ref<{ code: string; name: string }[]>([])
-const packageChoices = ref<{ code: string; name: string }[]>([])
-const packageToAdd = ref('')
+const packageChoices = ref<{ code: string; name: string; category: string | null; price: string }[]>([])
+/** The package chooser: search, a category, and only the ticked ones. */
+const pkgSearch = ref('')
+const pkgCategory = ref('')
+const pkgPickedOnly = ref(false)
 
 const canManage = computed(() => can('sales.voucher.manage'))
 const allowed = (a: 'edit' | 'end' | 'delete') => Boolean(voucher.value?.allowedActions.includes(a))
@@ -82,7 +85,7 @@ onMounted(async () => {
     ])
     areaChoices.value = a.items
     branchChoices.value = b.items
-    packageChoices.value = p.items.map((x) => ({ code: x.code, name: x.name }))
+    packageChoices.value = p.items.map((x) => ({ code: x.code, name: x.name, category: x.category, price: x.price }))
     voucher.value = v
     fill(v)
     setCrumb(v?.voucherNo ?? (isRebate.value ? 'New cash rebate' : 'New voucher'))
@@ -92,11 +95,41 @@ onMounted(async () => {
 })
 
 const toggle = (listOf: string[], code: string, on: boolean) => (on ? [...new Set([...listOf, code])] : listOf.filter((c) => c !== code))
-function addPackage() {
-  if (packageToAdd.value) form.packageCodes = [...new Set([...form.packageCodes, packageToAdd.value])]
-  packageToAdd.value = ''
+
+/** Every package the chooser shows: those running today, then any already named that no longer runs. */
+const allPackages = computed(() => {
+  const running = packageChoices.value.map((p) => ({ ...p, running: true }))
+  const gone = form.packageCodes.filter((c) => !packageChoices.value.some((p) => p.code === c)).map((code) => ({ code, name: '', category: null, price: '', running: false }))
+  return [...gone, ...running]
+})
+const categories = computed(() => {
+  const counts = new Map<string, number>()
+  for (const p of packageChoices.value) counts.set(p.category ?? 'Other', (counts.get(p.category ?? 'Other') ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count, picked: packageChoices.value.filter((p) => (p.category ?? 'Other') === name && form.packageCodes.includes(p.code)).length }))
+})
+const shownPackages = computed(() => {
+  const words = pkgSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return allPackages.value.filter((p) => {
+    if (pkgPickedOnly.value && !form.packageCodes.includes(p.code)) return false
+    if (pkgCategory.value && (p.category ?? 'Other') !== pkgCategory.value) return false
+    const text = `${p.code} ${p.name} ${p.category ?? ''}`.toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+})
+const allShownPicked = computed(() => shownPackages.value.length > 0 && shownPackages.value.every((p) => form.packageCodes.includes(p.code)))
+function pickShown(on: boolean) {
+  const codes = shownPackages.value.map((p) => p.code)
+  form.packageCodes = on ? [...new Set([...form.packageCodes, ...codes])] : form.packageCodes.filter((c) => !codes.includes(c))
 }
-const packageName = (code: string) => packageChoices.value.find((p) => p.code === code)?.name ?? ''
+/** The price after the amount comes off, in sen, so no float maths; null when it cannot be worked out. */
+function afterAmount(price: string): { text: string; bad: boolean } | null {
+  const toSen = (s: string) => (/^\d+(\.\d{1,2})?$/.test(s.trim()) ? Math.round(Number(s.trim()) * 100) : null)
+  const p = toSen(price)
+  const a = toSen(form.amount)
+  if (p === null || a === null || a === 0) return null
+  const left = p - a
+  return { text: left > 0 ? formatRm((left / 100).toFixed(2)) : 'RM 0.00', bad: left <= 0 }
+}
 
 /** The summary at the side, as typed. */
 const appliesText = computed(() => {
@@ -165,7 +198,7 @@ function remove() {
   <template v-else>
     <PageHeader
       :title="isNew ? (isRebate ? 'New cash rebate' : 'New voucher') : `${isRebate ? 'Cash rebate' : 'Voucher'} ${voucher?.voucherNo ?? ''}`"
-      :subtitle="isNew ? 'Salespeople pick it on the order; the amount is never typed. The number cannot change after saving.' : (voucher?.description ?? '')"
+      :subtitle="isNew ? 'Salespeople pick it on the order; the amount is never typed. The ' + (isRebate ? 'code' : 'number') + ' cannot change after saving.' : (voucher?.description ?? '')"
       document
     >
       <template #chip>
@@ -229,23 +262,62 @@ function remove() {
         <!-- Where it applies -->
         <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
           <h2 class="m-0 text-[15px] font-bold">Where it applies</h2>
-          <FormField :label="isRebate ? 'Eligible packages' : 'Only with these packages (optional)'" :error="errors.packageCodes" for="vc-pkg">
-            <div class="flex flex-col gap-2">
-              <div v-if="form.packageCodes.length" class="flex flex-wrap gap-1.5">
-                <span v-for="p in form.packageCodes" :key="p" class="inline-flex items-center gap-1 rounded-full bg-mod-light px-2.5 py-0.5 text-xs font-semibold text-mod-accent" :title="packageName(p)">
-                  {{ p }}<button v-if="editable" type="button" class="border-0 bg-transparent p-0 text-mod-accent" :aria-label="`Remove ${p}`" @click="form.packageCodes = form.packageCodes.filter((c) => c !== p)">×</button>
-                </span>
-              </div>
-              <div v-if="editable" class="flex max-w-[560px] gap-2">
-                <select id="vc-pkg" v-model="packageToAdd" class="erp-input" :aria-invalid="Boolean(errors.packageCodes)">
-                  <option value="">{{ packageChoices.length ? 'Pick a package' : 'No package is running' }}</option>
-                  <option v-for="p in packageChoices.filter((x) => !form.packageCodes.includes(x.code))" :key="p.code" :value="p.code">{{ p.code }} · {{ p.name }}</option>
-                </select>
-                <button type="button" class="erp-btn erp-btn-secondary" :disabled="!packageToAdd" @click="addPackage">Add</button>
-              </div>
-              <span class="text-xs text-erp-muted">{{ form.packageCodes.length ? 'It comes off these packages, once per set.' : 'Empty: any order, off the whole order.' }}</span>
+          <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <label for="vc-pkg" class="text-xs font-medium text-erp-muted">{{ isRebate ? 'Eligible packages' : 'Only with these packages (optional)' }}</label>
+              <span class="text-xs" :class="form.packageCodes.length ? 'font-semibold text-mod-accent' : 'text-erp-muted'">
+                {{ form.packageCodes.length ? `${form.packageCodes.length} of ${packageChoices.length} packages picked` : isRebate ? 'Pick at least one package' : 'None picked: any order, off the whole order' }}
+                <button v-if="editable && form.packageCodes.length" type="button" class="ml-2 border-0 bg-transparent p-0 text-xs text-erp-muted underline" @click="form.packageCodes = []">Clear</button>
+              </span>
             </div>
-          </FormField>
+
+            <div class="pkc" :class="{ 'pkc-error': errors.packageCodes }">
+              <!-- Find -->
+              <div class="flex flex-wrap items-center gap-2 border-b border-erp-border px-3 py-2.5">
+                <div class="relative min-w-55 flex-1">
+                  <Search :size="14" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-erp-muted" aria-hidden="true" />
+                  <input id="vc-pkg" v-model="pkgSearch" class="erp-input pl-8" placeholder="Search package code, name or category" :aria-invalid="Boolean(errors.packageCodes)" />
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input v-model="pkgPickedOnly" type="checkbox" /> Picked only</label>
+              </div>
+              <div v-if="categories.length > 1" class="flex flex-wrap gap-1.5 border-b border-erp-border px-3 py-2">
+                <button type="button" class="pkc-chip" :class="{ on: !pkgCategory }" @click="pkgCategory = ''">All <span>{{ packageChoices.length }}</span></button>
+                <button v-for="c in categories" :key="c.name" type="button" class="pkc-chip" :class="{ on: pkgCategory === c.name }" @click="pkgCategory = c.name">
+                  {{ c.name }} <span>{{ c.picked ? `${c.picked}/${c.count}` : c.count }}</span>
+                </button>
+              </div>
+
+              <!-- The packages -->
+              <div class="pkc-head">
+                <label class="inline-flex items-center gap-2">
+                  <input type="checkbox" :disabled="!editable || !shownPackages.length" :checked="allShownPicked" :aria-label="allShownPicked ? 'Untick every package shown' : 'Tick every package shown'" @change="pickShown(($event.target as HTMLInputElement).checked)" />
+                  Package
+                </label>
+                <span>Category</span>
+                <span class="text-right">Price</span>
+                <span class="text-right">{{ isRebate ? 'After rebate' : 'After voucher' }}</span>
+              </div>
+              <div class="max-h-90 overflow-y-auto">
+                <label v-for="p in shownPackages" :key="p.code" class="pkc-row" :class="{ picked: form.packageCodes.includes(p.code) }">
+                  <span class="flex min-w-0 items-center gap-2">
+                    <input type="checkbox" :disabled="!editable" :checked="form.packageCodes.includes(p.code)" @change="form.packageCodes = toggle(form.packageCodes, p.code, ($event.target as HTMLInputElement).checked)" />
+                    <span class="min-w-0">
+                      <span class="block truncate font-semibold">{{ p.code }}</span>
+                      <span class="block truncate text-xs text-erp-muted">{{ p.running ? p.name : 'Not running today' }}</span>
+                    </span>
+                  </span>
+                  <span class="truncate text-xs text-erp-subtle">{{ p.category ?? '—' }}</span>
+                  <span class="erp-num text-right">{{ p.price ? formatRm(p.price) : '—' }}</span>
+                  <span class="erp-num text-right" :class="afterAmount(p.price)?.bad ? 'font-semibold text-note-error-text' : 'text-erp-subtle'" :title="afterAmount(p.price)?.bad ? 'The amount is the whole price or more' : undefined">{{ afterAmount(p.price)?.text ?? '—' }}</span>
+                </label>
+                <div v-if="!shownPackages.length" class="px-3 py-6 text-center text-[13px] text-erp-muted">
+                  {{ !packageChoices.length ? 'No package is running today.' : pkgPickedOnly && !form.packageCodes.length ? 'Nothing picked yet.' : 'No package matches.' }}
+                </div>
+              </div>
+            </div>
+            <span v-if="errors.packageCodes" class="text-xs text-note-error-text">{{ errors.packageCodes }}</span>
+            <span class="text-xs text-erp-muted">{{ form.packageCodes.length ? 'It comes off these packages, once per set, before tax.' : 'Empty: any order, off the whole order.' }}</span>
+          </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-2 rounded-lg border border-erp-border px-3 py-2.5">
@@ -303,5 +375,68 @@ function remove() {
   background: var(--erp-head-bg);
   border-color: var(--erp-border);
   opacity: 1;
+}
+.pkc {
+  border: 1px solid var(--erp-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pkc-error {
+  border-color: var(--chip-cancelled-text);
+}
+.pkc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--erp-border);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--erp-subtle);
+  cursor: pointer;
+}
+.pkc-chip span {
+  font-size: 11px;
+  color: var(--erp-muted);
+}
+.pkc-chip.on {
+  border-color: var(--mod-light-border);
+  background: var(--mod-light);
+  color: var(--mod-primary);
+  font-weight: 600;
+}
+.pkc-chip.on span {
+  color: var(--mod-primary);
+}
+.pkc-head,
+.pkc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 110px 110px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.pkc-head {
+  background: var(--erp-head-bg);
+  border-bottom: 1px solid var(--erp-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--erp-muted);
+}
+.pkc-row {
+  border-bottom: 1px solid var(--erp-border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pkc-row:last-child {
+  border-bottom: 0;
+}
+.pkc-row:hover {
+  background: var(--erp-head-bg);
+}
+.pkc-row.picked {
+  background: var(--mod-light);
 }
 </style>
