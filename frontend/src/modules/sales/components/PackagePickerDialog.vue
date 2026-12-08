@@ -214,6 +214,7 @@ function add() {
 
       <!-- Right: the package looked at, and what is chosen -->
       <aside class="pk-side">
+        <div class="pk-side-top">
         <div v-if="pkg" data-tour="pk:chosen" class="pk-detail">
           <div class="pk-detail-pic">
             <AuthImage v-if="pkg.pictureUrl" :src="pkg.pictureUrl" :alt="pkg.name" />
@@ -290,12 +291,30 @@ function add() {
           <p class="m-0 text-xs text-erp-muted">Tap a card to see what it includes, choose its gifts and read its {{ termsLabel.toLowerCase() }}. Press + to add sets.</p>
         </div>
 
-        <div v-if="picks.length" class="pk-chosen-list">
-          <div class="pk-block-h">On this order</div>
-          <button v-for="p in picks" :key="p.code" type="button" class="pk-chosen-row" :class="{ warn: giftMissing(p) }" @click="chosen = p.code">
-            <span class="min-w-0 truncate">{{ count(p) }} × {{ p.name }}</span>
-            <span class="shrink-0 font-semibold">RM {{ formatMoney((Number(p.price) * count(p)).toFixed(2)) }}</span>
-          </button>
+        </div>
+
+        <!-- Always in view (8 Dec 2026): what is chosen so far, under the package looked at. -->
+        <div class="pk-chosen-list">
+          <div class="pk-block-h flex justify-between">
+            <span>On this order</span>
+            <span v-if="picks.length" class="text-erp-muted">{{ picks.length }} package{{ picks.length === 1 ? '' : 's' }} · {{ sets }} set{{ sets === 1 ? '' : 's' }}</span>
+          </div>
+          <p v-if="!picks.length" class="m-0 text-xs text-erp-muted">Nothing yet. Press + on a package to add it.</p>
+          <div v-else class="pk-chosen-rows">
+            <div v-for="p in picks" :key="p.code" class="pk-chosen-row" :class="{ on: chosen === p.code, warn: giftMissing(p) }">
+              <button type="button" class="pk-chosen-name" :title="p.name" @click="chosen = p.code">
+                <span class="block truncate font-semibold">{{ p.name }}</span>
+                <span class="block text-[11px]" :class="giftMissing(p) ? 'text-attention' : 'text-erp-muted'">
+                  {{ giftMissing(p) ? `Pick the free gift${toChoose(p) > 1 ? 's' : ''}` : `RM ${formatMoney((Number(p.price) * count(p)).toFixed(2))}` }}
+                </span>
+              </button>
+              <div class="pk-mini" role="group" :aria-label="`Sets of ${p.code}`">
+                <button type="button" :aria-label="`One set less of ${p.code}`" @click="setCount(p, count(p) - 1)"><Minus :size="12" aria-hidden="true" /></button>
+                <span>{{ count(p) }}</span>
+                <button type="button" :disabled="count(p) >= MAX_SETS" :aria-label="`One set more of ${p.code}`" @click="plus(p)"><Plus :size="12" aria-hidden="true" /></button>
+              </div>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
@@ -620,11 +639,15 @@ function add() {
 .pk-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 18px 16px;
-  overflow-y: auto;
+  min-height: 0;
   background: var(--erp-head-bg);
   border-left: 1px solid var(--erp-border);
+}
+.pk-side-top {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px 16px;
+  overflow-y: auto;
 }
 .pk-detail {
   display: flex;
@@ -680,27 +703,74 @@ function add() {
 .pk-chosen-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  max-height: 42%;
+  padding: 12px 18px 14px;
+  background: var(--erp-card);
+  border-top: 1px solid var(--erp-border);
+  box-shadow: 0 -8px 16px -14px var(--mod-glow);
+}
+.pk-chosen-rows {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  padding-top: 10px;
-  margin-top: auto;
-  border-top: 1px dashed var(--erp-border);
+  min-height: 0;
+  overflow-y: auto;
 }
 .pk-chosen-row {
   display: flex;
-  justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  align-items: center;
+  padding: 6px 8px 6px 10px;
+  background: var(--erp-head-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+}
+.pk-chosen-row.on {
+  border-color: var(--mod-primary);
+}
+.pk-chosen-row.warn {
+  border-color: var(--attention-text);
+}
+.pk-chosen-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
   font: inherit;
   font-size: 13px;
   color: var(--erp-text);
   text-align: left;
   cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.pk-mini {
+  display: grid;
+  grid-template-columns: 24px 28px 24px;
+  align-items: center;
+  height: 26px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
   background: var(--erp-card);
   border: 1px solid var(--erp-border);
-  border-radius: 8px;
+  border-radius: 7px;
 }
-.pk-chosen-row.warn {
-  border-color: var(--attention-text);
+.pk-mini button {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0;
+  color: var(--erp-text);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.pk-mini button:hover:not(:disabled) {
+  color: var(--erp-on-dark);
+  background: var(--mod-primary);
 }
 @media (max-width: 900px) {
   .pk-body {
@@ -711,6 +781,9 @@ function add() {
   .pk-side {
     border-top: 1px solid var(--erp-border);
     border-left: 0;
+  }
+  .pk-side-top {
+    overflow: visible;
   }
 }
 </style>
