@@ -23,6 +23,40 @@ export class PaidOrdersQuery {
     private readonly payable: OrderPayable,
   ) {}
 
+  /**
+   * Only the month's fully paid count and totals, as `report` counts them, for the Sales home on the phone. It looks
+   * only at orders with a receipt verified that month (an order is fully paid on the day its last receipt is verified),
+   * never at every order (8 Dec 2026: tens of thousands of orders brought over from an old system).
+   */
+  async paidInMonth(ctx: RequestContext, filter: { period: string; branch?: string; agent?: string }) {
+    const tenantId = ctx.tenantId;
+    const { from, to } = monthRange(filter.period);
+    // The month in the business timezone (UTC+8), as dayVerified counts it.
+    const start = new Date(new Date(`${from}T00:00:00.000Z`).getTime() - 8 * 3_600_000);
+    const end = new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 16 * 3_600_000);
+    const inMonth = await this.prisma.salReceipt.findMany({ where: { tenantId, status: 'VERIFIED', verifiedAt: { gte: start, lt: end } }, select: { salesOrderId: true } });
+    const ids = [...new Set(inMonth.map((r) => r.salesOrderId))];
+    const none = { count: 0, beforeTax: toMoney(dec(0)), total: toMoney(dec(0)) };
+    if (!ids.length) return none;
+    const orders = await this.prisma.salSalesOrder.findMany({
+      where: { tenantId, id: { in: ids }, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }) },
+      select: { id: true, subtotal: true, discountTotal: true, voucherTotal: true, total: true },
+    });
+    if (!orders.length) return none;
+    const [receipts, payable] = await Promise.all([
+      this.prisma.salReceipt.findMany({ where: { tenantId, status: 'VERIFIED', salesOrderId: { in: orders.map((o) => o.id) } }, select: { salesOrderId: true, amount: true, verifiedAt: true } }),
+      this.payable.of(tenantId, orders.map((o) => ({ id: o.id, total: o.total, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal) }))),
+    ]);
+    let count = 0, beforeTax = dec(0), total = dec(0);
+    for (const o of orders) {
+      const got = receipts.filter((r) => r.salesOrderId === o.id && r.verifiedAt).map((r) => ({ amount: r.amount, verifiedOn: dayVerified(r.verifiedAt!) }));
+      const owed = payable.get(o.id) ?? { total: o.total, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal) };
+      const paid = paidOn(owed.total, got);
+      if (paid && paid >= from && paid <= to) { count++; beforeTax = beforeTax.add(owed.beforeTax); total = total.add(owed.total); }
+    }
+    return { count, beforeTax: toMoney(beforeTax), total: toMoney(total) };
+  }
+
   async report(ctx: RequestContext, filter: OrderReportFilter) {
     const tenantId = ctx.tenantId;
     const period = filter.period ?? this.clock.today().slice(0, 7);

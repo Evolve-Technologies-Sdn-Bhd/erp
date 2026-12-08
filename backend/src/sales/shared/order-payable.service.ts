@@ -15,11 +15,16 @@ export class OrderPayable {
   async of(tenantId: string, orders: { id: string; total: Prisma.Decimal | string; beforeTax?: Prisma.Decimal | string }[], db: Pick<Tx, 'salSalesOrderLine'> = this.prisma) {
     const out = new Map<string, ReturnType<typeof payableOf>>();
     if (!orders.length) return out;
+    // Few lines are ever cancelled: for many orders (a report, a list's payment filter) read the company's cancelled lines
+    // instead of naming tens of thousands of orders in one query (8 Dec 2026, after old orders were brought over).
+    const many = orders.length > 500;
     const lines = await db.salSalesOrderLine.findMany({
-      where: { tenantId, salesOrderId: { in: orders.map((o) => o.id) }, cancelledQty: { gt: 0 } },
+      where: { tenantId, ...(many ? {} : { salesOrderId: { in: orders.map((o) => o.id) } }), cancelledQty: { gt: 0 } },
       select: { salesOrderId: true, orderedQty: true, cancelledQty: true, amount: true, taxAmount: true },
     });
-    for (const o of orders) out.set(o.id, payableOf(o, lines.filter((l) => l.salesOrderId === o.id)));
+    const byOrder = new Map<string, typeof lines>();
+    for (const l of lines) byOrder.set(l.salesOrderId, [...(byOrder.get(l.salesOrderId) ?? []), l]);
+    for (const o of orders) out.set(o.id, payableOf(o, byOrder.get(o.id) ?? []));
     return out;
   }
 

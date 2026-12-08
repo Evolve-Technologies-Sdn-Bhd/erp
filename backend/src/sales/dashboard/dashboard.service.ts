@@ -31,14 +31,26 @@ export class SalesDashboardService {
     const tenantId = ctx.tenantId;
     const today = this.clock.today();
 
-    const [orders, deliveries, waiting, open] = await Promise.all([
-      this.prisma.salSalesOrder.findMany({ where: { tenantId, revision: 0 }, include: { lines: true } }),
+    // Only the orders each card needs, never every order with its lines (8 Dec 2026: tens of thousands of orders
+    // brought over from an old system ran the server out of memory).
+    // Orders with something delivered and not invoiced yet: found from their lines first.
+    const toBillIds = [
+      ...new Set(
+        (
+          await this.prisma.salSalesOrderLine.findMany({
+            where: { tenantId, deliveredQty: { gt: this.prisma.salSalesOrderLine.fields.invoicedQty } },
+            select: { salesOrderId: true },
+          })
+        ).map((l) => l.salesOrderId),
+      ),
+    ];
+    const [openOrders, orders, deliveries, waiting, open] = await Promise.all([
+      this.prisma.salSalesOrder.findMany({ where: { tenantId, revision: 0, status: { in: [...OPEN_ORDER_STATUSES] } }, select: { status: true, total: true } }),
+      toBillIds.length ? this.prisma.salSalesOrder.findMany({ where: { tenantId, revision: 0, id: { in: toBillIds } }, include: { lines: true } }) : Promise.resolve([]),
       this.prisma.salDelivery.findMany({ where: { tenantId, status: 'CONFIRMED' }, select: { salesOrderId: true, docDate: true } }),
       this.waitingForMe(ctx),
       this.receivables.openInvoices(tenantId, today),
     ]);
-
-    const openOrders = orders.filter((o) => (OPEN_ORDER_STATUSES as readonly string[]).includes(o.status));
 
     // Delivered, not yet invoiced: value of the delivered quantity still to bill, including tax.
     const toBill = orders

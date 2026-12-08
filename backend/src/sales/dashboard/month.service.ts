@@ -37,7 +37,7 @@ export class SalesMonthService {
         _count: { _all: true },
         _sum: { total: true },
       }),
-      this.paidOrders.report(ctx, { period: month, ...(isAgent ? { agent: ctx.user.code } : { branch: ctx.branchCode }) }),
+      this.paidOrders.paidInMonth(ctx, { period: month, ...(isAgent ? { agent: ctx.user.code } : { branch: ctx.branchCode }) }),
       this.targets.forPerson(ctx.tenantId, month, ctx.branchCode, isAgent ? ctx.user.code : null),
     ]);
     const orderedTotal = ordered._sum.total ?? dec(0);
@@ -50,11 +50,11 @@ export class SalesMonthService {
       scope: isAgent ? 'MINE' : 'BRANCH',
       branchCode: ctx.branchCode,
       ordered: { count: ordered._count._all, total: toMoney(orderedTotal) },
-      paid: { count: paid.kpis.paid.count, total: paid.kpis.paid.total, beforeTax: paid.kpis.paid.beforeTax },
+      paid: { count: paid.count, total: paid.total, beforeTax: paid.beforeTax },
       target: {
         amount: goal == null ? null : toMoney(goal),
         orderedPct: pctOf(orderedTotal, goal),
-        paidPct: pctOf(paid.kpis.paid.total, goal),
+        paidPct: pctOf(paid.total, goal),
         /** The branch's own target, for a salesperson to see the whole. */
         branch: target.branch == null ? null : toMoney(target.branch),
       },
