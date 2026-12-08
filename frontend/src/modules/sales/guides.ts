@@ -841,6 +841,7 @@ const VOUCHER_LIST: Tour = {
 
     support({ row: 2 }),
     ...openPage('promotions', 'Promotions', 'vouchers', 'Vouchers', VOUCHERS),
+    { target: 'vc:add', page: VOUCHERS, wait: { kind: 'appear', selector: '[data-tour="vc:form"]' }, title: 'A new voucher', text: 'Click Add voucher.' },
     {
       target: 'vc:form',
       page: VOUCHERS,
