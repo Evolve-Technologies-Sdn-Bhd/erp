@@ -75,19 +75,19 @@ function back() {
   <!-- After set-up: the recovery codes, once -->
   <AuthShell v-if="codes.length" width="wide">
     <div>
-      <h1 class="m-0 text-xl font-bold">Two-factor is on</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">Two-factor is on</h1>
       <p class="mt-1 mb-0 text-[13px] leading-relaxed text-erp-muted">
         Keep these recovery codes somewhere safe. Each one signs you in once if you lose your phone. They are not shown again.
       </p>
     </div>
     <RecoveryCodes :codes="codes" :name="session.user.value?.code ?? 'zora'" />
-    <button type="button" class="erp-btn erp-btn-primary h-9 justify-center" @click="done">I have kept them · continue</button>
+    <button type="button" class="erp-btn erp-btn-primary w-full justify-center" @click="done">I have kept them · continue</button>
   </AuthShell>
 
   <!-- Set-up -->
   <AuthShell v-else-if="pending?.stage === 'setup' && pending.setup" width="wide">
     <div>
-      <h1 class="m-0 text-xl font-bold">Set up two-factor sign-in</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">Set up two-factor sign-in</h1>
       <p class="mt-1 mb-0 text-[13px] leading-snug text-erp-muted">{{ pending.reason }}</p>
     </div>
     <NoticeBanner v-if="pending.demoBypassCode" kind="warning">
@@ -111,7 +111,7 @@ function back() {
       <FormField :label="pending.demoBypassCode ? 'Code from the app, or demo code' : 'Code from the app'" for="code">
         <input id="code" v-model="code" class="erp-input font-mono tracking-[0.3em]" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus />
       </FormField>
-      <button type="submit" class="erp-btn erp-btn-primary h-9 justify-center" :disabled="busy || !code.trim()">{{ busy ? 'Checking…' : 'Turn on two-factor' }}</button>
+      <button type="submit" class="erp-btn erp-btn-primary w-full justify-center" :disabled="busy || !code.trim()">{{ busy ? 'Checking…' : 'Turn on two-factor' }}</button>
     </form>
     <p class="m-0 text-xs leading-relaxed text-erp-muted">
       Next you get 8 recovery codes. Keep them safe: each one signs you in once if you lose your phone. The Administrator can also reset your two-factor.
@@ -121,7 +121,7 @@ function back() {
   <!-- The code at each sign-in -->
   <AuthShell v-else-if="pending">
     <div>
-      <h1 class="m-0 text-xl font-bold">Two-factor sign-in</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">Two-factor sign-in</h1>
       <p class="mt-1 mb-0 text-[13px] text-erp-muted">
         {{ useRecovery ? 'Type one of your recovery codes. Each one works once.' : 'Type the 6-digit code your authenticator app shows for Zora Pro ERP.' }}
       </p>
@@ -137,7 +137,7 @@ function back() {
       <FormField v-else label="Recovery code" for="recovery">
         <input id="recovery" v-model="code" class="erp-input font-mono uppercase tracking-wider" autocomplete="off" maxlength="12" placeholder="ABCD-EFGH" autofocus />
       </FormField>
-      <button type="submit" class="erp-btn erp-btn-primary h-9 justify-center" :disabled="busy || !code.trim()">{{ busy ? 'Checking…' : 'Sign in' }}</button>
+      <button type="submit" class="erp-btn erp-btn-primary w-full justify-center" :disabled="busy || !code.trim()">{{ busy ? 'Checking…' : 'Sign in' }}</button>
     </form>
     <div class="flex items-center justify-between gap-3 text-[13px]">
       <button type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold" @click="(useRecovery = !useRecovery), (code = ''), (problem = '')">

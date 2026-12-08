@@ -60,23 +60,23 @@ async function submit() {
     <p v-if="loading" class="m-0 text-[13px] text-erp-muted">Checking the link…</p>
 
     <template v-else-if="gone">
-      <h1 class="m-0 text-xl font-bold">Password link</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">Password link</h1>
       <NoticeBanner kind="warning">{{ gone }}</NoticeBanner>
-      <RouterLink to="/sign-in/forgot" class="erp-btn erp-btn-primary h-9 justify-center">Ask for a new link</RouterLink>
+      <RouterLink to="/sign-in/forgot" class="erp-btn erp-btn-primary w-full justify-center">Ask for a new link</RouterLink>
       <RouterLink to="/sign-in" class="erp-link text-[13px] font-semibold">‹ Back to sign in</RouterLink>
     </template>
 
     <template v-else-if="done">
-      <h1 class="m-0 text-xl font-bold">{{ isSet ? 'Your password is set' : 'Your password is changed' }}</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">{{ isSet ? 'Your password is set' : 'Your password is changed' }}</h1>
       <p class="m-0 text-[13px] leading-relaxed text-erp-muted">
         Sign in with {{ link?.user.email }} or {{ link?.user.code }} and your new password.{{ isSet ? '' : ' Every device that was signed in has been signed out.' }}
       </p>
-      <RouterLink to="/sign-in" class="erp-btn erp-btn-primary h-9 justify-center">Sign in</RouterLink>
+      <RouterLink to="/sign-in" class="erp-btn erp-btn-primary w-full justify-center">Sign in</RouterLink>
     </template>
 
     <template v-else-if="link">
       <div>
-        <h1 class="m-0 text-xl font-bold">{{ isSet ? 'Set your password' : 'Reset your password' }}</h1>
+        <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">{{ isSet ? 'Set your password' : 'Reset your password' }}</h1>
         <p class="mt-1 mb-0 text-[13px] text-erp-muted">{{ link.user.name }} · {{ link.user.email }}</p>
       </div>
       <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
@@ -89,7 +89,7 @@ async function submit() {
           <input id="again" v-model="form.again" type="password" class="erp-input" autocomplete="new-password" maxlength="200" />
         </FormField>
         <span class="text-xs text-erp-muted">{{ hint }}</span>
-        <button type="submit" class="erp-btn erp-btn-primary h-9 justify-center" :disabled="busy || !form.password || !form.again">
+        <button type="submit" class="erp-btn erp-btn-primary w-full justify-center" :disabled="busy || !form.password || !form.again">
           {{ busy ? 'Saving…' : isSet ? 'Set password' : 'Reset password' }}
         </button>
       </form>

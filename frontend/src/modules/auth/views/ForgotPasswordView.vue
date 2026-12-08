@@ -32,7 +32,7 @@ async function submit() {
 <template>
   <AuthShell>
     <div>
-      <h1 class="m-0 text-xl font-bold">Forgot password</h1>
+      <h1 class="erp-display m-0 text-[26px] font-semibold tracking-tight">Forgot password</h1>
       <p class="mt-1 mb-0 text-[13px] text-erp-muted"><template v-if="tenantName">{{ tenantName }} · </template>Zora Pro ERP</p>
     </div>
     <template v-if="sent">
@@ -48,7 +48,7 @@ async function submit() {
       <FormField label="Email or user code" for="identifier">
         <input id="identifier" v-model="identifier" class="erp-input" autocomplete="username" autofocus maxlength="150" />
       </FormField>
-      <button type="submit" class="erp-btn erp-btn-primary h-9 justify-center" :disabled="busy || !identifier.trim()">{{ busy ? 'Sending…' : 'Send reset link' }}</button>
+      <button type="submit" class="erp-btn erp-btn-primary w-full justify-center" :disabled="busy || !identifier.trim()">{{ busy ? 'Sending…' : 'Send reset link' }}</button>
     </form>
     <RouterLink to="/sign-in" class="erp-link text-[13px] font-semibold">‹ Back to sign in</RouterLink>
   </AuthShell>
