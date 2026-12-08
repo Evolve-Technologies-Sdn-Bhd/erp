@@ -114,7 +114,15 @@ function remove(v: VoucherRow) {
         <Column header="Off (RM)" class="erp-col-num"><template #body="{ data }: { data: VoucherRow }"><MoneyText :value="data.amount" /></template></Column>
         <Column header="From"><template #body="{ data }: { data: VoucherRow }"><span class="whitespace-nowrap">{{ formatDate(data.validFrom) }}</span></template></Column>
         <Column header="Until"><template #body="{ data }: { data: VoucherRow }"><span class="whitespace-nowrap" :class="{ 'text-erp-subtle': !data.validUntil }">{{ data.validUntil ? formatDate(data.validUntil) : 'No end' }}</span></template></Column>
-        <Column :header="isRebate ? 'Eligible packages' : 'Packages'"><template #body="{ data }: { data: VoucherRow }"><span class="text-xs" :class="{ 'text-erp-subtle': !data.packageCodes }">{{ data.packageCodes?.join(', ') ?? 'Any order' }}</span></template></Column>
+        <Column :header="isRebate ? 'Eligible packages' : 'Packages'">
+          <template #body="{ data }: { data: VoucherRow }">
+            <span v-if="!data.packageCodes?.length" class="text-xs text-erp-subtle">Any order</span>
+            <div v-else class="flex max-w-[340px] flex-wrap items-center gap-1" :title="data.packageCodes.join('\n')">
+              <span class="rounded-full bg-mod-light px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-mod-accent">{{ data.packageCodes.length }} package{{ data.packageCodes.length === 1 ? '' : 's' }}</span>
+              <span class="truncate text-xs text-erp-subtle">{{ data.packageCodes.slice(0, 2).join(', ') }}{{ data.packageCodes.length > 2 ? ` +${data.packageCodes.length - 2} more` : '' }}</span>
+            </div>
+          </template>
+        </Column>
         <Column header="Area · branch"><template #body="{ data }: { data: VoucherRow }"><span class="text-xs" :class="{ 'text-erp-subtle': !limitsText(data) }">{{ limitsText(data) || 'All' }}</span></template></Column>
         <Column header="Uses"><template #body="{ data }: { data: VoucherRow }"><span class="erp-num whitespace-nowrap">{{ data.usesText }}</span></template></Column>
         <Column header="Status"><template #body="{ data }: { data: VoucherRow }"><StatusChip :status="data.status" :label="data.statusLabel" :group="GROUP[data.status]" /></template></Column>
