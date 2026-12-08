@@ -418,6 +418,11 @@ function removeLine(key: number) {
 function openPicker() {
   if (!form.customer) {
     errors.value = { ...errors.value, customerCode: 'Pick the customer first, so the right price list is used.' }
+    // The customer field is at the top: bring it into view and say why, so the button never seems to do nothing.
+    toast.add({ severity: 'warn', summary: 'Pick the customer first', detail: 'Items are priced from the customer’s price list.', life: 3500 })
+    const field = document.getElementById('so-customer')
+    field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    field?.focus({ preventScroll: true })
     return
   }
   pickerOpen.value = true
