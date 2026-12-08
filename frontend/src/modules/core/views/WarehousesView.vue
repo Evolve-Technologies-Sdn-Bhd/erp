@@ -47,7 +47,7 @@ const drawerOpen = computed({
     if (!v) void router.replace({ query: { ...route.query, w: undefined } })
   },
 })
-/** "CHM · Intact Water …" → "CHM": the name is the warehouse's own column already. */
+/** "HQ · Head office" → "HQ": the name is the warehouse's own column already. */
 const branchCode = (w: WarehouseRow) => w.branchCode || w.branch.split(' · ')[0]
 
 // ── Add / edit dialog ────────────────────────────────────────────────────────
