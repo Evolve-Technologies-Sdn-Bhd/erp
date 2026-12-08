@@ -1,6 +1,7 @@
 import {
-  bookingRefusal, busyEnd, canTake, defaultGroupFor, goesTo, groupSuits, personErrors, slotGroupErrors, slotLabel, slotsOf, STARTER_SLOT_GROUPS, timeLabel, type BookingCheck,
+  bookingRefusal, busyEnd, canTake, defaultGroupFor, goesTo, groupSuits, personErrors, slotGroupErrors, slotLabel, slotsOf, STARTER_SLOT_GROUPS, technicianGroupRefusal, timeLabel, type BookingCheck,
 } from './booking.rules';
+import { allowedJobActions } from '../jobs/jobs.rules';
 
 const standard = { ...STARTER_SLOT_GROUPS[0], isActive: true };
 const short = { ...STARTER_SLOT_GROUPS[2], isActive: true };
@@ -126,5 +127,21 @@ describe('job categories by site type: a slot group for some sites only', () => 
     expect(slotGroupErrors({ name: 'Combo', slotMinutes: 180, firstStart: 540, lastEnd: 1080, jobTypes: ['INSTALLATION'], siteTypes: [] })).toEqual([
       { field: 'siteTypes', message: 'Pick the sites this slot group is for.' },
     ]);
+  });
+});
+
+describe('technician groups on the board (7 Dec 2026)', () => {
+  it("books a group's job only to that group's people", () => {
+    expect(technicianGroupRefusal('JB-0001', null, 'Rayson', null)).toBeNull();
+    expect(technicianGroupRefusal('JB-0001', 'INSTALL-IN&OUT', 'Rayson', 'INSTALL-IN&OUT')).toBeNull();
+    expect(technicianGroupRefusal('JB-0001', 'INSTALL-IN&OUT', 'Heng', 'SUB-INSTALL-COMBO')).toBe("JB-0001 is for the INSTALL-IN&OUT group and Heng is in SUB-INSTALL-COMBO. Change the job's technician group first.");
+    expect(technicianGroupRefusal('JB-0001', 'INSTALL-IN&OUT', 'Ali', null)).toBe("JB-0001 is for the INSTALL-IN&OUT group and Ali is in no technician group. Change the job's technician group first.");
+  });
+
+  it('offers changing the group only while the job is not booked', () => {
+    const can = { edit: true, book: true, changeGroup: true };
+    expect(allowedJobActions('NOT_BOOKED', can)).toContain('changeGroup');
+    expect(allowedJobActions('BOOKED', can)).not.toContain('changeGroup');
+    expect(allowedJobActions('NOT_BOOKED', { edit: true, book: true })).not.toContain('changeGroup');
   });
 });

@@ -13,7 +13,7 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { SECURITY_EVENT } from '../configuration.constants';
 import { SignInSettingsService } from '../settings/sign-in-settings.service';
 import type { SignInSettings } from '../settings/sign-in.rules';
-import { passwordProblem } from '../shared/password.rules';
+import { passwordHint, passwordProblem } from '../shared/password.rules';
 import { SecurityEventsService, type RequestMeta } from '../shared/security-events.service';
 import {
   accountLockedMessage,
@@ -44,7 +44,9 @@ export interface Issued {
 export type SignInAnswer =
   | ({ step: 'DONE' } & Issued)
   | { step: 'TWO_FACTOR'; ticket: string; demoBypassCode?: string }
-  | { step: 'TWO_FACTOR_SETUP'; ticket: string; setup: TwoFactorSetup; reason: string; demoBypassCode?: string };
+  | { step: 'TWO_FACTOR_SETUP'; ticket: string; setup: TwoFactorSetup; reason: string; demoBypassCode?: string }
+  /** On the default password (7 Dec 2026): pick a password of your own before anything else. */
+  | { step: 'CHANGE_PASSWORD'; ticket: string; hint: string };
 
 /** The step between password and code: short-lived, and never accepted as an access token (other audience). */
 const TICKET_AUDIENCE = 'zora-two-factor';
@@ -52,7 +54,7 @@ const TICKET_SECONDS = 600;
 interface Ticket {
   sub: string;
   tid: string;
-  stage: 'code' | 'setup';
+  stage: 'code' | 'setup' | 'change';
 }
 
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -138,15 +140,43 @@ export class AuthService {
       throw fail(HttpStatus.FORBIDDEN, 'NO_BRANCH', 'You have no branch to work in yet. Ask an administrator.');
     }
 
-    // Two-factor (FR-SEC-061, rule 8): asked when it is on; when a role requires it and it is not set up, set up first.
+    // On the default password (7 Dec 2026): a password of their own first, then two-factor as usual.
+    if (user.mustChangePassword) return { step: 'CHANGE_PASSWORD', ticket: await this.ticket(user, 'change'), hint: passwordHint(settings) };
+    return this.afterPassword(user, profile.roles, branchCode, settings, typed, meta);
+  }
+
+  /** Two-factor (FR-SEC-061, rule 8): asked when it is on; when a role requires it and it is not set up, set up first. */
+  private async afterPassword(user: SysUser, roles: string[], branchCode: string, settings: SignInSettings, typed: string, meta: RequestMeta): Promise<SignInAnswer> {
     if (user.twoFactorEnabledAt) return { step: 'TWO_FACTOR', ticket: await this.ticket(user, 'code'), ...this.demoBypass(user) };
-    const required = profile.roles.filter((r) => settings.twoFactorRoles.includes(r));
-    if (twoFactorRequired(profile.roles, settings.twoFactorRoles)) {
-      const roleNames = (await this.prisma.sysRole.findMany({ where: { tenantId, code: { in: required } }, select: { code: true, name: true } })).map((r) => r.name);
+    const required = roles.filter((r) => settings.twoFactorRoles.includes(r));
+    if (twoFactorRequired(roles, settings.twoFactorRoles)) {
+      const roleNames = (await this.prisma.sysRole.findMany({ where: { tenantId: user.tenantId, code: { in: required } }, select: { code: true, name: true } })).map((r) => r.name);
       const setup = await this.credentials.startSetup(this.prisma, user);
       return { step: 'TWO_FACTOR_SETUP', ticket: await this.ticket(user, 'setup'), setup, reason: setupReason(roleNames), ...this.demoBypass(user) };
     }
     return { step: 'DONE', ...(await this.openSession(user, branchCode, settings, typed, meta)) };
+  }
+
+  /**
+   * The password of their own, after signing in on the default one (7 Dec 2026). It meets the password rules and is not
+   * the default; then sign-in goes on (two-factor, or signed in).
+   */
+  async changeDefaultPassword(raw: string, newPassword: string, meta: RequestMeta): Promise<SignInAnswer> {
+    const { user, settings } = await this.fromTicket(raw, 'change');
+    if (!user.mustChangePassword) throw fail(HttpStatus.UNAUTHORIZED, 'TICKET_EXPIRED', 'Sign in again.');
+    const problem = passwordProblem(newPassword, settings, user);
+    if (problem) throw ValidationFailedError.field('newPassword', problem);
+    if (await this.credentials.verifyPassword(user.passwordHash, newPassword)) throw ValidationFailedError.field('newPassword', 'Pick a password of your own, not the default one.');
+    const profile = await this.masterData.findUserByCode(user.tenantId, user.code);
+    const branchCode = profile?.branchCodes[0];
+    if (!profile || !branchCode) throw fail(HttpStatus.FORBIDDEN, 'NO_BRANCH', 'You have no branch to work in yet. Ask an administrator.');
+    const hash = await this.credentials.hashPassword(newPassword);
+    const changed = await this.prisma.$transaction(async (tx) => {
+      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, passwordChangedAt: new Date(), mustChangePassword: false } });
+      await this.security.log(tx, user.tenantId, { kind: SECURITY_EVENT.PASSWORD_CHANGED, user: { code: user.code, name: user.name }, message: `${user.name} left the default password and picked their own` }, meta);
+      return tx.sysUser.findUniqueOrThrow({ where: { id: user.id } });
+    });
+    return this.afterPassword(changed, profile.roles, branchCode, settings, user.code, meta);
   }
 
   /** A03 · the code from the app, or one of the recovery codes (each works once). */
@@ -275,7 +305,10 @@ export class AuthService {
     const token = await this.liveLink(raw);
     const user = await this.prisma.sysUser.findUniqueOrThrow({ where: { id: token.userId }, select: { code: true, name: true, email: true } });
     const settings = await this.settings.get(token.tenantId);
-    return { kind: token.kind, user, expiresAt: token.expiresAt.toISOString(), passwordMinLength: settings.passwordMinLength, refuseCommonPasswords: settings.refuseCommonPasswords };
+    return {
+      kind: token.kind, user, expiresAt: token.expiresAt.toISOString(),
+      passwordMinLength: settings.passwordMinLength, refuseCommonPasswords: settings.refuseCommonPasswords, passwordMixedCase: settings.passwordMixedCase, hint: passwordHint(settings),
+    };
   }
 
   /** A new password from a link: works once, ends every session, clears a lockout (rule 7). */
@@ -285,11 +318,13 @@ export class AuthService {
     const settings = await this.settings.get(user.tenantId);
     const problem = passwordProblem(newPassword, settings, user);
     if (problem) throw ValidationFailedError.field('newPassword', problem);
+    const defaultHash = await this.settings.defaultPasswordHash(user.tenantId);
+    if (defaultHash && (await this.credentials.verifyPassword(defaultHash, newPassword))) throw ValidationFailedError.field('newPassword', 'Pick a password of your own, not the default one.');
     const hash = await this.credentials.hashPassword(newPassword);
     await this.prisma.$transaction(async (tx) => {
       const used = await tx.sysAuthToken.updateMany({ where: { id: token.id, usedAt: null }, data: { usedAt: new Date() } });
       if (used.count !== 1) throw fail(HttpStatus.GONE, 'LINK_GONE', LINK_GONE);
-      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, passwordChangedAt: new Date(), failedSignIns: 0, lockedUntil: null } });
+      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, passwordChangedAt: new Date(), failedSignIns: 0, lockedUntil: null, mustChangePassword: false } });
       const ended = await this.credentials.endSessions(tx, user.id, 'PASSWORD_RESET');
       const set = token.kind === 'SET_PASSWORD';
       await this.security.log(tx, user.tenantId, {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
-import { readSignInSettings, SIGN_IN_PREFIX, type SignInSettings } from './sign-in.rules';
+import { DEFAULT_PASSWORD_KEY, readSignInSettings, SIGN_IN_PREFIX, type SignInSettings } from './sign-in.rules';
 
 const MAX_AGE_MS = 30_000;
 
@@ -17,6 +17,12 @@ export class SignInSettingsService {
     const settings = readSignInSettings(rows);
     this.cached = { tenantId, at: Date.now(), settings };
     return settings;
+  }
+
+  /** The default password's hash (7 Dec 2026), or null when the company has none. Read fresh each time. */
+  async defaultPasswordHash(tenantId: string): Promise<string | null> {
+    const row = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: DEFAULT_PASSWORD_KEY } }, select: { value: true } });
+    return typeof row?.value === 'string' && row.value ? row.value : null;
   }
 
   /** After the settings are saved (A14). */

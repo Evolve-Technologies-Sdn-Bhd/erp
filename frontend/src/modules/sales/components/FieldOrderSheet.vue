@@ -72,6 +72,9 @@ const rows = computed((): Row[] => {
       total: formatMoney(l.grossAmount),
     })
   }
+  // Who installs (7 Dec 2026): a line of its own like the client's own sales order (1 JOB, 0.00), after the goods.
+  const g = o.value.technicianGroup
+  if (g) out.push({ code: g.code, sub: '', text: g.text ? [g.text.toUpperCase()] : [], qty: '1', uom: 'JOB', price: '0.00', disc: '', total: '0.00' })
   for (const v of o.value.vouchers) out.push({ code: v.voucherNo, sub: '', text: [v.description.toUpperCase()], qty: '1', uom: '', price: `-${formatMoney(v.amount)}`, disc: '', total: `-${formatMoney(v.amount)}` })
   return out
 })
@@ -129,6 +132,7 @@ const customerLine = computed(() => `${o.value.customer.name.toUpperCase()}${o.v
       <dt>P/O #</dt><dd class="m-0">{{ o.customerPoRef ?? '' }}</dd>
       <dt>Terms</dt><dd class="m-0">{{ terms }}</dd>
       <dt>Branch</dt><dd class="m-0">{{ o.print.branchPrefix }}</dd>
+      <template v-if="o.fair"><dt>Fair</dt><dd class="m-0 uppercase">{{ o.fair.label }}</dd></template>
     </dl>
   </div>
 

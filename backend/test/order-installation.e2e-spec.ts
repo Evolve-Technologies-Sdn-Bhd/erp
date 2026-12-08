@@ -51,7 +51,7 @@ describe('Installation option on sales orders (end to end)', () => {
     const dated = await api.call<Order>('PATCH', `sales/orders/${r.body.id}`, 'AR', { version: r.body.version, installDate: '2026-10-01' });
     expect(dated.body.installation).toMatchObject({ preferredDate: '2026-10-01', text: 'Preferred 1 Oct 2026' });
     expect((await release(dated.body)).body.status).toBe('RELEASED');
-    expect((await event(r.body.id)).installation).toEqual({ option: 'INSTALLATION', preferredDate: '2026-10-01', preferredDate2: null, period: null, period2: null, afterStock: false, siteType: null, category: null });
+    expect((await event(r.body.id)).installation).toEqual({ option: 'INSTALLATION', preferredDate: '2026-10-01', preferredDate2: null, period: null, period2: null, afterStock: false, siteType: null, category: null, technicianGroup: null });
   });
 
   it('lets installation wait for stock when an item is short', async () => {
@@ -59,13 +59,13 @@ describe('Installation option on sales orders (end to end)', () => {
     expect(r.body.installation).toMatchObject({ dateNeeded: false, afterStock: true, text: 'After stock arrives' });
     const released = await release(r.body);
     expect(released.body).toMatchObject({ status: 'RELEASED', installation: { afterStock: true, text: 'After stock arrives' } });
-    expect((await event(r.body.id)).installation).toEqual({ option: 'INSTALLATION', preferredDate: null, preferredDate2: null, period: null, period2: null, afterStock: true, siteType: null, category: null });
+    expect((await event(r.body.id)).installation).toEqual({ option: 'INSTALLATION', preferredDate: null, preferredDate2: null, period: null, period2: null, afterStock: true, siteType: null, category: null, technicianGroup: null });
   });
 
   it('asks no date for delivery only or collect, and drops one sent', async () => {
     const r = await order({ lines: [{ itemCode: 'TB-DIN-06', qty: '1', unitPrice: '1450' }], installOption: 'COLLECT', installDate: '2026-10-01' });
     expect(r.body.installation).toMatchObject({ option: 'COLLECT', optionLabel: 'Collect', preferredDate: null, dateNeeded: false, text: 'Collect' });
     expect((await release(r.body)).body.status).toBe('RELEASED');
-    expect((await event(r.body.id)).installation).toEqual({ option: 'COLLECT', preferredDate: null, preferredDate2: null, period: null, period2: null, afterStock: false, siteType: null, category: null });
+    expect((await event(r.body.id)).installation).toEqual({ option: 'COLLECT', preferredDate: null, preferredDate2: null, period: null, period2: null, afterStock: false, siteType: null, category: null, technicianGroup: null });
   });
 });

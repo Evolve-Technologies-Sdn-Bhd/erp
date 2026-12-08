@@ -1,4 +1,4 @@
-import { passwordHint, passwordProblem } from './password.rules';
+import { hasMixedCase, MIXED_CASE_MESSAGE, passwordHint, passwordProblem } from './password.rules';
 
 describe('password rules (rule 7; SDD 10.2)', () => {
   const policy = { passwordMinLength: 10, refuseCommonPasswords: true };
@@ -31,8 +31,21 @@ describe('password rules (rule 7; SDD 10.2)', () => {
     expect(passwordProblem('weiling-2026-x', policy, { code: 'TWL', name: 'Tan Wei Ling', email: 'weiling@warehouse.com' })).toBe(own);
   });
 
+  it('asks for upper case, lower case and a digit when the setting is on (7 Dec 2026)', () => {
+    const mixed = { passwordMinLength: 8, refuseCommonPasswords: true, passwordMixedCase: true };
+    expect(passwordProblem('Kenanga88', mixed, aina)).toBeNull();
+    expect(passwordProblem('kenanga88', mixed, aina)).toBe(MIXED_CASE_MESSAGE);
+    expect(passwordProblem('KENANGA88', mixed, aina)).toBe(MIXED_CASE_MESSAGE);
+    expect(passwordProblem('Kenanga-tree', mixed, aina)).toBe(MIXED_CASE_MESSAGE);
+    expect(passwordProblem('Ken8', mixed, aina)).toBe('Use at least 8 characters.');
+    expect(passwordProblem('kenanga88', { ...mixed, passwordMixedCase: false }, aina)).toBeNull();
+    expect(hasMixedCase('Ab1')).toBe(true);
+    expect(hasMixedCase('ab1')).toBe(false);
+  });
+
   it('says the policy under the password fields', () => {
     expect(passwordHint(policy)).toBe('At least 10 characters. Common passwords are refused.');
     expect(passwordHint({ passwordMinLength: 12, refuseCommonPasswords: false })).toBe('At least 12 characters.');
+    expect(passwordHint({ passwordMinLength: 8, refuseCommonPasswords: false, passwordMixedCase: true })).toBe('At least 8 characters, with an upper case letter, a lower case letter and a digit.');
   });
 });

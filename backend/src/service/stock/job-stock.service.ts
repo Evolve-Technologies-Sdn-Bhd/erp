@@ -1,3 +1,4 @@
+import { OwnPerson } from '../settings/own-person.service';
 import { Inject, Injectable } from '@nestjs/common';
 import type { SvcJob, SvcJobItem } from '@prisma/client';
 import { STOCK_PORT, type StockPort } from '../../integration/integration.ports';
@@ -45,6 +46,7 @@ export class JobStockService {
     private readonly permissions: PermissionRegistry,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
     @Inject(STOCK_PORT) private readonly stock: StockPort,
+    private readonly own: OwnPerson,
   ) {}
 
   async confirms(tenantId: string): Promise<boolean> {
@@ -84,8 +86,10 @@ export class JobStockService {
   async list(ctx: RequestContext, date?: string) {
     const today = this.clock.today();
     const on = date ?? iso(new Date(day(today).getTime() + 86_400_000));
+    // An installer with their own account sees their own jobs' goods only (7 Dec 2026).
+    const own = await this.own.of(ctx);
     const jobs = await this.prisma.svcJob.findMany({
-      where: { tenantId: ctx.tenantId, stage: 'BOOKED', jobDate: day(on), items: { some: {} } }, include: { items: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ slotStart: 'asc' }, { docNo: 'asc' }],
+      where: { tenantId: ctx.tenantId, stage: 'BOOKED', jobDate: day(on), items: { some: {} }, ...(own && { personId: own.id }) }, include: { items: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ slotStart: 'asc' }, { docNo: 'asc' }],
     });
     const ahead = [0, 1, 2, 3].map((n) => iso(new Date(day(today).getTime() + n * 86_400_000)));
     const [{ confirms, pickAndSign }, stock, near] = await Promise.all([
@@ -120,7 +124,7 @@ export class JobStockService {
   async confirm(ctx: RequestContext, id: string, version: number, signedBy?: string | null) {
     const job = await this.load(ctx, id);
     const { confirms, pickAndSign } = await this.setting(ctx.tenantId);
-    if (!confirms) throw new BusinessRuleError('STOCK_CONFIRM_OFF', 'The warehouse does not confirm stock in this company. Turn it on in Service › Slots and Stages.');
+    if (!confirms) throw new BusinessRuleError('STOCK_CONFIRM_OFF', 'The warehouse does not confirm stock in this company. Turn it on in Scheduling › Slots and Stages.');
     if (job.stage !== 'BOOKED') throw new BusinessRuleError('ACTION_NOT_ALLOWED', `${job.docNo} is ${JOB_STAGE_LABEL[job.stage as JobStage].toLowerCase()}: only a booked job's stock is confirmed.`);
     if (job.stockConfirmedAt) throw new BusinessRuleError('ACTION_NOT_ALLOWED', `${job.docNo}'s stock was already confirmed by ${job.stockConfirmedBy}.`);
     const unsigned = pickAndSign ? signedByError(signedBy) : null;

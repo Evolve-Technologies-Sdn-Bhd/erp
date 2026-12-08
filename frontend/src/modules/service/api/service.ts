@@ -27,6 +27,11 @@ export interface PersonInput {
   jobTypes: string[]
   siteTypes: string[]
   claimsFees?: boolean
+  /** Core's technician group (7 Dec 2026); '' clears it */
+  technicianGroup?: string
+  /** Their sign-in code on the phone app (7 Dec 2026): set once, never changed; their account is made with it */
+  installerCode?: string
+  email?: string
 }
 
 export interface SlotGroupInput {
@@ -50,6 +55,8 @@ export const serviceJobsApi = {
   cancel: (id: string, version: number, reason: string) => api<JobDetail>(`/service/jobs/${id}/cancel`, { method: 'POST', body: { version, reason } }),
   book: (id: string, body: { version: number; personId: string; date: string; slotGroupCode: string; start: number }) =>
     api<JobDetail>(`/service/jobs/${id}/book`, { method: 'POST', body }),
+  /** Another technician group while the job is not booked (7 Dec 2026); the sales order follows. */
+  changeGroup: (id: string, body: { version: number; technicianGroup: string; reason?: string }) => api<JobDetail>(`/service/jobs/${id}/technician-group`, { method: 'POST', body }),
   unbook: (id: string, version: number) => api<JobDetail>(`/service/jobs/${id}/unbook`, { method: 'POST', body: { version } }),
   /** Give a booked job longer: a later expected completion that day ("16:30"), with the reason. */
   extend: (id: string, body: { version: number; until: string; reason: string }) => api<JobDetail>(`/service/jobs/${id}/extend`, { method: 'POST', body }),

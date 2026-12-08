@@ -66,6 +66,14 @@ export class ConfigUsersController {
     return this.signIn.sendLink(ctx, id);
   }
 
+  /** Back on the default password (7 Dec 2026). */
+  @Post(':id/reset-password')
+  @HttpCode(200)
+  @RequirePermission(P.USER_EDIT)
+  resetPassword(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.signIn.resetToDefault(ctx, id);
+  }
+
   @Post(':id/revoke-sessions')
   @HttpCode(200)
   @RequirePermission(P.USER_EDIT)

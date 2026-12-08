@@ -22,6 +22,11 @@ export class SalesTypeDto {
 
   @IsIn(SALES_TYPE_COLORS, { message: 'Pick a colour from the list.' })
   color!: string;
+
+  /** An order of this type picks the fair it was sold at (7 Dec 2026). Left out: as it was (off on a new type). */
+  @IsOptional()
+  @IsBoolean()
+  asksFair?: boolean;
 }
 
 export class UpdateSalesTypeDto extends SalesTypeDto {
@@ -61,7 +66,7 @@ export class SalesTypesService {
     ]);
     const orders = (code: string) => used.find((u) => u.salesTypeCode === code)?._count._all ?? 0;
     return {
-      items: rows.map((t) => ({ id: t.id, code: t.code, name: t.name, color: t.color, isActive: t.isActive, version: t.version, orders: orders(t.code) })),
+      items: rows.map((t) => ({ id: t.id, code: t.code, name: t.name, color: t.color, asksFair: t.asksFair, isActive: t.isActive, version: t.version, orders: orders(t.code) })),
       colors: SALES_TYPE_COLORS,
       canEdit: this.permissions.has(ctx.user.roles, P.SETTINGS_MANAGE),
       history: history.map((h) => ({ at: h.createdAt.toISOString(), by: h.userName, message: h.message })),
@@ -75,8 +80,8 @@ export class SalesTypesService {
     if (taken) throw ValidationFailedError.field('code', `${code} is already a sales type. Pick another code.`);
     const count = await this.prisma.salSalesType.count({ where: { tenantId: ctx.tenantId } });
     await this.prisma.$transaction(async (tx) => {
-      await tx.salSalesType.create({ data: { tenantId: ctx.tenantId, code, name: dto.name.trim(), color: dto.color, sortOrder: count + 1, createdBy: ctx.user.code, updatedBy: ctx.user.code } });
-      await this.log(tx, ctx, [`Sales type ${dto.name.trim()} (${code}) added`]);
+      await tx.salSalesType.create({ data: { tenantId: ctx.tenantId, code, name: dto.name.trim(), color: dto.color, asksFair: dto.asksFair === true, sortOrder: count + 1, createdBy: ctx.user.code, updatedBy: ctx.user.code } });
+      await this.log(tx, ctx, [`Sales type ${dto.name.trim()} (${code}) added${dto.asksFair ? ', asks for the fair' : ''}`]);
     });
     return this.list(ctx);
   }
@@ -88,11 +93,13 @@ export class SalesTypesService {
     if (t.name !== dto.name.trim()) changes.push(`Sales type ${t.code}: name ${t.name} → ${dto.name.trim()}`);
     if (t.color !== dto.color) changes.push(`Sales type ${t.code}: colour ${t.color} → ${dto.color}`);
     if (t.isActive !== dto.isActive) changes.push(`Sales type ${t.code}: ${dto.isActive ? 'made active' : 'made inactive'}`);
+    const asksFair = dto.asksFair ?? t.asksFair;
+    if (t.asksFair !== asksFair) changes.push(`Sales type ${t.code}: ${asksFair ? 'asks for the fair' : 'no longer asks for the fair'}`);
     if (!changes.length) return this.list(ctx);
     await this.prisma.$transaction(async (tx) => {
       const saved = await tx.salSalesType.updateMany({
         where: { id, tenantId: ctx.tenantId, version: dto.version },
-        data: { name: dto.name.trim(), color: dto.color, isActive: dto.isActive, version: { increment: 1 }, updatedBy: ctx.user.code },
+        data: { name: dto.name.trim(), color: dto.color, isActive: dto.isActive, asksFair, version: { increment: 1 }, updatedBy: ctx.user.code },
       });
       if (saved.count === 0) throw new StaleVersionError();
       await this.log(tx, ctx, changes);

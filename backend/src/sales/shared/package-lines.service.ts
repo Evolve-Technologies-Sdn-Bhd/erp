@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ValidationFailedError, type FieldError } from '../../platform/http/errors';
 import type { SaleLineInput, SaleLineOption } from './document-lines.service';
+import { packageEventsFor, type OrderKind } from './gift-event.rules';
 import { expandPackage, ITEM_META, type PackageMeta } from './package-lines.rules';
 
 /** A line as the order form sends it: an item with its price, or a package with the number of sets and the gift. */
@@ -33,14 +34,18 @@ export interface ExpandedEntry {
 export class PackageLines {
   constructor(@Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort) {}
 
-  async expand(tenantId: string, docDate: string, entered: EnteredLine[]): Promise<ExpandedEntry> {
+  /**
+   * `kind` (8 Dec 2026): which gift events give with each package set depends on the order: its sales type, and on a
+   * Fair order the fair it was sold at. Left out: every event running on the order date, as before fairs.
+   */
+  async expand(tenantId: string, docDate: string, entered: EnteredLine[], kind: OrderKind = { fairTypes: false, isFair: false, fairCode: null }): Promise<ExpandedEntry> {
     const out: ExpandedEntry = { input: [], options: [], meta: [], origin: [] };
     const errors: FieldError[] = [];
     const codes = [...new Set(entered.map((l) => l.packageCode?.trim().toUpperCase()).filter((c): c is string => Boolean(c)))];
     const packages = await Promise.all(codes.map((c) => this.masterData.findPackage(tenantId, c)));
     const found = new Map(codes.map((c, i) => [c, packages[i] ?? null]));
     const itemCodes = [...new Set([...found.values()].flatMap((p) => (p ? [...p.items, ...p.gifts].map((l) => l.itemCode) : [])))];
-    const events = codes.length ? await this.masterData.listRunningGiftEvents(tenantId, docDate) : [];
+    const events = codes.length ? await this.packageEvents(tenantId, docDate, kind) : [];
     const [items, prices] = await Promise.all([
       itemCodes.length ? this.masterData.findItems(tenantId, itemCodes) : Promise.resolve([]),
       Promise.all([...new Set([...found.values()].filter((p) => p).map((p) => p!.priceListCode))].map(async (priceListCode) => ({
@@ -76,5 +81,14 @@ export class PackageLines {
     });
     if (errors.length) throw new ValidationFailedError(errors);
     return out;
+  }
+
+  /** The gift events that give with each package set on this order (8 Dec 2026). */
+  async packageEvents(tenantId: string, docDate: string, kind: OrderKind) {
+    const [running, fairs] = await Promise.all([
+      this.masterData.listRunningGiftEvents(tenantId, docDate),
+      kind.isFair && kind.fairCode ? this.masterData.listOpenFairs(tenantId, docDate) : Promise.resolve([]),
+    ]);
+    return packageEventsFor(kind, running, fairs);
   }
 }

@@ -15,7 +15,8 @@ import StatusChip from '@/components/erp/StatusChip.vue'
 import { formatDateTime } from '@/utils/format'
 import { usePageCrumb } from '@/composables/usePageCrumb'
 import { useSession } from '@/composables/useSession'
-import { coreCustomersApi, coreLookupsApi } from '../api/core'
+import { MY_STATES } from '@/utils/address'
+import { coreCustomersApi, coreLookupsApi, corePostcodesApi } from '../api/core'
 import { customerSettings as cs, loadCustomerSettings, localDigits } from '../customerSettings'
 import InUseCard from '../components/InUseCard.vue'
 import TransferDecision from '../components/TransferDecision.vue'
@@ -43,6 +44,8 @@ const form = reactive({
   name: '',
   category: '',
   area: '',
+  postcode: '',
+  state: '',
   branchCode: '',
   defaultAgentCode: '',
   cameFromEnquiry: '',
@@ -79,7 +82,7 @@ const text = (v: string | null) => v ?? ''
 function fill(c: CustomerDetail | null) {
   if (c) {
     Object.assign(form, {
-      name: c.name, category: text(c.category), area: text(c.area), branchCode: c.branchCode, defaultAgentCode: text(c.defaultAgentCode), cameFromEnquiry: text(c.cameFromEnquiry),
+      name: c.name, category: text(c.category), area: text(c.area), postcode: text(c.postcode ?? null), state: text(c.state ?? null), branchCode: c.branchCode, defaultAgentCode: text(c.defaultAgentCode), cameFromEnquiry: text(c.cameFromEnquiry),
       billingAddress: text(c.billingAddress), deliveryAddress: text(c.deliveryAddress), contactName: text(c.contactName), email: text(c.email), phone: text(c.phone),
       tin: text(c.tin), idType: c.idType ?? '', idNumber: text(c.idNumber), salesTaxNo: text(c.salesTaxNo), serviceTaxNo: text(c.serviceTaxNo), einvoiceEmail: text(c.einvoiceEmail),
       taxMode: c.taxMode, creditTermDays: c.creditTermDays, creditLimit: text(c.creditLimit), overdueLimit: text(c.overdueLimit), creditScope: c.creditScope ?? '', priceListCode: c.priceListCode,
@@ -87,7 +90,7 @@ function fill(c: CustomerDetail | null) {
     })
   } else {
     Object.assign(form, {
-      name: '', category: '', area: '', branchCode: session.user.value?.branchCodes[0] ?? '', defaultAgentCode: '', cameFromEnquiry: '', billingAddress: '', deliveryAddress: '',
+      name: '', category: '', area: '', postcode: '', state: '', branchCode: session.user.value?.branchCodes[0] ?? '', defaultAgentCode: '', cameFromEnquiry: '', billingAddress: '', deliveryAddress: '',
       contactName: '', email: '', phone: '', tin: '', idType: 'BRN', idNumber: '', salesTaxNo: '', serviceTaxNo: '', einvoiceEmail: '', taxMode: 'EXCLUSIVE',
       // A company's own new-customer credit (Customer Settings, C18), else 30 days with no limit.
       creditTermDays: cs.newCreditTermDays ?? options.value?.creditTerms.find((t) => t.days === 30)?.days ?? options.value?.creditTerms[0]?.days ?? 0,
@@ -138,11 +141,36 @@ function show(c: CustomerDetail) {
 }
 
 const blankToNull = (v: string) => v.trim() || null
+
+/**
+ * The postcode list (7 Dec 2026): five digits typed fill in the state and the area; the server does the same on save.
+ * A postcode the list does not have leaves them to pick.
+ */
+const postcodeNote = ref('')
+async function postcodeTyped() {
+  const pc = form.postcode.trim()
+  postcodeNote.value = ''
+  if (!/^\d{5}$/.test(pc)) return
+  try {
+    const found = await corePostcodesApi.lookup(pc)
+    if (!found.found) {
+      postcodeNote.value = 'Not on the postcode list: pick the state and area.'
+      return
+    }
+    form.state = found.state ?? form.state
+    form.area = found.area ?? form.area
+    postcodeNote.value = `${found.locations?.join(', ') ?? ''} · ${found.state} · area ${found.area}`
+  } catch {
+    // The lookup is a help only: the server fills them in on save anyway.
+  }
+}
 function body(): CustomerInput {
   return {
     name: cs.namesInCapitals ? form.name.trim().toUpperCase() : form.name.trim(),
     category: form.category || null,
     area: form.area || null,
+    postcode: blankToNull(form.postcode),
+    state: form.state || null,
     branchCode: form.branchCode,
     defaultAgentCode: form.defaultAgentCode || null,
     billingAddress: blankToNull(form.billingAddress),
@@ -400,6 +428,19 @@ const blockWaits = 'Block comes back once these are finished or cancelled. Unpai
             </FormField>
             <FormField label="Delivery address" for="delivery" :error="errors.deliveryAddress">
               <textarea id="delivery" v-model="form.deliveryAddress" class="erp-input" rows="2" maxlength="300" :disabled="!detailsEditable" />
+            </FormField>
+          </div>
+          <div class="grid grid-cols-3 gap-x-[18px] gap-y-3.5">
+            <FormField label="Postcode" for="postcode" :error="errors.postcode">
+              <input id="postcode" v-model="form.postcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="47100" :disabled="!detailsEditable" @input="postcodeTyped" />
+              <span v-if="postcodeNote" class="text-xs font-normal text-erp-muted">{{ postcodeNote }}</span>
+            </FormField>
+            <FormField label="State" for="state" :error="errors.state">
+              <select id="state" v-model="form.state" class="erp-input" :disabled="!detailsEditable">
+                <option value="">—</option>
+                <option v-if="form.state && !MY_STATES.includes(form.state as never)" :value="form.state">{{ form.state }}</option>
+                <option v-for="s in MY_STATES" :key="s" :value="s">{{ s }}</option>
+              </select>
             </FormField>
           </div>
           <div class="grid grid-cols-3 gap-x-[18px] gap-y-3.5">

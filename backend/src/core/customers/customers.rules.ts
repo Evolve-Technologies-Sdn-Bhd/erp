@@ -26,6 +26,8 @@ export const CUSTOMER_LABELS: Record<string, string> = {
   name: 'Name',
   category: 'Category',
   area: 'Area',
+  postcode: 'Postcode',
+  state: 'State',
   branchCode: 'Branch',
   defaultAgentCode: 'Sales agent',
   billingAddress: 'Billing address',
@@ -113,6 +115,8 @@ export interface CustomerRecord {
   name: string;
   category: string | null;
   area: string | null;
+  postcode: string | null;
+  state: string | null;
   branchCode: string;
   defaultAgentCode: string | null;
   billingAddress: string | null;
@@ -177,6 +181,9 @@ export interface OrderCustomerInput {
   idNumber: string | null;
   /** The area the salesperson picked (4 Dec 2026); required when Customer Settings keep customers by area. */
   area?: string | null;
+  /** The address's postcode and state (7 Dec 2026); with the postcode list they fill in themselves. */
+  postcode?: string | null;
+  state?: string | null;
   branchCode: string;
   agentCode: string | null;
 }
@@ -193,6 +200,8 @@ export function customerFromOrder(input: OrderCustomerInput, cash: { priceListCo
     name,
     category: null,
     area: input.area?.trim() || null,
+    postcode: input.postcode?.trim() || null,
+    state: input.state?.trim() || null,
     branchCode: input.branchCode,
     defaultAgentCode: input.agentCode,
     billingAddress: address,

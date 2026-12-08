@@ -11,11 +11,11 @@ import { CoreRecordsService } from '../shared/core-records.service';
 import { itemUnits } from '../price-lists/price-lists.rules';
 import { lineErrors, linesText, type LineItem, type PackageLine } from '../packages/packages.rules';
 import type { CreateGiftEventDto, UpdateGiftEventDto } from './dto/gift-event.dto';
-import { actionRefusal, eventErrors, giftEventStatus, packagesText } from './gift-events.rules';
+import { actionRefusal, amountText, APPLIES_TO_LABEL, eventErrors, GIFT_BY_LABEL, giftEventStatus, packagesText, type AppliesTo, type GiftBy } from './gift-events.rules';
 import { GiftEventsQuery } from './gift-events.query';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
-const LABELS: Record<string, string> = { name: 'Name', runsFrom: 'Runs from', runsUntil: 'Runs until', packages: 'Packages', gifts: 'Gifts' };
+const LABELS: Record<string, string> = { name: 'Name', runsFrom: 'Runs from', runsUntil: 'Runs until', validUntil: 'Valid until', giftBy: 'Gives the gift', amount: 'Order amount', appliesTo: 'For', packages: 'Packages', gifts: 'Gifts' };
 
 /**
  * Gift event commands: create, update, end now and delete (7 Dec 2026). One transaction each, with the activity line
@@ -99,7 +99,9 @@ export class GiftEventsService {
     if (refusal) throw new BusinessRuleError('GIFT_EVENT_STATUS', refusal);
     const was = this.query.dates(e).runsUntil;
     await this.prisma.$transaction(async (tx) => {
-      const saved = await tx.mdmGiftEvent.updateMany({ where: { id, tenantId, version }, data: { runsUntil: day(today), version: { increment: 1 }, updatedBy: ctx.user.code } });
+      // Ended for fair orders too (7 Dec 2026): a later valid date comes back to today.
+      const validLater = e.validUntil !== null && e.validUntil > day(today);
+      const saved = await tx.mdmGiftEvent.updateMany({ where: { id, tenantId, version }, data: { runsUntil: day(today), ...(validLater && { validUntil: day(today) }), version: { increment: 1 }, updatedBy: ctx.user.code } });
       if (saved.count === 0) throw new StaleVersionError();
       await this.records.record(tx, ctx, {
         entityType: CORE_ENTITY.GIFT_EVENT,
@@ -170,8 +172,23 @@ export class GiftEventsService {
     return dto.allPackages ? [] : [...new Set(dto.packageCodes.map((c) => c.trim().toUpperCase()).filter(Boolean))].sort();
   }
 
+  /** How it gives and for which orders (8 Dec 2026): an amount and its basis only for an event given on the order amount. */
+  private options(dto: CreateGiftEventDto | UpdateGiftEventDto) {
+    const giftBy = (dto.giftBy ?? 'PACKAGE') as GiftBy;
+    const byAmount = giftBy === 'ORDER_AMOUNT';
+    return {
+      giftBy, appliesTo: (dto.appliesTo ?? 'FAIR') as AppliesTo,
+      minAmount: byAmount && dto.minAmount ? dec(dto.minAmount).toFixed(2) : null,
+      amountBasis: byAmount ? (dto.amountBasis ?? null) : null,
+    };
+  }
+
   private data(dto: CreateGiftEventDto | UpdateGiftEventDto) {
-    return { name: dto.name, runsFrom: day(dto.runsFrom), runsUntil: dto.runsUntil ? day(dto.runsUntil) : null, allPackages: dto.allPackages };
+    const o = this.options(dto);
+    return {
+      name: dto.name, runsFrom: day(dto.runsFrom), runsUntil: dto.runsUntil ? day(dto.runsUntil) : null, validUntil: dto.validUntil ? day(dto.validUntil) : null, allPackages: dto.allPackages,
+      giftBy: o.giftBy, appliesTo: o.appliesTo, minAmount: o.minAmount, amountBasis: o.amountBasis,
+    };
   }
 
   private async writeLines(tx: Tx, tenantId: string, eventCode: string, gifts: PackageLine[], packageCodes: string[]) {
@@ -180,20 +197,34 @@ export class GiftEventsService {
   }
 
   private audit(dto: CreateGiftEventDto | UpdateGiftEventDto, gifts: PackageLine[], codes: string[]): Record<string, string | null> {
-    return { name: dto.name, runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, packages: packagesText(dto.allPackages, codes), gifts: linesText(gifts) };
+    const o = this.options(dto);
+    return {
+      name: dto.name, runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, validUntil: dto.validUntil ?? null,
+      giftBy: GIFT_BY_LABEL[o.giftBy], amount: amountText(o), appliesTo: APPLIES_TO_LABEL[o.appliesTo],
+      packages: packagesText(dto.allPackages, codes), gifts: linesText(gifts),
+    };
   }
 
   private async auditOf(e: MdmGiftEvent): Promise<Record<string, string | null>> {
     const own = this.query.own(await this.query.lines(e.tenantId, [e.code]), e.code);
     const dates = this.query.dates(e);
-    return { name: e.name, runsFrom: dates.runsFrom, runsUntil: dates.runsUntil, packages: packagesText(e.allPackages, own.packageCodes), gifts: linesText(own.gifts) };
+    const o = { giftBy: e.giftBy, minAmount: e.minAmount?.toFixed(2) ?? null, amountBasis: e.amountBasis };
+    return {
+      name: e.name, runsFrom: dates.runsFrom, runsUntil: dates.runsUntil, validUntil: dates.validUntil,
+      giftBy: GIFT_BY_LABEL[e.giftBy as GiftBy] ?? e.giftBy, amount: amountText(o), appliesTo: APPLIES_TO_LABEL[e.appliesTo as AppliesTo] ?? e.appliesTo,
+      packages: packagesText(e.allPackages, own.packageCodes), gifts: linesText(own.gifts),
+    };
   }
 
   /** The dates and lists fit; each gift is an active item in one of its units; each package exists. */
   private async check(tenantId: string, dto: CreateGiftEventDto | UpdateGiftEventDto): Promise<FieldError[]> {
     const gifts = this.lines(dto);
     const codes = this.packageCodes(dto);
-    const errors = eventErrors({ runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, allPackages: dto.allPackages, packageCount: codes.length, giftCount: gifts.length });
+    const o = this.options(dto);
+    const errors = eventErrors({
+      runsFrom: dto.runsFrom, runsUntil: dto.runsUntil ?? null, validUntil: dto.validUntil ?? null, allPackages: dto.allPackages, packageCount: codes.length, giftCount: gifts.length,
+      giftBy: o.giftBy, appliesTo: o.appliesTo, minAmount: o.minAmount, amountBasis: o.amountBasis,
+    });
     const itemCodes = [...new Set(gifts.map((g) => g.itemCode))];
     const [rows, conversions, packages] = await Promise.all([
       this.prisma.mdmItem.findMany({ where: { tenantId, code: { in: itemCodes } }, select: { code: true, name: true, status: true, isSellable: true, baseUom: true } }),

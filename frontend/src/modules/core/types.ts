@@ -232,6 +232,9 @@ export interface CustomerInput {
   name: string
   category: string | null
   area: string | null
+  /** The address's postcode and state (7 Dec 2026); with the postcode list the postcode fills in the state and area */
+  postcode?: string | null
+  state?: string | null
   branchCode: string
   defaultAgentCode: string | null
   billingAddress: string | null
@@ -477,7 +480,7 @@ export interface TaxCodeDetail {
   refusals: { delete?: string; deactivate?: string }
 }
 
-export type ReferenceListKey = 'item-groups' | 'customer-categories' | 'areas' | 'credit-terms' | 'package-categories' | 'salesman-groups'
+export type ReferenceListKey = 'item-groups' | 'customer-categories' | 'areas' | 'credit-terms' | 'package-categories' | 'salesman-groups' | 'technician-groups'
 
 /** What a new item of an item group starts with (7 Dec 2026); null: no default. */
 export interface ItemGroupDefaults {
@@ -495,6 +498,8 @@ export interface ReferenceEntry {
   days?: number
   /** Areas only (3 Dec 2026): the short code document numbers carry */
   code?: string | null
+  /** Technician groups only (7 Dec 2026): printed on the sales order */
+  description?: string | null
   /** Item groups only (7 Dec 2026) */
   defaults?: ItemGroupDefaults
   defaultsText?: string
@@ -684,8 +689,47 @@ export interface CustomerSettings {
   malaysianPhones: boolean
   simpleCredit: boolean
   areaNotBranch: boolean
+  /** Every new customer needs a postcode (7 Dec 2026) */
+  postcodeRequired: boolean
   newCreditTermDays: number | null
   newCreditLimit: string | null
+}
+
+/** C26 · Postcodes (7 Dec 2026) */
+export interface PostcodeRow {
+  id: string
+  postcode: string
+  location: string
+  state: string
+  areaName: string
+}
+
+export interface PostcodesData {
+  items: PostcodeRow[]
+  total: number
+  page: number
+  pageSize: number
+  areas: { name: string; isActive: boolean; postcodes: number }[]
+  states: string[]
+  allowedActions: ('edit' | 'import')[]
+}
+
+export interface PostcodeImportAnswer {
+  counts: { rows: number; ready: number; added: number; updated: number; unchanged: number; problems: number }
+  problems: { sheet: string; row: number; postcode: string; message: string }[]
+  skippedSheets: string[]
+  sheets: string[]
+  /** Areas the file names that are not on the Areas list: added with the postcodes (7 Dec 2026) */
+  newAreas: { name: string; code: string | null }[]
+  loaded: boolean
+}
+
+export interface PostcodeLookup {
+  found: boolean
+  postcode?: string
+  state?: string
+  area?: string
+  locations?: string[]
 }
 
 export interface CustomerSettingsView extends CustomerSettings {
@@ -704,11 +748,27 @@ interface GiftEventFields {
   name: string
   runsFrom: string
   runsUntil: string | null
+  /** The last day an order can still pick it as its fair (7 Dec 2026) */
+  validUntil?: string | null
   allPackages: boolean
   status: PackageStatus
   statusLabel: string
   version: number
+  /** How it gives (8 Dec 2026): with each package set, or once when the order reaches minAmount */
+  giftBy: GiftBy
+  giftByLabel: string
+  minAmount: string | null
+  amountBasis: AmountBasis | null
+  /** "RM 10,000.00 or more, before tax", or null */
+  amountText: string | null
+  /** Which orders (8 Dec 2026) */
+  appliesTo: AppliesTo
+  appliesToLabel: string
 }
+
+export type GiftBy = 'PACKAGE' | 'ORDER_AMOUNT'
+export type AppliesTo = 'FAIR' | 'OTHER' | 'ALL'
+export type AmountBasis = 'BEFORE_TAX' | 'WITH_TAX'
 
 export interface GiftEventListItem extends GiftEventFields {
   giftsText: string
@@ -719,9 +779,14 @@ export interface GiftEventInput {
   name: string
   runsFrom: string
   runsUntil: string | null
+  validUntil?: string | null
   allPackages: boolean
   packageCodes: string[]
   gifts: PackageLineInput[]
+  giftBy: GiftBy
+  appliesTo: AppliesTo
+  minAmount: string | null
+  amountBasis: AmountBasis | null
 }
 
 export interface GiftEventDetail extends GiftEventFields {

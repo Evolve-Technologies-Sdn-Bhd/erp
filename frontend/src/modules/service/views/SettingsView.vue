@@ -51,13 +51,13 @@ async function saveGeneral(change: { warehouseConfirms?: boolean; pickAndSign?: 
 }
 
 const personOpen = ref(false)
-const person = reactive({ id: '', name: '', role: 'INSTALLER' as PersonRole, phone: '', jobTypes: [] as JobType[], siteTypes: [] as SiteType[], claimsFees: true, isActive: true, version: 0 })
+const person = reactive({ id: '', name: '', role: 'INSTALLER' as PersonRole, phone: '', jobTypes: [] as JobType[], siteTypes: [] as SiteType[], claimsFees: true, technicianGroup: '', installerCode: '', email: '', hasCode: false, isActive: true, version: 0 })
 const ALL_SITES = SITE_TYPE_OPTIONS.map((s) => s.value as SiteType)
 const startingJobs = (role: PersonRole) => [...(data.value?.roles.find((r) => r.role === role)?.jobTypes ?? [])]
 function openPerson(p: Person | null) {
   Object.assign(person, p
-    ? { id: p.id, name: p.name, role: p.role, phone: p.phone ?? '', jobTypes: [...p.jobTypes], siteTypes: [...p.siteTypes], claimsFees: p.claimsFees, isActive: p.isActive, version: p.version }
-    : { id: '', name: '', role: 'INSTALLER', phone: '', jobTypes: startingJobs('INSTALLER'), siteTypes: [...ALL_SITES], claimsFees: true, isActive: true, version: 0 })
+    ? { id: p.id, name: p.name, role: p.role, phone: p.phone ?? '', jobTypes: [...p.jobTypes], siteTypes: [...p.siteTypes], claimsFees: p.claimsFees, technicianGroup: p.technicianGroup ?? '', installerCode: p.installerCode ?? '', email: p.email ?? '', hasCode: Boolean(p.installerCode), isActive: p.isActive, version: p.version }
+    : { id: '', name: '', role: 'INSTALLER', phone: '', jobTypes: startingJobs('INSTALLER'), siteTypes: [...ALL_SITES], claimsFees: true, technicianGroup: '', installerCode: '', email: '', hasCode: false, isActive: true, version: 0 })
   errors.value = {}
   personOpen.value = true
 }
@@ -77,7 +77,7 @@ async function savePerson() {
   if (Object.keys(e).length) return
   saving.value = true
   try {
-    const body = { name: person.name, role: person.role, phone: person.phone, jobTypes: person.jobTypes, siteTypes: person.siteTypes, claimsFees: person.claimsFees }
+    const body = { name: person.name, role: person.role, phone: person.phone, jobTypes: person.jobTypes, siteTypes: person.siteTypes, claimsFees: person.claimsFees, technicianGroup: person.technicianGroup, installerCode: person.installerCode.trim().toUpperCase(), email: person.email.trim() }
     data.value = person.id
       ? await serviceApi.updatePerson(person.id, { ...body, isActive: person.isActive, version: person.version })
       : await serviceApi.addPerson(body)
@@ -159,7 +159,7 @@ async function saveGroup() {
       </div>
       <p v-if="!data.people.length" class="m-0 text-[13px] text-erp-muted">Nobody yet. Add your installers, technicians and warranty staff: the Planning Board shows a row for each.</p>
       <table v-else class="erp-table">
-        <thead><tr><th>Name</th><th>Role</th><th>Takes</th><th>Goes to</th><th>Claims fees</th><th>Phone</th><th>Status</th><th aria-label="Edit" /></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Takes</th><th>Goes to</th><th>Claims fees</th><th>Technician group</th><th>Installer code</th><th>Phone</th><th>Status</th><th aria-label="Edit" /></tr></thead>
         <tbody>
           <tr v-for="p in data.people" :key="p.id">
             <td class="font-semibold">{{ p.name }}</td>
@@ -167,13 +167,18 @@ async function saveGroup() {
             <td>{{ p.takesText }}</td>
             <td>{{ p.goesToText }}</td>
             <td>{{ p.claimsFees ? 'Yes' : 'No' }}</td>
+            <td>{{ p.technicianGroup ?? '—' }}</td>
+            <td class="font-mono text-xs">{{ p.installerCode ?? '—' }}</td>
             <td>{{ p.phone ?? '—' }}</td>
             <td><StatusChip :status="p.isActive ? 'DONE' : 'CANCELLED'" :label="p.isActive ? 'Active' : 'Not active'" :group="p.isActive ? 'done' : 'draft'" /></td>
             <td class="text-right"><button v-if="canManage" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-[13px] text-erp-link" @click="openPerson(p)">Edit</button></td>
           </tr>
         </tbody>
       </table>
-      <p class="m-0 text-xs text-erp-muted">People here need no ERP sign-in. They get one when the phone app comes.</p>
+      <p class="m-0 text-xs text-erp-muted">
+        Give a person an installer code and an email to let them sign in to the phone app: an account with that code is made for them, on the company's default password
+        (Configuration › Sign-in settings), and they see only their own jobs and claims. The code never changes once saved; making the person inactive stops their sign-in.
+      </p>
     </section>
 
     <section data-tour="set:groups" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
@@ -241,6 +246,13 @@ async function saveGroup() {
             <select id="sp-role" v-model="person.role" class="erp-input" @change="onRole"><option v-for="r in ROLES" :key="r.value" :value="r.value">{{ r.label }}</option></select>
           </FormField>
           <FormField label="Phone" for="sp-phone"><input id="sp-phone" v-model="person.phone" class="erp-input" maxlength="40" /></FormField>
+          <FormField label="Installer code (phone app sign-in)" for="sp-code" :error="errors.installerCode">
+            <input v-if="!person.hasCode" id="sp-code" v-model="person.installerCode" class="erp-input uppercase" maxlength="20" placeholder="e.g. INS001 · empty: no sign-in" />
+            <div v-else id="sp-code" class="erp-input-ro font-mono">{{ person.installerCode }}</div>
+          </FormField>
+          <FormField :label="person.installerCode.trim() ? 'Email *' : 'Email'" for="sp-email" :error="errors.email">
+            <input id="sp-email" v-model="person.email" class="erp-input" maxlength="150" placeholder="Sign-in and password emails go here" />
+          </FormField>
         </div>
         <fieldset class="m-0 flex flex-col gap-1 border-0 p-0 text-[13px]">
           <legend class="mb-1 text-xs font-medium text-erp-muted">Takes</legend>
@@ -257,6 +269,14 @@ async function saveGroup() {
           <span v-if="errors.siteTypes" class="text-xs text-note-error-text">{{ errors.siteTypes }}</span>
         </fieldset>
         <label class="flex items-center gap-2 text-[13px]"><input v-model="person.claimsFees" type="checkbox" />Claims fees: bills a fee per job with their own invoice (installers)</label>
+        <!-- Technician group (7 Dec 2026): a job of a group is booked only to that group's people -->
+        <FormField v-if="data?.technicianGroups?.length || person.technicianGroup" label="Technician group" for="p-group" :error="errors.technicianGroup">
+          <select id="p-group" v-model="person.technicianGroup" class="erp-input">
+            <option value="">— None —</option>
+            <option v-if="person.technicianGroup && !data?.technicianGroups?.includes(person.technicianGroup)" :value="person.technicianGroup">{{ person.technicianGroup }}</option>
+            <option v-for="g in data?.technicianGroups ?? []" :key="g" :value="g">{{ g }}</option>
+          </select>
+        </FormField>
         <label v-if="person.id" class="flex items-center gap-2 text-[13px]"><input v-model="person.isActive" type="checkbox" />Active: shown on the Planning Board</label>
       </div>
       <template #footer>

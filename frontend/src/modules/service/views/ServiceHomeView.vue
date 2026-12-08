@@ -37,7 +37,7 @@ const bookLink = (j: JobRow) => ({ path: '/service/board', query: { job: j.id, .
 <template>
   <div class="flex items-start justify-between gap-4">
     <div>
-      <h1 class="m-0 text-xl font-bold">Service</h1>
+      <h1 class="m-0 text-xl font-bold">Scheduling</h1>
       <p class="m-0 mt-1 text-[13px] text-erp-muted">Installation, service, warranty and repair jobs<template v-if="data"> for today, {{ formatDate(data.date) }}</template>.</p>
     </div>
     <div class="flex gap-2">

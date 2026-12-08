@@ -1,4 +1,6 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
+import { StaffAccounts } from '../platform/onboarding/staff-accounts.registry';
+import { InstallerAccountsService } from './users/installer-accounts.service';
 import { PermissionCatalogue } from '../platform/context/permission-catalogue';
 import { AccountController } from './account/account.controller';
 import { AccountService } from './account/account.service';
@@ -70,12 +72,19 @@ import { ConfigEmailSendersController, EmailSendersService } from './settings/em
     SettingsService,
     SecurityLogQuery,
     AuditQuery,
+    InstallerAccountsService,
   ],
 })
 export class ConfigurationModule implements OnModuleInit {
-  constructor(private readonly permissions: PermissionCatalogue) {}
+  constructor(
+    private readonly permissions: PermissionCatalogue,
+    private readonly staffAccounts: StaffAccounts,
+    private readonly installers: InstallerAccountsService,
+  ) {}
 
   onModuleInit(): void {
     this.permissions.register(CONFIG_PERMISSION_CATALOGUE);
+    // 7 Dec 2026: Service's People form gives an installer a sign-in account; Configuration makes it.
+    this.staffAccounts.register(this.installers);
   }
 }

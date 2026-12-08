@@ -1,3 +1,4 @@
+import { OwnPerson, ServiceMeController } from './settings/own-person.service';
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env';
@@ -39,8 +40,8 @@ import { SERVICE_SCOPE_RULES } from './service.scope';
  * server runs with SERVICE_MODULE=on: no permissions in the role editor, no listener, and its routes answer 404.
  */
 @Module({
-  controllers: [ServiceJobsController, ServiceHomeController, ServiceBoardController, ServiceCategoriesController, ServiceSettingsController, ServiceRemindersController, ServiceClaimsController, ServiceStockController, ServiceReturnsController, ServiceWarrantiesController],
-  providers: [ServiceOnGuard, JobsQuery, JobsService, JobFromOrderListener, OrderPaymentListener, JobDeliveryListener, JobStockService, ReturnsService, WarrantyService, BoardQuery, ServiceSettingsService, RemindersService, StockCheckService, ClaimsQuery, ClaimsService],
+  controllers: [ServiceJobsController, ServiceHomeController, ServiceBoardController, ServiceCategoriesController, ServiceSettingsController, ServiceRemindersController, ServiceClaimsController, ServiceStockController, ServiceReturnsController, ServiceWarrantiesController, ServiceMeController],
+  providers: [ServiceOnGuard, JobsQuery, JobsService, JobFromOrderListener, OrderPaymentListener, JobDeliveryListener, JobStockService, ReturnsService, WarrantyService, BoardQuery, ServiceSettingsService, RemindersService, StockCheckService, ClaimsQuery, ClaimsService, OwnPerson],
 })
 export class ServiceModule implements OnModuleInit {
   constructor(

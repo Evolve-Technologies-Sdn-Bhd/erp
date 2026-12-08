@@ -26,7 +26,7 @@ const toSettings = () => openPage('setup', 'Settings', 'settings', 'Slots and St
 
 /** From another module: Service's home, then a page of its menu. */
 const serviceFrom = (item: string, label: string, to: { path: string }): TourStep[] => [
-  openModule('service', 'Service'),
+  openModule('service', 'Scheduling'),
   ...(item === 'board' ? openFromHome('service', 'Planning Board', 'board', label, to) : openFromHome('service', 'Jobs', item, label, to)),
 ]
 /** From Service: Sales' home, then its orders. */
@@ -88,8 +88,8 @@ const JOB_APPEARS: Tour = {
     { title: 'The installation job appears', text: 'Two steps, as the administrator. It uses {order}, from guide A.' },
 
     admin({ row: 1 }),
-    { target: 'launcher:tiles', page: { path: '^/$' }, pick: 'Service', wait: { kind: 'page', to: { module: 'service' } }, title: 'Open Service', text: 'Click the Service tile.' },
-    { target: 'home:kpis', page: { module: 'service' }, title: 'The Service home', text: 'What needs the office today.', expect: 'Not booked counts the new job.' },
+    { target: 'launcher:tiles', page: { path: '^/$' }, pick: 'Scheduling', wait: { kind: 'page', to: { module: 'service' } }, title: 'Open Scheduling', text: 'Click the Scheduling tile.' },
+    { target: 'home:kpis', page: { module: 'service' }, title: 'The Scheduling home', text: 'What needs the office today.', expect: 'Not booked counts the new job.' },
     { target: 'svc:waiting', page: { module: 'service' }, title: 'Waiting to be booked', text: 'Oldest first.', expect: 'The job of {order}, with the date the customer asks for.', placement: 'top' },
 
     { row: 2, target: 'home:tiles', page: { module: 'service' }, pick: 'Jobs', wait: { kind: 'page', to: JOBS }, title: 'Open Jobs', text: 'Click the Jobs tile.' },
@@ -150,7 +150,7 @@ const PLANNING: Tour = {
     { target: 'svc:extend', page: JOB, wait: { kind: 'gone', selector: '[data-tour="svc:extend"]' }, waiting: 'Waiting for the time to be extended.', title: 'An hour more', text: 'Set the time an hour later, type a reason such as “Hard water pipe”, then click Extend.' },
     { target: 'svc:booking', page: JOB, title: 'Extended', text: 'On the board its block is longer: nothing new can be booked over it, and a job it runs into is named.', expect: 'Expected done by: the new time · extended, with the reason.', placement: 'left' },
 
-    { row: 9, target: 'rail:footer', page: JOB, pick: 'Service home', wait: { kind: 'page', to: { path: '^/service$' } }, title: 'Service home', text: 'Click the house at the bottom of the menu.', placement: 'right' },
+    { row: 9, target: 'rail:footer', page: JOB, pick: 'Scheduling home', wait: { kind: 'page', to: { path: '^/service$' } }, title: 'Scheduling home', text: 'Click the house at the bottom of the menu.', placement: 'right' },
     {
       target: 'home:kpis',
       page: { path: '^/service$' },

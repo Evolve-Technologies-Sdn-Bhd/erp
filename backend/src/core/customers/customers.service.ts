@@ -1,3 +1,4 @@
+import { MY_STATES, STATE_MESSAGE } from '../../platform/address/address';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MdmCustomer, Prisma } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
@@ -70,8 +71,9 @@ export class CustomersService {
    * The customer as the company's Customer Settings keep it (C18): capitals, +60 phones, simple credit and the branch
    * following the sales agent. With every setting off it comes back as it was sent.
    */
-  async settle<T extends CustomerInput>(ctx: RequestContext, dto: T, before: MdmCustomer | null): Promise<{ dto: T; settings: CustomerSettings }> {
+  async settle<T extends CustomerInput>(ctx: RequestContext, sent: T, before: MdmCustomer | null): Promise<{ dto: T; settings: CustomerSettings }> {
     const settings = await this.settings.get(ctx.tenantId);
+    const dto = await this.withPostcode(ctx, sent);
     if (!settings.namesInCapitals && !settings.malaysianPhones && !settings.simpleCredit && !settings.areaNotBranch) return { dto, settings };
     const agentCode = dto.defaultAgentCode ?? null;
     const [agent, cash] = await Promise.all([
@@ -90,6 +92,16 @@ export class CustomersService {
       },
     );
     return { dto: settled as T, settings };
+  }
+
+  /**
+   * The postcode list (7 Dec 2026): a postcode it has fills in the state and the area, whatever was typed for them; a
+   * postcode it does not have keeps what was typed. Without a postcode nothing changes.
+   */
+  private async withPostcode<T extends CustomerInput>(ctx: RequestContext, dto: T): Promise<T> {
+    if (!dto.postcode) return dto;
+    const found = await this.masterData.findPostcode(ctx.tenantId, dto.postcode);
+    return found ? { ...dto, state: found.state, area: found.area } : dto;
   }
 
   /**
@@ -145,8 +157,8 @@ export class CustomersService {
     const own = await this.settings.get(tenantId);
     const { dto } = await this.settle(ctx, customerFromOrder(input, cash, { termDays: own.newCreditTermDays, limit: own.newCreditLimit }), null);
     const preview = await this.preview(ctx, dto, null);
-    // The area is the salesperson's to pick (4 Dec 2026): its problem goes next to the field. Anything else is Core's set-up.
-    const areaErrors = preview.errors.filter((e) => e.field === 'area');
+    // The area, postcode and state are the salesperson's to type (4 and 7 Dec 2026): their problems go next to the fields.
+    const areaErrors = preview.errors.filter((e) => ['area', 'postcode', 'state'].includes(e.field));
     if (areaErrors.length) throw new ValidationFailedError(areaErrors);
     if (preview.errors.length) throw new BusinessRuleError('NEW_CUSTOMER_SETUP', setupProblemMessage(preview.errors.map((e) => e.message)));
     const made = await this.insert(ctx, dto, {
@@ -344,6 +356,9 @@ export class CustomersService {
       name: dto.name,
       category: dto.category ?? null,
       area: dto.area ?? null,
+      // 7 Dec 2026: left as they are when not sent, e.g. by a form or a file from before.
+      ...(dto.postcode !== undefined && { postcode: dto.postcode }),
+      ...(dto.state !== undefined && { state: dto.state }),
       branchCode: dto.branchCode,
       defaultAgentCode: dto.defaultAgentCode ?? null,
       billingAddress: dto.billingAddress ?? null,
@@ -388,6 +403,9 @@ export class CustomersService {
     if (dto.area && (!area || (!area.isActive && !kept('area', dto.area)))) errors.push({ field: 'area', message: 'Pick the area from the list.' });
     // Customers by area (C18, 4 Dec 2026): every customer has one; document numbers and vouchers go by it.
     if (!dto.area && settings?.areaNotBranch) errors.push({ field: 'area', message: "Pick the customer's area." });
+    // Postcode and state (7 Dec 2026): a new customer needs a postcode where the settings ask; a state is one of the list.
+    if (!before && !dto.postcode && settings?.postcodeRequired) errors.push({ field: 'postcode', message: "Type the postcode of the customer's address." });
+    if (dto.state && !(MY_STATES as readonly string[]).includes(dto.state) && !kept('state', dto.state)) errors.push({ field: 'state', message: STATE_MESSAGE });
     if (!branch || (!branch.isActive && !kept('branchCode', dto.branchCode))) errors.push({ field: 'branchCode', message: 'Pick the branch from the list.' });
     const roles = agent?.roles ?? [];
     if (dto.defaultAgentCode && (!agent || ((!agent.isActive || !roles.includes('SALES_AGENT')) && !kept('defaultAgentCode', dto.defaultAgentCode)))) {

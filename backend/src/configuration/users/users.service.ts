@@ -115,9 +115,12 @@ export class UsersService {
 
     const view = this.viewFrom(dto, true);
     const settings = await this.signInSettings.get(tenantId);
+    const defaultHash = await this.signInSettings.defaultPasswordHash(tenantId);
     const user = await this.prisma.$transaction(async (tx) => {
+      // With a default password (7 Dec 2026) the account starts on it and must pick its own at first sign-in.
+      const onDefault = defaultHash ? { passwordHash: defaultHash, mustChangePassword: true } : {};
       const u = await tx.sysUser.create({
-        data: { tenantId, code: dto.code, name: view.name, email: view.email, jobTitle: view.jobTitle, department: view.department, salesGroup: view.salesGroup, createdBy: ctx.user.code, updatedBy: ctx.user.code },
+        data: { tenantId, code: dto.code, name: view.name, email: view.email, jobTitle: view.jobTitle, department: view.department, salesGroup: view.salesGroup, ...onDefault, createdBy: ctx.user.code, updatedBy: ctx.user.code },
       });
       await this.writeAssignments(tx, tenantId, u.id, view);
       await this.records.record(tx, ctx, {
@@ -136,7 +139,10 @@ export class UsersService {
         message: `${u.name} added with ${rolesText(view.roles, names)}`,
         data: { roles: view.roles.map((r) => ({ ...r })), branches: view.branches },
       });
-      if (settings.emailSetPasswordLink) {
+      if (defaultHash) {
+        await this.credentials.defaultPasswordNotice(tx, u, 'NEW', ctx.user.code);
+        await this.security.record(tx, ctx, { kind: SECURITY_EVENT.PASSWORD_SET, user: { code: u.code, name: u.name }, message: `${u.name} starts on the default password and picks their own at first sign-in` });
+      } else if (settings.emailSetPasswordLink) {
         await this.credentials.issueLink(tx, u, 'SET_PASSWORD', settings.linkMinutes, ctx.user.code);
         await this.security.record(tx, ctx, { kind: SECURITY_EVENT.LINK_SENT, user: { code: u.code, name: u.name }, message: `Set-password link sent to ${u.email}` });
       }

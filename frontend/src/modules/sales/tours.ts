@@ -321,7 +321,7 @@ const HOUSEHOLD_ORDER: Tour = {
     {
       page: { path: '^/sales/orders/' },
       title: 'After release',
-      text: 'Release locks the order. With Installation, a job appears in Service, not booked, with the customer’s date, address and items. Payments are recorded on the order as official receipts.',
+      text: 'Release locks the order. With Installation, a job appears in Scheduling, not booked, with the customer’s date, address and items. Payments are recorded on the order as official receipts.',
     },
   ],
 }

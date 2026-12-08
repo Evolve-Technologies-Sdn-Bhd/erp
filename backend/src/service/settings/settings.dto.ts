@@ -45,6 +45,27 @@ export class PersonDto {
   @IsBoolean()
   claimsFees?: boolean;
 
+  /**
+   * Their sign-in code on the phone app (7 Dec 2026): an ERP account with this user code is made for them. Never changes
+   * once set. Left out: kept.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  installerCode?: string | null;
+
+  /** Where their account's sign-in emails go; needed with an installer code. Left out: kept. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  email?: string | null;
+
+  /** Core's technician group (7 Dec 2026): the office books a job only to its group's people. Empty: none. Left out: kept. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  technicianGroup?: string | null;
+
   /** The sites this person goes to. Left out on a new person: all of them. */
   @IsOptional()
   @IsArray()

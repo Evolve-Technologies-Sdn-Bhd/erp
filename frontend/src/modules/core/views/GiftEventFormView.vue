@@ -16,7 +16,7 @@ import { usePageCrumb } from '@/composables/usePageCrumb'
 import { useSession } from '@/composables/useSession'
 import { formatDate, formatQty } from '@/utils/format'
 import { coreGiftEventsApi, coreLookupsApi, corePackagesApi } from '../api/core'
-import type { GiftEventAction, GiftEventDetail, GiftEventInput, SellableItemOption } from '../types'
+import type { AmountBasis, AppliesTo, GiftBy, GiftEventAction, GiftEventDetail, GiftEventInput, SellableItemOption } from '../types'
 import { PACKAGE_STATUS_GROUP } from './packages'
 
 /** C25 · Gift Event: the gifts it gives, the packages it is for and its dates (7 Dec 2026). */
@@ -47,10 +47,28 @@ const form = reactive({
   name: '',
   runsFrom: '',
   runsUntil: '',
+  validUntil: '',
   allPackages: true,
   packages: [] as PackagePick[],
   gifts: [] as Line[],
+  giftBy: 'PACKAGE' as GiftBy,
+  appliesTo: 'FAIR' as AppliesTo,
+  minAmount: '',
+  amountBasis: 'BEFORE_TAX' as AmountBasis,
 })
+/** Given on the order amount (8 Dec 2026), not with each package set. */
+const byAmount = computed(() => form.giftBy === 'ORDER_AMOUNT')
+/** A valid date is a fair's: given with each package set on Fair orders. */
+const isFair = computed(() => !byAmount.value && form.appliesTo === 'FAIR')
+const GIVES: { value: GiftBy; label: string; hint: string }[] = [
+  { value: 'PACKAGE', label: 'With each package set', hint: 'Every set of a package it is for gets the gifts.' },
+  { value: 'ORDER_AMOUNT', label: 'When the order reaches an amount', hint: 'Once per order, when the order reaches the amount.' },
+]
+const FOR: { value: AppliesTo; label: string }[] = [
+  { value: 'FAIR', label: 'Fair orders' },
+  { value: 'OTHER', label: 'Other orders (not Fair)' },
+  { value: 'ALL', label: 'All orders' },
+]
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const isoToDate = (iso: string) => (iso ? new Date(`${iso}T00:00:00`) : null)
@@ -65,11 +83,12 @@ const editable = computed(() => (isNew.value ? session.can('core.price_list.edit
 function fill(e: GiftEventDetail | null) {
   Object.assign(form, e
     ? {
-        code: e.code, name: e.name, runsFrom: e.runsFrom, runsUntil: e.runsUntil ?? '', allPackages: e.allPackages,
+        code: e.code, name: e.name, runsFrom: e.runsFrom, runsUntil: e.runsUntil ?? '', validUntil: e.validUntil ?? '', allPackages: e.allPackages,
+        giftBy: e.giftBy, appliesTo: e.appliesTo, minAmount: e.minAmount ?? '', amountBasis: e.amountBasis ?? 'BEFORE_TAX',
         packages: e.packages.map((p) => ({ code: p.code, name: p.name })),
         gifts: e.gifts.map((g) => ({ key: nextKey++, item: { code: g.itemCode, name: g.itemName, baseUom: g.uomCode, units: [g.uomCode] } as SellableItemOption, qty: formatQty(g.qty), uomCode: g.uomCode })),
       }
-    : { code: '', name: '', runsFrom: session.today.value, runsUntil: '', allPackages: true, packages: [], gifts: [] })
+    : { code: '', name: '', runsFrom: session.today.value, runsUntil: '', validUntil: '', allPackages: true, packages: [], gifts: [], giftBy: 'PACKAGE', appliesTo: 'FAIR', minAmount: '', amountBasis: 'BEFORE_TAX' })
   saved.value = snapshot()
   errors.value = {}
 }
@@ -107,9 +126,14 @@ function body(): GiftEventInput {
     name: form.name.trim(),
     runsFrom: form.runsFrom,
     runsUntil: form.runsUntil || null,
+    validUntil: isFair.value ? form.validUntil || null : null,
     allPackages: form.allPackages,
     packageCodes: form.allPackages ? [] : form.packages.map((p) => p.code),
     gifts: form.gifts.map(lineOut),
+    giftBy: form.giftBy,
+    appliesTo: form.appliesTo,
+    minAmount: byAmount.value ? form.minAmount.trim().replace(/,/g, '') || null : null,
+    amountBasis: byAmount.value ? form.amountBasis : null,
   }
 }
 
@@ -166,7 +190,7 @@ function remove() {
 
   <template v-else>
     <section class="erp-card px-6 py-[18px]">
-      <PageHeader :title="isNew ? 'New gift event' : `Gift event ${event?.code ?? ''}`" subtitle="Extra gifts, on top of the package's own gift, on orders dated inside the event. The code cannot change after saving." document>
+      <PageHeader :title="isNew ? 'New gift event' : `Gift event ${event?.code ?? ''}`" subtitle="Extra free gifts on orders dated inside the event: with each package set, or once when the order reaches an amount. The code cannot change after saving." document>
         <template #chip>
           <StatusChip v-if="event" :status="event.status" :label="event.statusLabel" :group="PACKAGE_STATUS_GROUP[event.status]" />
         </template>
@@ -223,8 +247,73 @@ function remove() {
               />
               <div v-else class="erp-input-ro">{{ form.runsUntil ? formatDate(form.runsUntil) : 'No end' }}</div>
             </FormField>
+            <FormField v-if="isFair" label="Valid until" for="validUntil" :error="errors.validUntil">
+              <DatePicker
+                v-if="editable"
+                input-id="validUntil"
+                :model-value="isoToDate(form.validUntil)"
+                date-format="d M yy"
+                placeholder="Same as Runs until"
+                show-button-bar
+                fluid
+                class="erp-date"
+                :invalid="Boolean(errors.validUntil)"
+                @update:model-value="form.validUntil = dateToIso($event)"
+                @clear-click="form.validUntil = ''"
+              />
+              <div v-else class="erp-input-ro">{{ form.validUntil ? formatDate(form.validUntil) : 'Same as Runs until' }}</div>
+            </FormField>
           </div>
-          <p class="m-0 text-xs text-erp-muted">The order's date decides: an order dated inside these days gets the gift, whenever it is released.</p>
+          <p class="m-0 text-xs text-erp-muted">
+            The order's date decides: an order dated inside these days gets the gift, whenever it is released.
+            <template v-if="isFair">Valid until: the last day a Fair order can still pick this event as its fair, for orders keyed after the fair.</template>
+          </p>
+        </section>
+
+        <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
+          <h2 class="m-0 text-[15px] font-bold">How it gives</h2>
+          <div class="grid grid-cols-2 gap-x-[18px] gap-y-3.5">
+            <div class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+              <span>Gives the gift</span>
+              <div class="flex flex-col gap-2 text-[13px] text-erp-text" role="radiogroup" aria-label="Gives the gift">
+                <label v-for="g in GIVES" :key="g.value" class="inline-flex cursor-pointer items-start gap-2">
+                  <input v-model="form.giftBy" type="radio" :value="g.value" :disabled="!editable" class="mt-[3px]" />
+                  <span><span class="font-semibold">{{ g.label }}</span><br /><span class="text-xs text-erp-muted">{{ g.hint }}</span></span>
+                </label>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+              <span>For</span>
+              <div class="flex flex-col gap-2 text-[13px] text-erp-text" role="radiogroup" aria-label="For">
+                <label v-for="f in FOR" :key="f.value" class="inline-flex cursor-pointer items-center gap-2">
+                  <input v-model="form.appliesTo" type="radio" :value="f.value" :disabled="!editable" />{{ f.label }}
+                </label>
+              </div>
+              <p v-if="errors.appliesTo" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.appliesTo }}</p>
+            </div>
+            <template v-if="byAmount">
+              <FormField label="Order amount (RM)" for="minAmount" :error="errors.minAmount">
+                <input id="minAmount" v-model="form.minAmount" class="erp-input text-right" inputmode="decimal" placeholder="10000.00" :disabled="!editable" />
+              </FormField>
+              <div class="flex flex-col gap-1.5 text-xs font-medium text-erp-muted">
+                <span>The amount is</span>
+                <div class="flex gap-5 pt-1.5 text-[13px] text-erp-text" role="radiogroup" aria-label="The amount is">
+                  <label class="inline-flex cursor-pointer items-center gap-2"><input v-model="form.amountBasis" type="radio" value="BEFORE_TAX" :disabled="!editable" />Before tax</label>
+                  <label class="inline-flex cursor-pointer items-center gap-2"><input v-model="form.amountBasis" type="radio" value="WITH_TAX" :disabled="!editable" />With tax</label>
+                </div>
+                <p v-if="errors.amountBasis" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.amountBasis }}</p>
+              </div>
+            </template>
+          </div>
+          <p class="m-0 text-xs text-erp-muted">
+            <template v-if="byAmount">
+              The order gets the gifts once, when it reaches the amount, after its vouchers. When it reaches several amount events, only the highest gives;
+              two with the same amount both give. Taken off again if the order drops below the amount.
+            </template>
+            <template v-else-if="form.appliesTo === 'FAIR'">A Fair order gets the gifts only when the salesperson picks this event as its fair.</template>
+            <template v-else>Orders dated inside the event get the gifts with every set of a package it is for, no fair to pick.</template>
+            A company without a Fair sales type gives every event on every order.
+          </p>
         </section>
 
         <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
@@ -234,7 +323,7 @@ function remove() {
             <thead>
               <tr>
                 <th>Gift item</th>
-                <th class="w-[110px]">Qty per set</th>
+                <th class="w-[110px]">{{ byAmount ? 'Qty' : 'Qty per set' }}</th>
                 <th class="w-[112px]">Unit</th>
                 <th v-if="editable" class="w-[40px]"><span class="sr-only">Remove</span></th>
               </tr>
@@ -264,13 +353,16 @@ function remove() {
             </tbody>
           </table>
           <div v-if="editable"><button type="button" class="erp-btn erp-btn-secondary" @click="addGift"><Plus :size="14" aria-hidden="true" />Add gift</button></div>
-          <p class="m-0 text-xs text-erp-muted">Given per set, at RM 0.00, on top of the package's own gift. The salesperson can take it off an order when the customer does not want it, saying why.</p>
+          <p class="m-0 text-xs text-erp-muted">
+            {{ byAmount ? 'Given once per order, at RM 0.00.' : "Given per set, at RM 0.00, on top of the package's own gift." }}
+            The salesperson can take it off an order when the customer does not want it, saying why.
+          </p>
         </section>
 
         <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
-          <h2 class="m-0 text-[15px] font-bold">For packages</h2>
-          <div class="flex flex-wrap gap-5 text-[13px]" role="radiogroup" aria-label="For packages">
-            <label class="inline-flex cursor-pointer items-center gap-2"><input v-model="form.allPackages" type="radio" :value="true" :disabled="!editable" />All packages</label>
+          <h2 class="m-0 text-[15px] font-bold">{{ byAmount ? 'What counts toward the amount' : 'For packages' }}</h2>
+          <div class="flex flex-wrap gap-5 text-[13px]" role="radiogroup" :aria-label="byAmount ? 'What counts toward the amount' : 'For packages'">
+            <label class="inline-flex cursor-pointer items-center gap-2"><input v-model="form.allPackages" type="radio" :value="true" :disabled="!editable" />{{ byAmount ? 'The whole order' : 'All packages' }}</label>
             <label class="inline-flex cursor-pointer items-center gap-2"><input v-model="form.allPackages" type="radio" :value="false" :disabled="!editable" />Only these packages</label>
           </div>
           <p v-if="errors.packageCodes" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.packageCodes }}</p>
@@ -291,7 +383,8 @@ function remove() {
 
       <div class="flex flex-col gap-4">
         <SideCard title="How it works">
-          <p class="m-0 text-[13px] text-erp-muted">When a salesperson adds one of these packages to an order dated inside the event, its gifts join the order as Free lines and leave with the delivery. Ending the event never changes orders that already have it.</p>
+          <p v-if="byAmount" class="m-0 text-[13px] text-erp-muted">When an order dated inside the event reaches the amount, its gifts join the order as Free lines and leave with the delivery. The order shows how much more is needed for the next gift. Ending the event never changes orders that already have it.</p>
+          <p v-else class="m-0 text-[13px] text-erp-muted">When a salesperson adds one of these packages to an order dated inside the event, its gifts join the order as Free lines and leave with the delivery. Ending the event never changes orders that already have it.</p>
         </SideCard>
         <ActivityList v-if="event?.activity.length" :items="event.activity" />
       </div>

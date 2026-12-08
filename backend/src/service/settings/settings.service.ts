@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
+import { StaffAccounts } from '../../platform/onboarding/staff-accounts.registry';
+import { installerFields } from './installer.rules';
 import type { SvcPerson, SvcSlotGroup } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
 import type { RequestContext } from '../../platform/context/request-context';
@@ -24,6 +27,8 @@ export class ServiceSettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activity: ActivityService,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly staffAccounts: StaffAccounts,
   ) {}
 
   /** The starter slot groups, made the first time Service needs them, so turning the module on needs no set-up. */
@@ -38,10 +43,11 @@ export class ServiceSettingsService {
 
   async view(ctx: RequestContext) {
     await this.ensureSlotGroups(ctx);
-    const [people, groups, general] = await Promise.all([
+    const [people, groups, general, technicianGroups] = await Promise.all([
       this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ isActive: 'desc' }, { sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcSlotGroup.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcSetting.findUnique({ where: { tenantId: ctx.tenantId } }),
+      this.masterData.listTechnicianGroups(ctx.tenantId),
     ]);
     return {
       /** Phase 5: the warehouse confirms a booked job's stock before its delivery order. Off by default. */
@@ -53,6 +59,8 @@ export class ServiceSettingsService {
       jobTypes: JOB_TYPES.map((t) => ({ value: t, label: JOB_TYPE_LABEL[t] })),
       siteTypes: SITE_TYPES.map((t) => ({ value: t, label: SITE_TYPE_LABEL[t] })),
       stages: ['Not booked', 'Booked', 'Done', 'Closed'],
+      /** Core's technician groups (7 Dec 2026), to put each person in one. */
+      technicianGroups: technicianGroups.filter((g) => g.isActive).map((g) => g.name),
     };
   }
 
@@ -91,12 +99,14 @@ export class ServiceSettingsService {
     const siteTypes = ordered(dto.siteTypes ?? [...SITE_TYPES], SITE_TYPES);
     const errors = personErrors({ jobTypes, siteTypes });
     if (errors.length) throw new ValidationFailedError(errors);
+    const technicianGroup = await this.technicianGroup(ctx, dto.technicianGroup, null);
+    const login = await this.account(ctx, dto, null, dto.name.trim(), dto.isActive ?? true);
     const count = await this.prisma.svcPerson.count({ where: { tenantId: ctx.tenantId } });
     await this.prisma.$transaction(async (tx) => {
       const p = await tx.svcPerson.create({
         data: {
           tenantId: ctx.tenantId, name: dto.name.trim(), role: dto.role, phone: dto.phone?.trim() || null, jobTypes: jobTypes.join(','),
-          siteTypes: siteTypes.join(','), claimsFees: dto.claimsFees ?? dto.role === 'INSTALLER', isActive: dto.isActive ?? true, sortOrder: count + 1,
+          siteTypes: siteTypes.join(','), claimsFees: dto.claimsFees ?? dto.role === 'INSTALLER', isActive: dto.isActive ?? true, sortOrder: count + 1, technicianGroup, ...login,
           createdBy: ctx.user.code, updatedBy: ctx.user.code,
         },
       });
@@ -117,6 +127,8 @@ export class ServiceSettingsService {
       jobTypes: dto.jobTypes ? ordered(dto.jobTypes, JOB_TYPES).join(',') : before.jobTypes,
       siteTypes: dto.siteTypes ? ordered(dto.siteTypes, SITE_TYPES).join(',') : before.siteTypes,
       claimsFees: dto.claimsFees ?? before.claimsFees,
+      technicianGroup: await this.technicianGroup(ctx, dto.technicianGroup, before.technicianGroup),
+      ...(await this.account(ctx, dto, before, dto.name.trim(), dto.isActive ?? before.isActive)),
     };
     const errors = personErrors({ jobTypes: listOf(after.jobTypes), siteTypes: listOf(after.siteTypes) });
     if (errors.length) throw new ValidationFailedError(errors);
@@ -127,6 +139,9 @@ export class ServiceSettingsService {
       ['Goes to', sitesText(before.siteTypes), sitesText(after.siteTypes)],
       ['Phone', before.phone ?? '—', after.phone ?? '—'],
       ['Claims fees', before.claimsFees ? 'Yes' : 'No', after.claimsFees ? 'Yes' : 'No'],
+      ['Technician group', before.technicianGroup ?? '—', after.technicianGroup ?? '—'],
+      ['Installer code', before.installerCode ?? '—', after.installerCode ?? '—'],
+      ['Email', before.email ?? '—', after.email ?? '—'],
       ['Active', before.isActive ? 'Yes' : 'No', after.isActive ? 'Yes' : 'No'],
     ]);
     await this.prisma.$transaction(async (tx) => {
@@ -135,6 +150,32 @@ export class ServiceSettingsService {
       if (changes) await this.activity.log(tx, ctx, { entityType: ENTITY.PERSON, entityId: id, docNo: after.name, action: 'saved', message: changes, comment: null });
     });
     return this.view(ctx);
+  }
+
+  /**
+   * Their sign-in account (7 Dec 2026): with an installer code, Configuration makes the account (or brings its name,
+   * email and active state in line) before the person is saved. The code never changes once set.
+   */
+  private async account(ctx: RequestContext, dto: PersonDto, before: SvcPerson | null, name: string, active: boolean): Promise<{ installerCode: string | null; email: string | null }> {
+    const f = installerFields(dto, before);
+    if (f.errors.length) throw new ValidationFailedError(f.errors);
+    if (f.installerCode && f.installerCode !== before?.installerCode) {
+      const other = await this.prisma.svcPerson.findFirst({ where: { tenantId: ctx.tenantId, installerCode: f.installerCode, ...(before && { id: { not: before.id } }) }, select: { name: true } });
+      if (other) throw ValidationFailedError.field('installerCode', `${f.installerCode} is already ${other.name}'s installer code.`);
+    }
+    const changed = before === null || f.installerCode !== before.installerCode || f.email !== before.email || name !== before.name || active !== before.isActive;
+    if (f.installerCode && changed) await this.staffAccounts.saveInstaller(ctx, { code: f.installerCode, name, email: f.email!, active });
+    return { installerCode: f.installerCode, email: f.email };
+  }
+
+  /** A person's technician group (7 Dec 2026): one of Core's active ones; left out keeps it, empty clears it. */
+  private async technicianGroup(ctx: RequestContext, sent: string | null | undefined, current: string | null): Promise<string | null> {
+    if (sent === undefined) return current;
+    const wanted = sent?.trim().toUpperCase() || null;
+    if (!wanted || wanted === current) return wanted;
+    const row = (await this.masterData.listTechnicianGroups(ctx.tenantId)).find((g) => g.name.toUpperCase() === wanted && g.isActive);
+    if (!row) throw ValidationFailedError.field('technicianGroup', 'Pick the technician group from the list (Core › Reference Lists).');
+    return row.name;
   }
 
   async addSlotGroup(ctx: RequestContext, dto: SlotGroupDto) {
@@ -231,6 +272,11 @@ export function personView(p: SvcPerson) {
     takesText: jobsText(p.jobTypes),
     /** Claims a fee per job with their own invoice (F5). */
     claimsFees: p.claimsFees,
+    /** Core's technician group (7 Dec 2026): the office books a job only to its group's people. */
+    technicianGroup: p.technicianGroup,
+    /** Their sign-in code on the phone app and the email of their account (7 Dec 2026). */
+    installerCode: p.installerCode,
+    email: p.email,
     goesToText: sitesText(p.siteTypes),
   };
 }

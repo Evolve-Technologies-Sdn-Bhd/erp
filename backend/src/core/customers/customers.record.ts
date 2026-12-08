@@ -7,6 +7,8 @@ export const customerRecord = (c: MdmCustomer): CustomerRecord => ({
   name: c.name,
   category: c.category,
   area: c.area,
+  postcode: c.postcode,
+  state: c.state,
   branchCode: c.branchCode,
   defaultAgentCode: c.defaultAgentCode,
   billingAddress: c.billingAddress,

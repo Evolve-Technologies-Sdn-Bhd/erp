@@ -172,6 +172,29 @@ function cellText(cell: ExcelJS.Cell): string {
   return cell.text ?? '';
 }
 
+/**
+ * Every visible sheet of an .xlsx as rows of text (7 Dec 2026), for a list a company keeps on several sheets, like the
+ * postcodes one sheet per area. Empty rows at the end of each sheet left out.
+ */
+export async function readXlsxSheets(buffer: Buffer): Promise<{ name: string; rows: string[][] }[]> {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer as unknown as ArrayBuffer);
+  return book.worksheets
+    .filter((s) => s.state === 'visible' && s.name !== 'How to fill')
+    .map((sheet) => {
+      const width = sheet.columnCount;
+      const rows: string[][] = [];
+      sheet.eachRow({ includeEmpty: true }, (row, n) => {
+        const cells: string[] = [];
+        for (let c = 1; c <= width; c++) cells.push(cellText(row.getCell(c)));
+        rows[n - 1] = cells;
+      });
+      const filled = Array.from(rows, (r) => r ?? []);
+      while (filled.length && filled[filled.length - 1]!.every((c) => !c.trim())) filled.pop();
+      return { name: sheet.name, rows: filled };
+    });
+}
+
 /** The first visible sheet of an .xlsx as rows of text, the way a CSV is read; empty rows at the end left out. */
 export async function readXlsx(buffer: Buffer): Promise<string[][]> {
   const book = new ExcelJS.Workbook();

@@ -108,6 +108,8 @@ function toCustomer(row: MdmCustomer): MdCustomer {
     phone: row.phone,
     category: row.category,
     area: row.area,
+    postcode: row.postcode,
+    state: row.state,
     branchCode: row.branchCode,
     defaultAgentCode: row.defaultAgentCode,
     creditTermDays: row.creditTermDays,
@@ -153,6 +155,24 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
     const row = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: 'core.customers' } }, select: { value: true } });
     const value = row?.value;
     return Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).areaNotBranch === true);
+  }
+
+  async findPostcode(tenantId: string, postcode: string): Promise<{ postcode: string; state: string; area: string; locations: string[] } | null> {
+    if (!/^\d{5}$/.test(postcode.trim())) return null;
+    const rows = await this.prisma.mdmPostcode.findMany({ where: { tenantId, postcode: postcode.trim() }, select: { location: true, state: true, areaName: true } });
+    if (!rows.length) return null;
+    return { postcode: postcode.trim(), state: rows[0]!.state, area: rows[0]!.areaName, locations: [...new Set(rows.map((r) => r.location))].sort((a, b) => a.localeCompare(b)) };
+  }
+
+  async customerPostcodeRequired(tenantId: string): Promise<boolean> {
+    // Core's Customer Settings row (core/settings/customer-settings.rules.ts), read only.
+    const row = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: 'core.customers' } }, select: { value: true } });
+    const value = row?.value;
+    return Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).postcodeRequired === true);
+  }
+
+  async listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; isActive: boolean }[]> {
+    return this.prisma.mdmTechnicianGroup.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { name: true, description: true, isActive: true } });
   }
 
   async listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]> {
@@ -389,6 +409,20 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       where: { tenantId, runsFrom: { lte: on }, OR: [{ runsUntil: null }, { runsUntil: { gte: on } }] },
       orderBy: { code: 'asc' },
     });
+    return this.giftEventsWithLines(tenantId, rows);
+  }
+
+  async listOpenFairs(tenantId: string, onDate: string): Promise<MdGiftEvent[]> {
+    const on = day(onDate);
+    const rows = await this.prisma.mdmGiftEvent.findMany({
+      // Fairs (8 Dec 2026): events given per package on Fair orders; an order picks one.
+      where: { tenantId, giftBy: 'PACKAGE', appliesTo: 'FAIR', runsFrom: { lte: on }, OR: [{ validUntil: { gte: on } }, { validUntil: null, runsUntil: { gte: on } }, { validUntil: null, runsUntil: null }] },
+      orderBy: [{ runsFrom: 'asc' }, { code: 'asc' }],
+    });
+    return this.giftEventsWithLines(tenantId, rows);
+  }
+
+  private async giftEventsWithLines(tenantId: string, rows: Prisma.MdmGiftEventGetPayload<object>[]): Promise<MdGiftEvent[]> {
     if (!rows.length) return [];
     const codes = rows.map((r) => r.code);
     const [gifts, packages] = await Promise.all([
@@ -400,9 +434,14 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       name: r.name,
       runsFrom: isoDate(r.runsFrom),
       runsUntil: r.runsUntil ? isoDate(r.runsUntil) : null,
+      validUntil: r.validUntil ? isoDate(r.validUntil) : null,
       allPackages: r.allPackages,
       packageCodes: packages.filter((p) => p.eventCode === r.code).map((p) => p.packageCode),
       gifts: gifts.filter((g) => g.eventCode === r.code).map((g) => ({ itemCode: g.itemCode, qty: g.qty.toFixed(4), uomCode: g.uomCode })),
+      giftBy: r.giftBy === 'ORDER_AMOUNT' ? 'ORDER_AMOUNT' : 'PACKAGE',
+      minAmount: r.minAmount?.toFixed(2) ?? null,
+      amountBasis: r.amountBasis === 'WITH_TAX' ? 'WITH_TAX' : r.amountBasis === 'BEFORE_TAX' ? 'BEFORE_TAX' : null,
+      appliesTo: r.appliesTo === 'ALL' || r.appliesTo === 'OTHER' ? r.appliesTo : 'FAIR',
     }));
   }
 

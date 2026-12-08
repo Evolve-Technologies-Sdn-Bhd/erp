@@ -57,6 +57,19 @@ class CustomerFieldsDto {
   @MaxLength(50)
   area?: string | null;
 
+  /** The address's postcode (7 Dec 2026): 5 digits. With Core's postcode list it fills in the state and the area. */
+  @IsOptional()
+  @Transform(blankToNull)
+  @Matches(/^\d{5}$/, { message: 'A postcode is 5 digits.' })
+  postcode?: string | null;
+
+  /** The address's state, as the list of states names it (7 Dec 2026). */
+  @IsOptional()
+  @Transform(blankToNull)
+  @IsString()
+  @MaxLength(40)
+  state?: string | null;
+
   /** Left out where the branch follows the sales agent (Customer Settings, C18); the server then fills it in. */
   @IsOptional()
   @IsString()

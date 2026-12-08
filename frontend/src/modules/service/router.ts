@@ -9,7 +9,7 @@ export const serviceRoutes: RouteRecordRaw[] = [
     path: '/service',
     name: 'service-home',
     component: () => import('./views/ServiceHomeView.vue'),
-    meta: { code: 'V01', title: 'Service home', module: 'service', layout: 'module-home', mockup: 'SvcHome.html' },
+    meta: { code: 'V01', title: 'Scheduling home', module: 'service', layout: 'module-home', mockup: 'SvcHome.html' },
   },
   {
     path: '/service/board',

@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, SalOrderVoucher, SalSalesOrder, SalSalesOrderLine } from '@prisma/client';
 import { STOCK_PORT, type StockPort } from '../../integration/integration.ports';
 import { isCountedStock, MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
+import { amountBase, amountEventsFor, amountGifts, nextGiftText } from '../shared/gift-event.rules';
+import { isAmountGift, parseDeclinedGifts } from './amount-gifts';
 import { ActivityService } from '../../platform/activity/activity.service';
 import { ClockService } from '../../platform/clock/clock.service';
 import { ApprovalsService } from '../../platform/approvals/approvals.service';
@@ -296,6 +298,30 @@ export class OrdersQuery {
 
   // ── One order (S11, S12) ──────────────────────────────────────────────────
 
+  /**
+   * The order's gifts on the order amount (8 Dec 2026): the events that gave them, those the customer did not take,
+   * and, while it is a draft, the next amount up and how much more it needs.
+   */
+  async amountGiftInfo(tenantId: string, order: OrderWithLines) {
+    const given = [...new Map(order.lines.filter(isAmountGift).map((l) => [l.giftEventCode!, l.giftEventName ?? l.giftEventCode!])).entries()].map(([code, name]) => ({ code, name }));
+    const declined = parseDeclinedGifts(order.declinedEvents);
+    let next: { code: string; name: string; minAmount: string; amountBasis: string | null; shortBy: string; text: string; gifts: { itemCode: string; qty: string; uomCode: string }[] } | null = null;
+    if (order.status === 'DRAFT') {
+      const fairTypes = await this.prisma.salSalesType.findMany({ where: { tenantId, asksFair: true }, select: { code: true } });
+      const kind = { fairTypes: fairTypes.length > 0, isFair: order.salesTypeCode !== null && fairTypes.some((t) => t.code === order.salesTypeCode), fairCode: order.fairEventCode };
+      const events = amountEventsFor(kind, await this.masterData.listRunningGiftEvents(tenantId, order.docDate.toISOString().slice(0, 10)));
+      const lines = order.lines.filter((l) => !isAmountGift(l));
+      const n = events.length ? amountGifts(events, (e) => amountBase(e, lines, order.vouchers, order.total)).next : null;
+      if (n) {
+        next = {
+          code: n.event.code, name: n.event.name, minAmount: n.event.minAmount!, amountBasis: n.event.amountBasis, shortBy: toMoney(n.shortBy),
+          text: nextGiftText(n)!, gifts: n.event.gifts.map((g) => ({ itemCode: g.itemCode, qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
+        };
+      }
+    }
+    return { given, declined, next };
+  }
+
   async detail(ctx: RequestContext, id: string) {
     const order = await this.load(ctx.tenantId, id);
     const codes = order.lines.map((l) => l.itemCode);
@@ -317,6 +343,7 @@ export class OrdersQuery {
       this.masterData.findCompanyOfBranch(ctx.tenantId, order.branchCode),
       this.prisma.sysNumberSequence.findUnique({ where: { tenantId_docType: { tenantId: ctx.tenantId, docType: 'SO' } }, select: { printTemplate: true } }),
     ]);
+    const amountGift = await this.amountGiftInfo(ctx.tenantId, order);
     const latest = approvals[0] ?? null;
     const decidedStep = latest?.steps.find((s) => s.decidedAt);
     const waitingStep = latest?.status === 'PENDING' ? latest.steps.find((s) => s.status === 'WAITING') : null;
@@ -393,6 +420,12 @@ export class OrdersQuery {
       deliveryArea: order.deliveryArea,
       salesTypeCode: order.salesTypeCode,
       salesType: typeOf(types, order.salesTypeCode),
+      /** Who installs (7 Dec 2026): the technician group and its description, printed as a line on the order. */
+      technicianGroup: order.technicianGroup ? { code: order.technicianGroup, text: order.technicianGroupText } : null,
+      /** The fair it was sold at (7 Dec 2026), when its sales type asks for one. */
+      fair: order.fairEventCode ? { code: order.fairEventCode, label: order.fairEventName ?? order.fairEventCode } : null,
+      /** Gifts on the order amount (8 Dec 2026): given, declined with why, and on a draft the next amount up. */
+      amountGifts: amountGift,
       paymentMethod: order.paymentMethod,
       paymentMethodLabel: order.paymentMethod ? (PAYMENT_METHOD_LABEL[order.paymentMethod as keyof typeof PAYMENT_METHOD_LABEL] ?? order.paymentMethod) : null,
       /** Revisions (phase 5): the one in draft, why it cannot be revised now, and the earlier ones kept read-only. */

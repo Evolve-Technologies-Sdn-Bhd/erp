@@ -132,7 +132,17 @@ POST /sales/receipts
 - **With Sales Flow › Field sales order form on** (`fieldOrderForm` in the order detail and in `GET sales/settings/sales-flow`): the server sets the order date to the day the order is first saved and ignores `docDate`; send `deliveryArea` (from `GET /api/v1/sales/lookups/areas`) instead of `deliveryWantedBy`; `installDate2` is the customer's second preferred date (installation only, after the first, not the same day); `paymentMode` takes `PAID`, `DEPOSIT` or `LATER` (*Paid*, *Partially paid (deposit)*, *Unpaid*) and `paymentMethod` goes with any of `PAID`, `DEPOSIT` and `COD`. What the customer says is not what is paid: verified official receipts still decide that.
 - `sales.order.released` now also carries `salesType`, `deliveryArea` and `installation.preferredDate2`.
 
+### Sales App feedback (7 Dec 2026)
+
+- **Default password:** `POST /auth/sign-in` may answer `{ step: 'CHANGE_PASSWORD', ticket, hint }`: show a new-password form and send `POST /auth/change-password { ticket, newPassword }` (public); it answers like sign-in. *Forgot password?* sends `POST /auth/forgot { identifier }` (the salesman code).
+- **Postcodes:** `GET /sales/lookups/postcode/:postcode` → `{ found, required, state, area, locations[] }`. The new customer sends `postcode` and `state` with the address; the server fills in the state and area from the list.
+- **Fairs:** `GET /sales/lookups/sales-types` items carry `asksFair`; for such a type list `GET /sales/lookups/fairs?date=` (`code`, `label`, dates) and send `fairEventCode` on the order (needed to release). The order detail has `fair: { code, label }`.
+- **Gift events, flexible (8 Dec 2026):** each event in a package's `events` carries `appliesTo` (`FAIR`: only on a Fair order that picked it as its fair; `OTHER`: orders that are not Fair; `ALL`). The server decides which gifts go on the order; the phone only shows them. **Gifts on the order amount** are added by the server on every save as free lines with no `package` and with `giftEvent` (show them as *Free gift · event name*; never send them back as item lines when the order is edited). The order detail has `amountGifts: { given, declined, next }`; on a draft `next` is `{ name, shortBy, text }` ("Add RM 2,300.00 more for …"). To say the customer does not want one, send top-level `declinedEvents: [{ code, reason }]` on the order (left out: kept as it was). `GET /sales/lookups/amount-gifts?date=` lists the running amount events (amount, before or with tax, which orders, gifts) for showing them while the order is keyed.
+- **Technician groups:** `GET /sales/lookups/technician-groups` → `{ code, description }[]`; an installation sends `technicianGroup` (needed to release once the company keeps any). The order detail has `technicianGroup: { code, text }`, shown as a line (1 JOB, 0.00).
+
 ## Calls for the installer
+
+**Installer codes (7 Dec 2026):** an installer with an installer code (set on Service › Slots and Stages › People) signs in with it like a salesperson (default password, then their own). After sign-in call `GET /service/me` → `{ person, ownOnly }`: with a person, open their jobs straight away (no *Who are you?*); the ERP then answers only their own jobs, board row, goods and claims. With none (the office), pick the installer as before.
 
 | Screen | Call |
 |---|---|

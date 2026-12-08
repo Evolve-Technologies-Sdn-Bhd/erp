@@ -484,7 +484,7 @@ const PAYMENTS: Tour = {
     { target: 'so:payments', page: ORDER, title: 'The salesperson sees it too', text: 'The order’s activity has a line for each step.', expect: 'Deposit paid, the receipt Verified, and what is still owed.', placement: 'left' },
 
     admin({ row: 7 }),
-    openModule('service', 'Service'),
+    openModule('service', 'Scheduling'),
     ...openFromHome('service', 'Jobs', 'jobs', 'Jobs', { path: '^/service/jobs$' }),
     { target: 'filters', page: { path: '^/service/jobs$' }, wait: { kind: 'use' }, title: 'Find the job', text: 'Type the order number in the search, then Next.', type: [{ field: 'Job', value: '{order}' }] },
     openDoc({ path: '^/service/jobs$' }, 'order', { path: '^/service/jobs/(?!new$)[^/]+$' }, 'Open the job', { text: 'Click the job of {order}.' }),

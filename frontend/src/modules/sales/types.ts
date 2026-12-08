@@ -41,6 +41,10 @@ export interface CustomerOption {
   branchCode: string
   contactName: string | null
   deliveryAddress: string | null
+  /** The customer's postcode, state and area (7 Dec 2026), for the order's delivery address. */
+  postcode?: string | null
+  state?: string | null
+  area?: string | null
   creditTermDays: number
   priceListCode: string
   creditLimit: string | null
@@ -200,6 +204,8 @@ export interface PackageEventOption {
   code: string
   name: string
   runsUntil: string | null
+  /** Which orders (8 Dec 2026): FAIR (only the fair picked), OTHER or ALL; left out on events read from a saved order */
+  appliesTo?: 'FAIR' | 'OTHER' | 'ALL'
   gifts: { itemCode: string; itemName: string; qty: string; uomCode: string }[]
 }
 
@@ -375,6 +381,16 @@ export interface OrderDetail {
   deliveryArea: string | null
   salesTypeCode: string | null
   salesType: SalesTypeChip | null
+  /** The fair it was sold at (7 Dec 2026): "STADIUM BUKIT JALIL · 3 – 6 Dec 2026" */
+  fair?: { code: string; label: string } | null
+  /** Gifts on the order amount (8 Dec 2026): given, declined with why, and on a draft the next amount up */
+  amountGifts?: {
+    given: { code: string; name: string }[]
+    declined: { code: string; name: string; reason: string }[]
+    next: { code: string; name: string; minAmount: string; amountBasis: string | null; shortBy: string; text: string; gifts: { itemCode: string; qty: string; uomCode: string }[] } | null
+  }
+  /** Who installs (7 Dec 2026): the technician group and its description, printed as a line on the order */
+  technicianGroup?: { code: string; text: string | null } | null
   orderTypeCode: string
   quotation: { id: string; no: string } | null
   enquiryNo: string | null
@@ -1624,6 +1640,9 @@ export interface NewCustomerInput {
   area?: string | null
   email: string | null
   idNumber: string | null
+  /** The address's postcode and state (7 Dec 2026): with the postcode list they fill in the state and area. */
+  postcode?: string | null
+  state?: string | null
 }
 
 export interface SalesFlowData {
@@ -1959,6 +1978,19 @@ export interface SalesTypeChip {
   code: string
   name: string
   color: SalesTypeColor | string
+  /** An order of this type picks the fair it was sold at (7 Dec 2026) */
+  asksFair?: boolean
+}
+
+/** A fair an order can pick (7 Dec 2026): a gift event open on the order's date, until its valid date. */
+export interface FairOption {
+  code: string
+  name: string
+  label: string
+  runsFrom: string
+  runsUntil: string | null
+  validUntil: string | null
+  gifts: { itemCode: string; qty: string; uomCode: string }[]
 }
 
 export interface SalesTypeRow extends SalesTypeChip {

@@ -13,7 +13,7 @@ import { SVC_DOC_TYPE, SVC_ENTITY, SVC_EVENT, SVC_SEQUENCES } from '../service.c
 import { AttachmentsService } from '../../platform/attachments/attachments.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { SERVICE_PERMISSIONS as P } from '../service.permissions';
-import type { BookJobDto, CancelJobDto, CreateJobDto, ExtendJobDto, RecordVisitDto, UpdateJobDto, VersionDto } from './dto/job.dto';
+import type { BookJobDto, CancelJobDto, ChangeGroupDto, CreateJobDto, ExtendJobDto, RecordVisitDto, UpdateJobDto, VersionDto } from './dto/job.dto';
 import { extendErrors, momentText, parseTime, runsInto, stickyOverdue, type JobTiming } from './timing.rules';
 import { visitErrors, visitText } from './visit.rules';
 import { ReturnsService } from '../returns/returns.service';
@@ -110,7 +110,7 @@ export class JobsService {
       jobType, categoryCode: group?.code ?? null, branchCode: order.branchCode, customerCode: order.customerCode, customerName: order.customerName,
       contactName: order.contactName ?? customer?.contactName ?? null, phone: order.contactPhone ?? customer?.phone ?? null,
       siteAddress: order.deliveryAddress ?? customer?.deliveryAddress ?? null, postcode: order.postcode, state: order.state, area: customer?.area ?? null,
-      source: 'SALES_ORDER', salesOrderId, salesOrderNo: order.soNo, preferredDate: order.preferredDate, afterStock: order.afterStock, note: null, siteType: order.siteType,
+      source: 'SALES_ORDER', salesOrderId, salesOrderNo: order.soNo, preferredDate: order.preferredDate, afterStock: order.afterStock, note: null, siteType: order.siteType, technicianGroup: order.technicianGroup,
       preferredDate2: order.preferredDate2, deliveryArea: order.deliveryArea, preferredPeriod: order.preferredPeriod, preferredPeriod2: order.preferredPeriod2, salesOrderDate: order.salesOrderDate,
       agentCode: order.agentCode, agentName: order.agentName, salesGroup: order.salesGroup, warehouseCode: order.warehouseCode,
     }, lines, `Created from ${order.soNo}`);
@@ -171,6 +171,29 @@ export class JobsService {
     return this.query.detail(ctx, id);
   }
 
+  /**
+   * Another technician group for a job not booked yet (7 Dec 2026): the office gives it to another group's people. The
+   * job keeps the new group and Sales puts it on the order (service.job.group_changed); the salesperson is told.
+   */
+  async changeGroup(ctx: RequestContext, id: string, dto: ChangeGroupDto) {
+    const job = await this.query.load(ctx.tenantId, id);
+    if (job.stage !== 'NOT_BOOKED') throw new BusinessRuleError('JOB_BOOKED', `${job.docNo} is ${JOB_STAGE_LABEL[job.stage as JobStage].toLowerCase()}: take it off the board first, then change its technician group.`);
+    const wanted = dto.technicianGroup.trim().toUpperCase();
+    const group = (await this.masterData.listTechnicianGroups(ctx.tenantId)).find((g) => g.name.toUpperCase() === wanted && g.isActive);
+    if (!group) throw ValidationFailedError.field('technicianGroup', 'Pick the technician group from the list (Core › Reference Lists).');
+    if (group.name === job.technicianGroup) return this.query.detail(ctx, id);
+    const reason = dto.reason?.trim() || null;
+    await this.prisma.$transaction(async (tx) => {
+      await this.bump(tx, ctx, job.id, dto.version, { technicianGroup: group.name }, ['NOT_BOOKED']);
+      await this.log(tx, ctx, job.id, job.docNo, 'group_changed', `Technician group ${job.technicianGroup ?? '(none)'} → ${group.name}, by ${ctx.user.name}`, reason);
+      await this.outbox.publish(tx, ctx, [{
+        name: SVC_EVENT.JOB_GROUP_CHANGED, aggregateType: SVC_ENTITY.JOB, aggregateId: job.id,
+        payload: { jobNo: job.docNo, salesOrderId: job.salesOrderId, salesOrderNo: job.salesOrderNo, from: job.technicianGroup, technicianGroup: group.name, description: group.description, byName: ctx.user.name, reason },
+      }]);
+    });
+    return this.query.detail(ctx, id);
+  }
+
   // ── Planning Board (F3 part 2) ────────────────────────────────────────────
 
   /**
@@ -199,8 +222,8 @@ export class JobsService {
         select: { docNo: true, slotStart: true, slotEnd: true, expectedEnd: true },
       });
       const refusal = bookingRefusal({
-        jobNo: job.docNo, jobType: job.jobType as JobType, siteType: job.siteType, date: dto.date, today: this.clock.today(), start: dto.start,
-        person: { name: person.name, role: person.role, isActive: person.isActive, jobTypes: person.jobTypes, siteTypes: person.siteTypes },
+        jobNo: job.docNo, jobType: job.jobType as JobType, siteType: job.siteType, technicianGroup: job.technicianGroup, date: dto.date, today: this.clock.today(), start: dto.start,
+        person: { name: person.name, role: person.role, isActive: person.isActive, jobTypes: person.jobTypes, siteTypes: person.siteTypes, technicianGroup: person.technicianGroup },
         group,
         taken: taken
           .filter((t) => t.slotStart !== null && t.slotEnd !== null)
@@ -291,6 +314,7 @@ export class JobsService {
    */
   async record(ctx: RequestContext, id: string, dto: RecordVisitDto) {
     const job = await this.query.load(ctx.tenantId, id);
+    await this.query.own.check(ctx, job.personId, 'Job');
     this.require(job.stage as JobStage, 'record', `${job.docNo} must be booked before its visit is recorded.`);
     // Photos of this visit only (4 Dec 2026): a job postponed before keeps the earlier visit's photos, which do not count.
     // Activity lines are on the business clock, so the files' own time is put on it too before comparing.
@@ -406,7 +430,7 @@ export class JobsService {
         jobType: job.jobType as JobType, branchCode: job.branchCode, customerCode: job.customerCode, customerName: job.customerName,
         contactName: job.contactName, phone: job.phone, siteAddress: job.siteAddress, postcode: job.postcode, state: job.state, area: job.area, source: 'MANUAL',
         salesOrderId: undefined, salesOrderNo: job.salesOrderNo ?? undefined, preferredDate: null,
-        note: `Follow-up of ${job.docNo}: ${job.resultReason ?? 'finish the work'}`, followUpOfId: job.id, followUpOfNo: job.docNo, siteType: job.siteType,
+        note: `Follow-up of ${job.docNo}: ${job.resultReason ?? 'finish the work'}`, followUpOfId: job.id, followUpOfNo: job.docNo, siteType: job.siteType, technicianGroup: job.technicianGroup,
       }, job.items.filter((i) => !i.extra).map((i) => ({ itemCode: i.itemCode, itemName: i.itemName, qty: i.qty.toString(), uomCode: i.uomCode, packageCode: i.packageCode })), `Follow-up of ${job.docNo}, added by ${ctx.user.name}`);
       await this.log(tx, ctx, job.id, job.docNo, 'follow_up', `Follow-up job ${next.docNo} added by ${ctx.user.name}`);
       return next;
@@ -499,7 +523,7 @@ export class JobsService {
         // While not booked the revised order's preferred date and site stand; once booked the office keeps what it booked.
         ...(order.contactPhone && { phone: order.contactPhone }),
         deliveryArea: order.deliveryArea,
-        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, preferredDate2: order.preferredDate2 ? day(order.preferredDate2) : null, preferredPeriod: order.preferredPeriod, preferredPeriod2: order.preferredPeriod2, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }) }),
+        ...(waiting && { preferredDate: order.preferredDate ? day(order.preferredDate) : null, preferredDate2: order.preferredDate2 ? day(order.preferredDate2) : null, preferredPeriod: order.preferredPeriod, preferredPeriod2: order.preferredPeriod2, afterStock: order.afterStock, ...(order.siteType && { siteType: order.siteType }), ...(order.category && { categoryCode: order.category }), technicianGroup: order.technicianGroup }),
         items: {
           deleteMany: { extra: false }, // parts the warehouse added stay
           create: order.lines.map((l, i) => ({
@@ -593,7 +617,7 @@ export class JobsService {
       jobType: JobType; branchCode: string; customerCode: string; customerName: string; contactName: string | null; phone: string | null;
       siteAddress: string | null; postcode?: string | null; state?: string | null; area: string | null; source: 'SALES_ORDER' | 'MANUAL'; salesOrderId?: string; salesOrderNo?: string;
       preferredDate: string | null; afterStock?: boolean; note: string | null; followUpOfId?: string; followUpOfNo?: string; reminderId?: string;
-      siteType?: string | null; warrantyId?: string | null; categoryCode?: string | null;
+      siteType?: string | null; warrantyId?: string | null; categoryCode?: string | null; technicianGroup?: string | null;
       preferredDate2?: string | null; deliveryArea?: string | null; preferredPeriod?: string | null; preferredPeriod2?: string | null; salesOrderDate?: string | null;
       agentCode?: string | null; agentName?: string | null; salesGroup?: string | null; warehouseCode?: string | null;
     },
@@ -611,7 +635,7 @@ export class JobsService {
         preferredDate: j.preferredDate ? day(j.preferredDate) : null, afterStock: j.afterStock ?? false, note: j.note,
         preferredDate2: j.preferredDate2 ? day(j.preferredDate2) : null, deliveryArea: j.deliveryArea ?? null,
         preferredPeriod: j.preferredPeriod ?? null, preferredPeriod2: j.preferredPeriod2 ?? null, salesOrderDate: j.salesOrderDate ? day(j.salesOrderDate) : null,
-        followUpOfId: j.followUpOfId ?? null, followUpOfNo: j.followUpOfNo ?? null, reminderId: j.reminderId ?? null, siteType: j.siteType ?? null, warrantyId: j.warrantyId ?? null, categoryCode: j.categoryCode ?? null,
+        followUpOfId: j.followUpOfId ?? null, followUpOfNo: j.followUpOfNo ?? null, reminderId: j.reminderId ?? null, siteType: j.siteType ?? null, warrantyId: j.warrantyId ?? null, categoryCode: j.categoryCode ?? null, technicianGroup: j.technicianGroup ?? null,
         createdBy: ctx.user.code, updatedBy: ctx.user.code,
         items: { create: lines.map((l, i) => ({ tenantId: ctx.tenantId, lineNo: i + 1, itemCode: l.itemCode, itemName: l.itemName, qty: dec(l.qty), uomCode: l.uomCode, packageCode: l.packageCode ?? null })) },
       },

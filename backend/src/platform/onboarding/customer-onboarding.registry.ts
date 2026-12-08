@@ -13,6 +13,9 @@ export interface NewOrderCustomer {
   idNumber: string | null;
   /** The customer's area, picked from Core's list (4 Dec 2026). */
   area?: string | null;
+  /** The address's postcode and state (7 Dec 2026); with Core's postcode list they fill in the state and area. */
+  postcode?: string | null;
+  state?: string | null;
   branchCode: string;
   /** The salesperson, when they are a sales agent; the customer then shows in their own customer list. */
   agentCode: string | null;

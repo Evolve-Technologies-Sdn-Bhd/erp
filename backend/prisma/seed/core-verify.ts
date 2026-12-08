@@ -92,8 +92,9 @@ export async function verifyCoreSeed(ctx: SeedCtx): Promise<Check[]> {
   const reference = await new ReferenceQuery(prisma as PrismaService, noEdit, new PrismaMasterDataAdapter(prisma as PrismaService, clock)).lists(viewer);
   expect(
     'Reference lists (C12 tabs · Seating · 30 days)',
-    // The fifth and sixth tabs, package categories (phase 5) and salesman groups (3 Dec 2026), start empty.
-    '19 · 6 · 2 · 2 · 0 · 0 · 6 items · 6 customers · 10 suppliers',
+    // The fifth to seventh tabs, package categories (phase 5), salesman groups (3 Dec 2026) and technician groups
+    // (7 Dec 2026), start empty.
+    '19 · 6 · 2 · 2 · 0 · 0 · 0 · 6 items · 6 customers · 10 suppliers',
     [...Object.values(reference.lists).map((l) => l.length), reference.lists['item-groups'].find((e) => e.name === 'Seating')?.usedBy, reference.lists['credit-terms'].find((e) => e.days === 30)?.usedBy].join(' · '),
   );
   const stores = await new WarehousesQuery(prisma as PrismaService, undefined as never, undefined as never, noEdit, new PrismaMasterDataAdapter(prisma as PrismaService, clock)).list(viewer);

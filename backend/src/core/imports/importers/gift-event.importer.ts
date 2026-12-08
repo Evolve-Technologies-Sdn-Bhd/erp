@@ -20,6 +20,34 @@ export function packagesCell(cell: string): { all: boolean; codes: string[] } {
   return { all: false, codes: [...new Set(v.split(/[\r\n,;]+/).map((s) => s.replace(/^\d+\s*[.)]+\s*/, '').trim().toUpperCase()).filter(Boolean))] };
 }
 
+/** "Order amount" or "Amount" → ORDER_AMOUNT; "Package", "Each package set" → PACKAGE; blank → null (keep or default). */
+export function giftByCell(cell: string): string | null | undefined {
+  const v = cell.trim().toLowerCase();
+  if (!v) return null;
+  if (/amount/.test(v)) return 'ORDER_AMOUNT';
+  if (/package|set/.test(v)) return 'PACKAGE';
+  return undefined;
+}
+
+/** "Fair", "Other" (or "Not Fair"), "All" → the code; blank → null; anything else → undefined. */
+export function appliesToCell(cell: string): string | null | undefined {
+  const v = cell.trim().toLowerCase();
+  if (!v) return null;
+  if (/^(other|not fair|non[- ]?fair)/.test(v)) return 'OTHER';
+  if (/^fair/.test(v)) return 'FAIR';
+  if (/^all/.test(v)) return 'ALL';
+  return undefined;
+}
+
+/** "Before tax", "With tax" (or "After tax", "Incl. tax") → the code; blank → null; else undefined. */
+export function amountBasisCell(cell: string): string | null | undefined {
+  const v = cell.trim().toLowerCase();
+  if (!v) return null;
+  if (/before|excl|without/.test(v)) return 'BEFORE_TAX';
+  if (/with|after|incl/.test(v)) return 'WITH_TAX';
+  return undefined;
+}
+
 /**
  * Gift events from Excel or CSV (7 Dec 2026): one row per gift; rows with the same event code make one event, whose
  * own details (name, dates, packages) come from its first row with a value. A known code is updated and its gifts and
@@ -53,7 +81,7 @@ export class GiftEventImporter implements Importer {
       const before = existing.find((e) => e.code === code) ?? null;
       const errors: string[] = [];
       const plain: Record<string, unknown> = { code, name: first('name') || before?.name || '' };
-      for (const [key, field, label] of [['from', 'runsFrom', 'Runs from'], ['until', 'runsUntil', 'Runs until']] as const) {
+      for (const [key, field, label] of [['from', 'runsFrom', 'Runs from'], ['until', 'runsUntil', 'Runs until'], ['validUntil', 'validUntil', 'Valid until']] as const) {
         const v = first(key);
         if (!v) {
           if (before) plain[field] = this.query.dates(before)[field];
@@ -63,6 +91,20 @@ export class GiftEventImporter implements Importer {
         if (date) plain[field] = date;
         else errors.push(`${label} ${v} is not a date: write it day first (1/12/2026) or as 2026-12-01.`);
       }
+      // How it gives and for which orders (8 Dec 2026): blank keeps what a known event has.
+      const giftBy = giftByCell(first('giftBy'));
+      const appliesTo = appliesToCell(first('appliesTo'));
+      const basis = amountBasisCell(first('amountBasis'));
+      if (giftBy === undefined) errors.push(`Gives ${first('giftBy')} is not known: write Each package set or Order amount.`);
+      if (appliesTo === undefined) errors.push(`For ${first('appliesTo')} is not known: write Fair, Other or All.`);
+      if (basis === undefined) errors.push(`Amount is ${first('amountBasis')} is not known: write Before tax or With tax.`);
+      plain.giftBy = giftBy ?? before?.giftBy ?? 'PACKAGE';
+      plain.appliesTo = appliesTo ?? before?.appliesTo ?? 'FAIR';
+      const amount = first('minAmount');
+      plain.minAmount = amount ? parseAmount(amount) : (before?.minAmount?.toFixed(2) ?? null);
+      plain.amountBasis = basis ?? before?.amountBasis ?? (plain.giftBy === 'ORDER_AMOUNT' ? 'BEFORE_TAX' : null);
+      // A valid date is a fair's: one kept from a fair that is no longer one is dropped, unless the file gives it.
+      if (!first('validUntil') && (plain.giftBy !== 'PACKAGE' || plain.appliesTo !== 'FAIR')) plain.validUntil = null;
       const packages = packagesCell(first('packages'));
       plain.allPackages = packages.all;
       plain.packageCodes = packages.codes;

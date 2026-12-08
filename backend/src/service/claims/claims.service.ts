@@ -42,6 +42,7 @@ export class ClaimsService {
   ) {}
 
   async create(ctx: RequestContext, dto: CreateClaimDto) {
+    await this.query.own.check(ctx, dto.personId, 'Person');
     const person = await this.query.person(ctx.tenantId, dto.personId);
     const period = claimPeriod(dto.day);
     const built = await this.buildLines(ctx, dto.personId, dto.day, dto.lines ?? [], null);
@@ -67,6 +68,7 @@ export class ClaimsService {
 
   async update(ctx: RequestContext, id: string, dto: UpdateClaimDto) {
     const c = await this.query.load(ctx.tenantId, id);
+    await this.query.own.check(ctx, c.personId, 'Claim');
     this.require(ctx, c, 'edit', `${c.docNo} is ${c.status === 'SUBMITTED' ? 'waiting for Account' : 'closed'} and cannot be changed.`);
     const built = dto.lines ? await this.buildLines(ctx, c.personId, iso(c.periodStart), dto.lines, c.id) : null;
     await this.checkFiles(ctx.tenantId, dto.invoiceFileIds ?? [], c.id);
@@ -90,6 +92,7 @@ export class ClaimsService {
   /** Sends the claim to Account, checking again that every job can still be claimed. */
   async submit(ctx: RequestContext, id: string, version: number) {
     const c = await this.query.load(ctx.tenantId, id);
+    await this.query.own.check(ctx, c.personId, 'Claim');
     this.require(ctx, c, 'submit', `${c.docNo} cannot be submitted now.`);
     const files = await this.attachments.listFor(ctx.tenantId, SVC_ENTITY.CLAIM, c.id);
     const errors = submitErrors({ lines: c.lines.length, invoiceNo: c.invoiceNo, selfBilled: c.selfBilled, invoiceFiles: files.length });
@@ -164,6 +167,7 @@ export class ClaimsService {
   /** A draft or a claim sent back is cancelled; its jobs can go on another claim. */
   async cancel(ctx: RequestContext, id: string, version: number) {
     const c = await this.query.load(ctx.tenantId, id);
+    await this.query.own.check(ctx, c.personId, 'Claim');
     this.require(ctx, c, 'cancel', `${c.docNo} cannot be cancelled now.`);
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, ctx, c, version, { status: 'CANCELLED' });

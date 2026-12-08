@@ -1,6 +1,6 @@
 import { computed, reactive, readonly } from 'vue'
 import { ApiError, onSignedOut, refreshAccess, setAccessToken, setDevBranch, setDevUser, setViewBranch } from '@/api/http'
-import { authApi, sessionApi, type AuthMode, type AuthModeInfo, type DevUser, type Issued, type Me, type TwoFactorSetup } from '@/api/session'
+import { authApi, sessionApi, type AuthMode, type AuthModeInfo, type DevUser, type Issued, type Me, type SignInAnswer, type TwoFactorSetup } from '@/api/session'
 
 /**
  * Who is using the app, in two modes (CLAUDE.md → Phase 4 · A5):
@@ -42,6 +42,8 @@ const state = reactive({
   signedOutMessage: '' as string,
   info: null as AuthModeInfo | null,
   /** A03 · after a correct password, a code from the app is still to come. Memory only: the ticket lives 10 minutes. */
+  /** On the default password (7 Dec 2026): the ticket for picking their own, and the rules in words. */
+  changePassword: null as { ticket: string; hint: string } | null,
   twoFactor: null as { stage: 'code' | 'setup'; ticket: string; setup: TwoFactorSetup | null; reason: string; demoBypassCode: string | null } | null,
   /** The 8 recovery codes from a set-up just finished, shown once on the two-factor page before going on. */
   recoveryCodes: [] as string[],
@@ -160,8 +162,22 @@ async function finish(issued: Issued): Promise<void> {
  * Sign-in mode: email or user code and password. 'TWO_FACTOR' when a code from the app comes next (the two-factor page
  * reads state.twoFactor). Throws the server's answer (wrong password, locked …).
  */
-async function signIn(identifier: string, password: string): Promise<'DONE' | 'TWO_FACTOR'> {
-  const answer = await authApi.signIn(identifier, password)
+async function signIn(identifier: string, password: string): Promise<'DONE' | 'TWO_FACTOR' | 'CHANGE_PASSWORD'> {
+  return afterAnswer(await authApi.signIn(identifier, password))
+}
+
+/** On the default password (7 Dec 2026): the password of their own, then the same next steps as sign-in. */
+async function changeDefaultPassword(newPassword: string): Promise<'DONE' | 'TWO_FACTOR' | 'CHANGE_PASSWORD'> {
+  if (!state.changePassword) throw new Error('Sign in first.')
+  return afterAnswer(await authApi.changeDefaultPassword(state.changePassword.ticket, newPassword))
+}
+
+async function afterAnswer(answer: SignInAnswer): Promise<'DONE' | 'TWO_FACTOR' | 'CHANGE_PASSWORD'> {
+  state.changePassword = null
+  if (answer.step === 'CHANGE_PASSWORD') {
+    state.changePassword = { ticket: answer.ticket, hint: answer.hint }
+    return 'CHANGE_PASSWORD'
+  }
   if (answer.step === 'DONE') {
     await finish(answer)
     return 'DONE'
@@ -196,6 +212,7 @@ function clearRecoveryCodes(): void {
 /** Back to the password (the ticket ran out, or another account). */
 function cancelTwoFactor(): void {
   state.twoFactor = null
+  state.changePassword = null
 }
 
 /** Ends this device's session; dev mode has nothing to end. */
@@ -259,6 +276,7 @@ export function useSession() {
     completeTwoFactorSetup,
     clearRecoveryCodes,
     cancelTwoFactor,
+    changeDefaultPassword,
     signOut,
     switchBranch,
     showAllBranches,

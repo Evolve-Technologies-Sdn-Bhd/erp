@@ -17,7 +17,7 @@ export const JOB_STAGE_LABEL: Record<JobStage, string> = {
   NOT_BOOKED: 'Not booked', BOOKED: 'Booked', ACCEPTED: 'Accepted', DONE: 'Done', CHECKED: 'Checked', CLOSED: 'Closed', CANCELLED: 'Cancelled',
 };
 
-export type JobAction = 'edit' | 'cancel' | 'book' | 'unbook' | 'extend' | 'record' | 'close' | 'followUp';
+export type JobAction = 'edit' | 'cancel' | 'book' | 'unbook' | 'extend' | 'record' | 'close' | 'followUp' | 'changeGroup';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -37,7 +37,7 @@ export function shortDay(iso: string): string {
  */
 export function allowedJobActions(
   stage: JobStage,
-  can: { edit: boolean; book: boolean; record?: boolean },
+  can: { edit: boolean; book: boolean; record?: boolean; changeGroup?: boolean },
   job: { partial?: boolean; hasFollowUp?: boolean } = {},
 ): JobAction[] {
   const out: JobAction[] = [];
@@ -47,6 +47,8 @@ export function allowedJobActions(
     if (can.book && stage === 'BOOKED') out.push('unbook', 'extend');
     if (can.record && stage === 'BOOKED') out.push('record');
   }
+  // Technician group (7 Dec 2026): changed only while the job is not booked.
+  if (stage === 'NOT_BOOKED' && can.changeGroup) out.push('changeGroup');
   if (stage === 'DONE' && can.book) out.push('close');
   if (stage === 'DONE' && can.edit && job.partial && !job.hasFollowUp) out.push('followUp');
   return out;
@@ -93,6 +95,8 @@ export interface ReleasedOrder {
   siteType: string | null;
   /** The job category the salesperson picked: a slot group code (phase 5); null when not given. */
   category: string | null;
+  /** Who installs (7 Dec 2026): Core's technician group the order picked; null when not given. */
+  technicianGroup: string | null;
   /** The phone for this order, when the salesperson gave one other than the customer's (phase 5). */
   contactPhone: string | null;
   /** packageCode: the package a package item was sold in (30 Nov 2026), for the package's warranty months; null otherwise, gifts too. */
@@ -102,7 +106,7 @@ export interface ReleasedOrder {
 export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
   const p = payload as Record<string, unknown> | null;
   if (!p || typeof p.soNo !== 'string' || typeof p.customerCode !== 'string' || typeof p.branchCode !== 'string') return null;
-  const inst = p.installation as { option?: unknown; preferredDate?: unknown; preferredDate2?: unknown; period?: unknown; period2?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown } | null | undefined;
+  const inst = p.installation as { option?: unknown; preferredDate?: unknown; preferredDate2?: unknown; period?: unknown; period2?: unknown; afterStock?: unknown; siteType?: unknown; category?: unknown; technicianGroup?: unknown } | null | undefined;
   if (!inst || inst.option !== 'INSTALLATION') return null;
   const lines = Array.isArray(p.lines) ? p.lines : [];
   return {
@@ -127,6 +131,7 @@ export function readReleasedOrder(payload: unknown): ReleasedOrder | null {
     deliveryArea: typeof p.deliveryArea === 'string' && p.deliveryArea ? p.deliveryArea : null,
     afterStock: inst.afterStock === true,
     siteType: typeof inst.siteType === 'string' && ['LANDED', 'CONDO', 'COMMERCIAL'].includes(inst.siteType) ? inst.siteType : null,
+    technicianGroup: typeof inst.technicianGroup === 'string' && inst.technicianGroup ? inst.technicianGroup : null,
     category: typeof inst.category === 'string' && inst.category ? inst.category : null,
     contactPhone: typeof p.contactPhone === 'string' && p.contactPhone ? p.contactPhone : null,
     lines: lines

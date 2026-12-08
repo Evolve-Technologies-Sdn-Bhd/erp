@@ -232,6 +232,29 @@ class OrderFieldsDto {
   @MaxLength(20)
   salesTypeCode?: string | null;
 
+  /** Who installs (7 Dec 2026): one of Core's technician groups, installation only. Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  technicianGroup?: string | null;
+
+  /** The fair it was sold at (7 Dec 2026), when the sales type asks for one: a FAIR gift event's code. Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fairEventCode?: string | null;
+
+  /**
+   * Gifts given on the order amount that the customer does not take, each with why (8 Dec 2026). Left out on a save,
+   * the order keeps what it had; an empty list gives them all again.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => DeclinedEventDto)
+  declinedEvents?: DeclinedEventDto[];
+
   /** Phase 5: the install site (landed house, condo / apartment, shop / office), kept for an installation. Empty clears it. */
   @IsOptional()
   @IsIn(['', 'LANDED', 'CONDO', 'COMMERCIAL'], { message: 'Pick landed house, condo / apartment or shop / office.' })

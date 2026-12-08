@@ -54,7 +54,7 @@ export const configUsersApi = {
   update: (id: string, input: UserInput & { version: number }) => api<UserDetail>(`/config/users/${id}`, { method: 'PATCH', body: input }),
   setActive: (id: string, action: 'deactivate' | 'activate', version: number) => api<UserDetail>(`/config/users/${id}/${action}`, { method: 'POST', body: { version } }),
   /** A07 · Sign-in card */
-  signInAction: (id: string, action: 'send-link' | 'revoke-sessions' | 'reset-two-factor' | 'unlock') => api<UserDetail>(`/config/users/${id}/${action}`, { method: 'POST' }),
+  signInAction: (id: string, action: 'send-link' | 'reset-password' | 'revoke-sessions' | 'reset-two-factor' | 'unlock') => api<UserDetail>(`/config/users/${id}/${action}`, { method: 'POST' }),
 }
 
 export const configSettingsApi = {

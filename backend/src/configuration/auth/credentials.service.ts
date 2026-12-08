@@ -120,6 +120,44 @@ export class CredentialsService {
     return { expiresAt };
   }
 
+  /**
+   * The email telling someone their account is on the company's default password (7 Dec 2026): a new account, or an
+   * administrator put it back. Written to sys_email_log like the links. The password itself is never in it.
+   */
+  async defaultPasswordNotice(db: Tx, user: Pick<SysUser, 'id' | 'tenantId' | 'code' | 'name' | 'email'>, why: 'NEW' | 'RESET', sentBy: string): Promise<void> {
+    const tenant = await this.tenants.name();
+    const setting = await db.sysSetting.findUnique({ where: { tenantId_key: { tenantId: user.tenantId, key: EMAIL_SENDERS_KEY } } });
+    const sender = resolveSender(readSenders(setting?.value), SYSTEM_KIND, null);
+    const reset = why === 'RESET';
+    await db.sysEmailLog.create({
+      data: {
+        tenantId: user.tenantId,
+        entityType: CONFIG_ENTITY.USER,
+        entityId: user.id,
+        docNo: user.code,
+        templateKey: reset ? 'sign_in.default_reset' : 'sign_in.default_new',
+        toAddress: user.email,
+        fromAddress: sender.from,
+        replyTo: sender.replyTo,
+        subject: reset ? 'Your Zora Pro ERP password was reset' : 'Your Zora Pro ERP account',
+        body: reset
+          ? `Hello ${user.name},
+
+Your password (${user.code}) was reset to the company's default password by the administrator. Sign in with your code and the default password, then pick a password of your own.
+
+If you did not ask for this, tell the administrator.
+
+Zora Pro ERP · ${tenant}`
+          : `Hello ${user.name},
+
+An account was made for you. Sign in with your code ${user.code} and the company's default password, then pick a password of your own.
+
+Zora Pro ERP · ${tenant}`,
+        sentByCode: sentBy,
+      },
+    });
+  }
+
   /** Ends the user's open sessions (all, or all but one); returns how many ended. */
   async endSessions(db: Tx | PrismaService, userId: string, reason: string, keep?: string): Promise<number> {
     const ended = await db.sysSession.updateMany({

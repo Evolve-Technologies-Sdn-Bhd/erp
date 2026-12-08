@@ -8,7 +8,7 @@ import { TenantService } from '../../platform/context/tenant.service';
 import { SignInSettingsService } from '../settings/sign-in-settings.service';
 import type { RequestMeta } from '../shared/security-events.service';
 import { AuthService, type Issued } from './auth.service';
-import { ForgotDto, LinkDto, ResetPasswordDto, SignInDto, SwitchBranchDto, TwoFactorDto } from './dto/auth.dto';
+import { ChangeDefaultPasswordDto, ForgotDto, LinkDto, ResetPasswordDto, SignInDto, SwitchBranchDto, TwoFactorDto } from './dto/auth.dto';
 
 /** The refresh cookie: httpOnly, only sent to /api/v1/auth, for the device's 30 days (SDD 10.2). */
 export const REFRESH_COOKIE = 'zora_refresh';
@@ -55,6 +55,20 @@ export class AuthController {
     this.requireJwtMode();
     const answer = await this.auth.signIn(dto.identifier, dto.password, metaOf(req));
     // A correct password with two-factor still to do gives only a short-lived ticket, no session and no cookie.
+    if (answer.step !== 'DONE') return answer;
+    return { step: 'DONE', ...this.answer(res, answer) };
+  }
+
+  /**
+   * On the default password (7 Dec 2026): the ticket from sign-in and a password of their own. Answers like sign-in:
+   * signed in, or the two-factor step next.
+   */
+  @Public()
+  @Post('change-password')
+  @HttpCode(200)
+  async changePassword(@Body() dto: ChangeDefaultPasswordDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.requireJwtMode();
+    const answer = await this.auth.changeDefaultPassword(dto.ticket, dto.newPassword, metaOf(req));
     if (answer.step !== 'DONE') return answer;
     return { step: 'DONE', ...this.answer(res, answer) };
   }

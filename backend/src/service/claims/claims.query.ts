@@ -1,3 +1,4 @@
+import { OwnPerson } from '../settings/own-person.service';
 import { Injectable } from '@nestjs/common';
 import type { Prisma, SvcClaim, SvcClaimLine, SvcJob } from '@prisma/client';
 import { ActivityService } from '../../platform/activity/activity.service';
@@ -44,6 +45,8 @@ export class ClaimsQuery {
     private readonly activity: ActivityService,
     private readonly attachments: AttachmentsService,
     private readonly permissions: PermissionRegistry,
+    /** An installer with their own account sees and keys only their own claims (7 Dec 2026). */
+    readonly own: OwnPerson,
   ) {}
 
   async load(tenantId: string, id: string): Promise<ClaimWithLines> {
@@ -62,6 +65,7 @@ export class ClaimsQuery {
 
   /** The person's jobs done in the claim period of a day, each with its fee by rule and whether it can be claimed. */
   async eligible(ctx: RequestContext, personId: string, onDay: string, claimId: string | null = null) {
+    await this.own.check(ctx, personId, 'Person');
     const person = await this.person(ctx.tenantId, personId);
     const period = claimPeriod(onDay);
     const jobs = await this.prisma.svcJob.findMany({
@@ -103,9 +107,10 @@ export class ClaimsQuery {
   /** V07 · Claims: newest first, a tab per status, filtered on the installer. */
   async list(ctx: RequestContext, query: ClaimListQueryDto) {
     const q = query.q?.trim();
+    const own = await this.own.of(ctx);
     const base: Prisma.SvcClaimWhereInput = {
       tenantId: ctx.tenantId,
-      ...(query.personId && { personId: query.personId }),
+      ...(own ? { personId: own.id } : query.personId && { personId: query.personId }),
       ...(q && { OR: [{ docNo: { contains: q } }, { personName: { contains: q } }, { invoiceNo: { contains: q } }, { paymentRef: { contains: q } }] }),
     };
     const status = statusFromKey(query.status, CLAIM_STATUSES);
@@ -135,6 +140,7 @@ export class ClaimsQuery {
   /** V08 · Claim. */
   async detail(ctx: RequestContext, id: string) {
     const c = await this.load(ctx.tenantId, id);
+    await this.own.check(ctx, c.personId, 'Claim');
     const [activity, files] = await Promise.all([
       this.activity.listFor(ctx.tenantId, SVC_ENTITY.CLAIM, c.id),
       this.attachments.listFor(ctx.tenantId, SVC_ENTITY.CLAIM, c.id),

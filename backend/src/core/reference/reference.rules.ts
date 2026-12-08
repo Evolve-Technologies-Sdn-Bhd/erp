@@ -6,7 +6,7 @@
  */
 import { lookAlikeNames } from '../dashboard/dashboard.rules';
 
-export const REFERENCE_LISTS = ['item-groups', 'customer-categories', 'areas', 'credit-terms', 'package-categories', 'salesman-groups'] as const;
+export const REFERENCE_LISTS = ['item-groups', 'customer-categories', 'areas', 'credit-terms', 'package-categories', 'salesman-groups', 'technician-groups'] as const;
 export type ReferenceList = (typeof REFERENCE_LISTS)[number];
 
 export const LIST_WORDS: Record<ReferenceList, { one: string; title: string }> = {
@@ -16,6 +16,7 @@ export const LIST_WORDS: Record<ReferenceList, { one: string; title: string }> =
   'credit-terms': { one: 'credit term', title: 'Credit terms' },
   'package-categories': { one: 'package category', title: 'Package categories' },
   'salesman-groups': { one: 'salesman group', title: 'Salesman groups' },
+  'technician-groups': { one: 'technician group', title: 'Technician groups' },
 };
 
 /** An area's short code (3 Dec 2026): KL, JH, EM. Document numbers carry it, so it stays short. */
@@ -51,6 +52,8 @@ export const creditTermName = (days: number) => (days === 0 ? 'Cash' : `${days} 
 
 /** Records keep the name, so it changes only while nothing uses it. A credit term is kept by its days instead. */
 export function renameError(list: ReferenceList, name: string, u: ReferenceUse): string | null {
+  // A technician group's name is its code (7 Dec 2026): orders, jobs and Service's people keep it, so it never changes.
+  if (list === 'technician-groups') return `“${name}” is the group's code, kept on orders, jobs and people, so it cannot change. Add the new group, then make “${name}” inactive.`;
   if (list === 'credit-terms' || usedCount(u) === 0) return null;
   return `“${name}” is used by ${usedByText(u)}, so its name cannot change. Add the new name, move them to it, then make “${name}” inactive.`;
 }
@@ -86,6 +89,7 @@ export function lookAlikeWarning(groups: { name: string; items: string[] }[]): s
 export const REFERENCE_LABELS: Record<string, string> = {
   name: 'Name',
   code: 'Short code',
+  description: 'Description',
   days: 'Days',
   isActive: 'Status',
   defaultType: 'New items: type',

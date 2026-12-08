@@ -851,7 +851,7 @@ describe('Core (end to end)', () => {
       it('shows the lists (the fifth, package categories, empty) with who uses each entry, and the look-alike groups', async () => {
         const all = await lists('AR');
         expect(all.canEdit).toBe(false);
-        expect(Object.fromEntries(Object.entries(all.lists).map(([k, v]) => [k, v.length]))).toEqual({ 'item-groups': 19, 'customer-categories': 6, areas: 2, 'credit-terms': 2, 'package-categories': 0, 'salesman-groups': 0 });
+        expect(Object.fromEntries(Object.entries(all.lists).map(([k, v]) => [k, v.length]))).toEqual({ 'item-groups': 19, 'customer-categories': 6, areas: 2, 'credit-terms': 2, 'package-categories': 0, 'salesman-groups': 0, 'technician-groups': 0 });
         expect(all.lists['item-groups']!.slice(0, 4).map((e) => [e.name, e.usedBy])).toEqual([
           ['Beds', '1 item'],
           ['Cabinets', '1 item'],
@@ -1028,7 +1028,7 @@ describe('Core (end to end)', () => {
 
     it('offers customers, suppliers, items and price-list prices, with their template columns', async () => {
       const { kinds } = await api.get<{ kinds: { kind: string; label: string; columns: string[] }[] }>('core/imports/kinds', 'AR');
-      expect(kinds.map((k) => k.label)).toEqual(['Customers', 'Suppliers', 'Items', 'Price-list prices']);
+      expect(kinds.map((k) => k.label)).toEqual(['Customers', 'Suppliers', 'Items', 'Price-list prices', 'Packages', 'Gift events']);
       expect(kinds[3]!.columns).toEqual(['Price list', 'Item', 'Unit', 'Price', 'From']);
     });
 
@@ -1149,7 +1149,7 @@ describe('Core (end to end)', () => {
       const message = (r: { body: { errors?: { message: string }[] } }) => r.body.errors?.[0]?.message;
       expect(message(await upload('check', 'items', 'Name,Group\nChair,Seating\n'))).toBe('The file has no Code column. Download the template to see the columns.');
       expect(message(await upload('check', 'customers', 'Code,Name\n'))).toBe('The file has no rows under the header.');
-      expect(message(await upload('check', 'customers', 'Code,Name\nC-0012,X\n', 'ADM', 'customers.xlsx'))).toBe('Upload a CSV file (.csv). In Excel, use Save As and pick CSV UTF-8.');
+      expect(message(await upload('check', 'customers', 'Code,Name\nC-0012,X\n', 'ADM', 'customers.xlsx'))).toBe('The file could not be read as an Excel workbook. Save it again in Excel as .xlsx, or as CSV UTF-8.');
       expect((await upload('check', 'customers', 'Code,Name\nC-0012,X\n', 'LMY')).status).toBe(403);
     });
   });

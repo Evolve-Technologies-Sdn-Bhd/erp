@@ -6,7 +6,7 @@ import type { RequestContext } from '../../platform/context/request-context';
 import { AssessJobDto } from '../warranty/warranty.dto';
 import { ServiceOnGuard } from '../service-on.guard';
 import { SERVICE_PERMISSIONS as P } from '../service.permissions';
-import { BookJobDto, CancelJobDto, CreateJobDto, ExtendJobDto, JobListQueryDto, RecordVisitDto, UpdateJobDto, VersionDto } from './dto/job.dto';
+import { BookJobDto, CancelJobDto, ChangeGroupDto, CreateJobDto, ExtendJobDto, JobListQueryDto, RecordVisitDto, UpdateJobDto, VersionDto } from './dto/job.dto';
 import { BoardQuery } from '../board/board.query';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { JobsQuery } from './jobs.query';
@@ -70,6 +70,13 @@ export class ServiceJobsController {
   @RequirePermission(P.JOB_EDIT)
   cancel(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelJobDto) {
     return this.service.cancel(ctx, id, dto);
+  }
+
+  /** Another technician group for a job not booked yet (7 Dec 2026); the sales order follows. */
+  @Post(':id/technician-group')
+  @RequirePermission(P.JOB_CHANGE_GROUP)
+  changeGroup(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ChangeGroupDto) {
+    return this.service.changeGroup(ctx, id, dto);
   }
 
   /** Book a job, or move a booked one, on the Planning Board. */

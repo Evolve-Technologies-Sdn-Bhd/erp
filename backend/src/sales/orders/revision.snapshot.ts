@@ -7,6 +7,8 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const HEADER_FIELDS = [
   'contactName', 'deliveryAddress', 'deliveryPostcode', 'deliveryState', 'deliveryWantedBy', 'customerPoRef', 'project', 'remarks',
   'installOption', 'installDate', 'installAfterStock', 'siteType', 'jobCategory', 'contactPhone', 'billingName', 'billingAddress', 'paymentMode', 'paymentMethod', 'orderTypeCode', 'warehouseCode', 'installDate2', 'installPeriod', 'installPeriod2', 'deliveryArea', 'salesTypeCode',
+  // Fair, technician group, and the amount gifts declined (7 and 8 Dec 2026): put back too.
+  'fairEventCode', 'fairEventName', 'technicianGroup', 'technicianGroupText', 'declinedEvents',
   'subtotal', 'discountTotal', 'voucherTotal', 'taxTotal', 'rounding', 'total', 'creditResult', 'creditSnapshot', 'approvalRequired', 'approvedAt',
 ] as const satisfies readonly (keyof SalSalesOrder)[];
 

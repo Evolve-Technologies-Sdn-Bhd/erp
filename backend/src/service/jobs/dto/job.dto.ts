@@ -99,6 +99,24 @@ export class CancelJobDto {
   reason!: string;
 }
 
+/** A job's technician group (7 Dec 2026): one of Core's active groups; the reason goes to the job and the order. */
+export class ChangeGroupDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Pick the technician group.' })
+  @MaxLength(50)
+  technicianGroup!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
+}
+
 export class VersionDto {
   @Type(() => Number)
   @IsInt()

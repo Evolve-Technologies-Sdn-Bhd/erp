@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
 import Menu from 'primevue/menu'
@@ -31,7 +31,7 @@ import ReceiptDialog from '../components/ReceiptDialog.vue'
 import { PAYMENT_GROUP, RECEIPT_GROUP } from './receipts'
 import { salesFlow } from '../flow'
 import { docRoute } from '../routes'
-import type { CustomerOption, DeclinedEvent, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageEventOption, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, VoucherKind, VoucherOption } from '../types'
+import type { CustomerOption, DeclinedEvent, InstallOption, JobCategoryOption, OrderAction, SiteType, OrderDetail, OrderLine, PackageEventOption, PackageOption, ReceiptDetail, SaleItemOption, SalesTypeChip, FairOption, VoucherKind, VoucherOption } from '../types'
 
 /** S11 · Sales order (SalesOrderForm.html) and S12 · Credit check failed (CreditApproval.html). */
 const route = useRoute()
@@ -136,8 +136,12 @@ const form = reactive({
   installPeriod2: '',
   deliveryArea: '',
   salesTypeCode: '',
+  fairEventCode: '',
+  /** Gifts on the order amount the customer does not take, with why (8 Dec 2026). */
+  declinedAmount: [] as { code: string; name: string; reason: string }[],
   siteType: '',
   jobCategory: '',
+  technicianGroup: '',
   contactPhone: '',
   billingName: '',
   billingAddress: '',
@@ -201,8 +205,11 @@ function fillForm(o: OrderDetail | null) {
     form.installPeriod2 = o.installPeriod2 ?? ''
     form.deliveryArea = o.deliveryArea ?? ''
     form.salesTypeCode = o.salesTypeCode ?? ''
+    form.fairEventCode = o.fair?.code ?? ''
+    form.declinedAmount = (o.amountGifts?.declined ?? []).map((d) => ({ ...d }))
     form.siteType = o.installation.siteType ?? ''
     form.jobCategory = o.installation.jobCategory ?? ''
+    form.technicianGroup = o.technicianGroup?.code ?? ''
     form.contactPhone = o.contactPhone ?? ''
     form.billingName = o.billingName ?? ''
     form.billingAddress = o.billingAddress ?? ''
@@ -227,8 +234,11 @@ function fillForm(o: OrderDetail | null) {
     form.installPeriod2 = ''
     form.deliveryArea = ''
     form.salesTypeCode = ''
+    form.fairEventCode = ''
+    form.declinedAmount = []
     form.siteType = ''
     form.jobCategory = ''
+    form.technicianGroup = ''
     form.contactPhone = ''
     form.billingName = ''
     form.billingAddress = ''
@@ -247,6 +257,8 @@ function toFormLines(lines: OrderLine[]): FormLine[] {
   const out: FormLine[] = []
   const seen = new Set<number>()
   for (const l of lines) {
+    // A gift on the order amount (8 Dec 2026) is not keyed: the server gives it on save.
+    if (!l.package && l.lineKind === 'GIFT') continue
     if (!l.package) {
       out.push({
         kind: 'item',
@@ -334,6 +346,45 @@ const typeOptions = computed(() => {
   return own && !salesTypes.value.some((t) => t.code === own.code) ? [own, ...salesTypes.value] : salesTypes.value
 })
 const showSalesType = computed(() => typeOptions.value.length > 0)
+/** Fairs (7 Dec 2026): a type that picks the fair lists the gift events open on the order's date, until their valid date. */
+const asksFair = computed(() => Boolean(salesTypes.value.find((t) => t.code === form.salesTypeCode)?.asksFair))
+/**
+ * Which package events give on this order (8 Dec 2026): a company with no Fair type gives them all; a Fair order gets
+ * the fair it picked and the all-orders events; the other orders their own and the all-orders events.
+ */
+function eventShown(e: PackageEventOption) {
+  if (!e.appliesTo || !salesTypes.value.some((t) => t.asksFair) || e.appliesTo === 'ALL') return true
+  return asksFair.value ? e.appliesTo === 'FAIR' && e.code === form.fairEventCode : e.appliesTo === 'OTHER'
+}
+/** Gifts on the order amount (8 Dec 2026): the free lines the server gave, and the customer's answer to each. */
+const amountGiftLines = computed(() => (order.value?.lines ?? []).filter((l) => !l.package && l.lineKind === 'GIFT' && l.giftEvent))
+const amountGiftEvents = computed(() => {
+  const given = order.value?.amountGifts?.given ?? []
+  const declined = form.declinedAmount.filter((d) => !given.some((g) => g.code === d.code)).map((d) => ({ code: d.code, name: d.name }))
+  return [...given, ...declined]
+})
+const amountDeclined = (code: string) => form.declinedAmount.find((d) => d.code === code) ?? null
+function declineAmountGift(e: { code: string; name: string }) {
+  if (!amountDeclined(e.code)) form.declinedAmount.push({ code: e.code, name: e.name, reason: '' })
+}
+function takeAmountGift(code: string) {
+  form.declinedAmount = form.declinedAmount.filter((d) => d.code !== code)
+}
+const fairs = ref<FairOption[]>([])
+/** Who installs (7 Dec 2026): Core's technician groups; once the company keeps any, an installation needs one. */
+const technicianGroups = ref<{ code: string; description: string | null }[]>([])
+onMounted(async () => (technicianGroups.value = (await salesLookupsApi.technicianGroups().catch(() => ({ items: [] }))).items))
+watch(
+  () => [asksFair.value, form.docDate] as const,
+  async ([asks, date]) => {
+    fairs.value = asks ? (await salesLookupsApi.fairs(date || undefined).catch(() => ({ items: [] as FairOption[] }))).items : []
+  },
+  { immediate: true },
+)
+const fairOptions = computed(() => {
+  const own = order.value?.fair
+  return own && !fairs.value.some((f) => f.code === own.code) ? [{ code: own.code, label: own.label }, ...fairs.value] : fairs.value
+})
 const categoryOptions = computed(() => categories.value.filter((c) => !form.siteType || c.siteTypes.includes(form.siteType as SiteType)))
 const categoryName = (code: string | null | undefined) => categories.value.find((c) => c.code === code)?.name ?? code ?? '—'
 const hours = (m: number) => (m % 60 ? `${(m / 60).toFixed(1)} h` : `${m / 60} h`)
@@ -382,7 +433,23 @@ const searchCustomers = async (q: string) => (await salesLookupsApi.customers(q)
 function onCustomerPicked(c: CustomerOption) {
   form.customer = c
   if (!form.contactName) form.contactName = c.contactName ?? ''
-  if (!form.deliveryAddress) form.deliveryAddress = c.deliveryAddress ?? ''
+  if (!form.deliveryAddress) {
+    form.deliveryAddress = c.deliveryAddress ?? ''
+    // With the customer's address come its postcode and state (7 Dec 2026), and area on the field order form.
+    if (!form.deliveryPostcode) form.deliveryPostcode = c.postcode ?? ''
+    if (!form.deliveryState) form.deliveryState = c.state ?? ''
+    if (fieldForm.value && !form.deliveryArea && c.area) form.deliveryArea = c.area
+  }
+}
+
+/** Core's postcode list (7 Dec 2026): the delivery postcode fills in the state and the area; the server does the same on save. */
+async function deliveryPostcodeTyped() {
+  const pc = form.deliveryPostcode.trim()
+  if (!/^\d{5}$/.test(pc)) return
+  const r = await salesLookupsApi.postcode(pc).catch(() => null)
+  if (!r?.found) return
+  form.deliveryState = r.state ?? form.deliveryState
+  if (fieldForm.value) form.deliveryArea = r.area ?? form.deliveryArea
 }
 
 // ── New customer (phase 5): when Sales Flow lets salespeople add one, Core makes it and the order uses it at once ──
@@ -392,8 +459,10 @@ function onCustomerAdded(c: CustomerOption) {
   form.customer = c
   form.contactName = c.contactName ?? ''
   form.deliveryAddress = c.deliveryAddress ?? ''
-  form.deliveryPostcode = ''
-  form.deliveryState = ''
+  // The customer's own postcode and state (7 Dec 2026), and area on the field order form.
+  form.deliveryPostcode = c.postcode ?? ''
+  form.deliveryState = c.state ?? ''
+  if (fieldForm.value && c.area) form.deliveryArea = c.area
   errors.value = { ...errors.value, customerCode: '' }
 }
 
@@ -633,6 +702,7 @@ function validate(): boolean {
     if (packageChoices(v).length > 1 && !v.packageCode) e[`vouchers[${i}].packageCode`] = `Pick which package the ${word} comes off.`
     else if (!voucherTax(v) && lineTaxes.value.size > 1) e[`vouchers[${i}].taxCode`] = `Pick which tax the ${word} lowers.`
   })
+  if (form.declinedAmount.some((d) => !d.reason.trim())) e.declinedEvents = 'Say why the customer does not take the gift.'
   if (askInstallation.value && postcodeError(form.deliveryPostcode.trim())) e.deliveryPostcode = postcodeError(form.deliveryPostcode.trim())
   errors.value = e
   return Object.keys(e).length === 0
@@ -649,7 +719,8 @@ async function save(): Promise<OrderDetail | null> {
       customerCode: form.customer!.code,
       // With the field order form the server keeps the day the order was keyed, and asks the area instead.
       ...(fieldForm.value ? { deliveryArea: form.deliveryArea } : { docDate: form.docDate || undefined, deliveryWantedBy: form.deliveryWantedBy || null }),
-      ...(showSalesType.value && { salesTypeCode: form.salesTypeCode }),
+      ...(showSalesType.value && { salesTypeCode: form.salesTypeCode, fairEventCode: asksFair.value ? form.fairEventCode : '' }),
+      declinedEvents: form.declinedAmount.map((d) => ({ code: d.code, reason: d.reason.trim() })),
       contactName: form.contactName,
       contactPhone: form.contactPhone,
       billingName: form.billingName,
@@ -668,6 +739,7 @@ async function save(): Promise<OrderDetail | null> {
         ...(fieldForm.value && { installPeriod2: form.installOption === 'INSTALLATION' && form.installDate2 ? form.installPeriod2 || null : null }),
         siteType: form.installOption === 'INSTALLATION' ? form.siteType : '',
         jobCategory: form.installOption === 'INSTALLATION' ? form.jobCategory : '',
+        ...((technicianGroups.value.length || order.value?.technicianGroup) && { technicianGroup: form.installOption === 'INSTALLATION' ? form.technicianGroup : '' }),
         deliveryPostcode: form.deliveryPostcode.trim(),
         deliveryState: form.deliveryState,
       }),
@@ -1002,6 +1074,15 @@ const viewRows = computed<ViewRow[]>(() => {
             </div>
             <span v-if="errors.salesTypeCode" class="text-note-error-text" role="alert">{{ errors.salesTypeCode }}</span>
           </div>
+          <!-- Fair (7 Dec 2026): the gift event the order was sold at, when its type picks the fair -->
+          <FormField v-if="asksFair || order?.fair" label="Fair *" for="so-fair" :error="errors.fairEventCode" class="max-w-[420px]">
+            <select v-if="editable" id="so-fair" v-model="form.fairEventCode" class="erp-input">
+              <option value="">Please select</option>
+              <option v-for="f in fairOptions" :key="f.code" :value="f.code">{{ f.label }}</option>
+            </select>
+            <div v-else class="erp-input-ro">{{ order?.fair?.label ?? '—' }}</div>
+            <span v-if="editable && asksFair && !fairOptions.length" class="text-xs font-normal">No fair is open on this order's date. Add one in Core › Gift Events.</span>
+          </FormField>
           <div class="grid grid-cols-4 gap-x-4 gap-y-3">
           <FormField
             class="col-span-2"
@@ -1081,7 +1162,7 @@ const viewRows = computed<ViewRow[]>(() => {
           </FormField>
             <template v-if="askInstallation">
             <FormField data-tour="so:postcode" label="Postcode" :error="errors.deliveryPostcode" for="so-postcode">
-              <input v-if="editable" id="so-postcode" v-model="form.deliveryPostcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="e.g. 40150" />
+              <input v-if="editable" id="so-postcode" v-model="form.deliveryPostcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="e.g. 40150" @input="deliveryPostcodeTyped" />
               <div v-else class="erp-input-ro">{{ form.deliveryPostcode || '—' }}</div>
             </FormField>
             <FormField data-tour="so:state" label="State" :error="errors.deliveryState" for="so-state">
@@ -1150,6 +1231,14 @@ const viewRows = computed<ViewRow[]>(() => {
                 <option v-for="s in SITE_TYPES" :key="s.value" :value="s.value">{{ s.label }}</option>
               </select>
               <div v-else class="erp-input-ro">{{ order?.installation.siteTypeLabel ?? '—' }}</div>
+            </FormField>
+            <FormField v-if="technicianGroups.length || order?.technicianGroup" label="Technician group *" :error="errors.technicianGroup" for="so-technician-group">
+              <select v-if="editable" id="so-technician-group" v-model="form.technicianGroup" class="erp-input" :disabled="form.installOption !== 'INSTALLATION'">
+                <option value="">Please select</option>
+                <option v-if="order?.technicianGroup && !technicianGroups.some((g) => g.code === order?.technicianGroup?.code)" :value="order.technicianGroup.code">{{ order.technicianGroup.code }}</option>
+                <option v-for="g in technicianGroups" :key="g.code" :value="g.code">{{ g.code }}</option>
+              </select>
+              <div v-else class="erp-input-ro">{{ order?.technicianGroup?.code ?? '—' }}</div>
             </FormField>
             <FormField v-if="categories.length" data-tour="so:job-category" label="Job category" for="so-job-category">
               <select v-if="editable" id="so-job-category" v-model="form.jobCategory" class="erp-input" :disabled="form.installOption !== 'INSTALLATION'">
@@ -1316,7 +1405,7 @@ const viewRows = computed<ViewRow[]>(() => {
                         <td />
                       </tr>
                       <!-- Gift events (7 Dec 2026): their gifts come on top of the package's own, unless the customer does not want them. -->
-                      <tr v-for="ev in l.events" :key="`ev-${ev.code}`" class="text-xs">
+                      <tr v-for="ev in l.events.filter(eventShown)" :key="`ev-${ev.code}`" class="text-xs">
                         <td />
                         <td class="pl-6" colspan="3">
                           <span class="font-semibold">Event gift · {{ ev.name }}</span>
@@ -1498,6 +1587,38 @@ const viewRows = computed<ViewRow[]>(() => {
             <button type="button" data-tour="action:add-package" class="erp-btn erp-btn-secondary" @click="packagePickerOpen = true"><Gift :size="14" aria-hidden="true" />Add package</button>
             <button type="button" data-tour="action:add-voucher" class="erp-btn erp-btn-secondary" :disabled="!form.lines.length" @click="addVoucher('VOUCHER')"><Ticket :size="14" aria-hidden="true" />Add voucher</button>
             <button v-if="salesFlow.voucherControl" type="button" class="erp-btn erp-btn-secondary" :disabled="!orderPackages.length" title="Cash rebates come off a package" @click="addVoucher('REBATE')"><Ticket :size="14" aria-hidden="true" />Add cash rebate</button>
+          </div>
+          <!-- Gifts on the order amount (8 Dec 2026): worked out by the server on every save. -->
+          <div v-if="amountGiftEvents.length || order?.amountGifts?.next" class="flex flex-col gap-2 rounded-lg border border-erp-border px-3.5 py-3 text-[13px]">
+            <div class="font-semibold">Gifts on the order amount</div>
+            <div v-for="ev in amountGiftEvents" :key="`amt-${ev.code}`" class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span class="font-semibold text-chip-done-text">Free</span>
+              <span>
+                <span class="font-semibold">{{ ev.name }}</span>
+                <template v-if="!amountDeclined(ev.code)">
+                  · {{ amountGiftLines.filter((x) => x.giftEvent!.code === ev.code).map((x) => `${formatQty(x.orderedQty)} × ${x.itemName}`).join(', ') || 'given on save' }}
+                </template>
+              </span>
+              <template v-if="editable">
+                <template v-if="amountDeclined(ev.code)">
+                  <span class="text-erp-muted">Not taken because</span>
+                  <input
+                    v-model="amountDeclined(ev.code)!.reason"
+                    class="erp-input h-8 w-[260px] text-xs"
+                    maxlength="200"
+                    placeholder="The customer does not want it"
+                    :aria-invalid="Boolean(errors.declinedEvents) && !amountDeclined(ev.code)!.reason.trim()"
+                    :aria-label="`Why the customer does not take ${ev.name}`"
+                  />
+                  <button type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-xs" @click="takeAmountGift(ev.code)">Give it after all</button>
+                </template>
+                <button v-else type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-xs" @click="declineAmountGift(ev)">Customer does not want it</button>
+              </template>
+              <span v-else-if="amountDeclined(ev.code)" class="text-erp-muted">Not taken: {{ amountDeclined(ev.code)!.reason }}</span>
+            </div>
+            <p v-if="errors.declinedEvents" class="m-0 text-xs font-medium text-note-error-text" role="alert">{{ errors.declinedEvents }}</p>
+            <p v-if="editable && order?.amountGifts?.next" class="m-0 text-xs text-erp-muted">{{ order.amountGifts.next.text }}</p>
+            <p v-if="editable" class="m-0 text-xs text-erp-muted">Worked out from the order's amount each time it is saved.</p>
           </div>
           <NoticeBanner v-if="order?.preOrder.isPreOrder" :kind="order.preOrder.stockArrived ? 'info' : 'warning'" data-tour="so:pre-order">
             <strong>{{ order.preOrder.label }}.</strong>

@@ -72,6 +72,8 @@ export type SignInAnswer =
   | ({ step: 'DONE' } & Issued)
   | { step: 'TWO_FACTOR'; ticket: string; demoBypassCode?: string }
   | { step: 'TWO_FACTOR_SETUP'; ticket: string; setup: TwoFactorSetup; reason: string; demoBypassCode?: string }
+  /** On the company's default password (7 Dec 2026): a password of their own first. */
+  | { step: 'CHANGE_PASSWORD'; ticket: string; hint: string }
 
 /** What a reset or set-password link is for (shown before the new password is typed). */
 export interface LinkInfo {
@@ -80,6 +82,9 @@ export interface LinkInfo {
   expiresAt: string
   passwordMinLength: number
   refuseCommonPasswords: boolean
+  passwordMixedCase?: boolean
+  /** The rules in words, as the server words them. */
+  hint?: string
 }
 
 /** A11 · My account. */
@@ -113,6 +118,7 @@ export const sessionApi = {
 export const authApi = {
   mode: () => api<AuthModeInfo>('/auth/mode', { silent: true }),
   signIn: (identifier: string, password: string) => api<SignInAnswer>('/auth/sign-in', { method: 'POST', body: { identifier, password }, silent: true }),
+  changeDefaultPassword: (ticket: string, newPassword: string) => api<SignInAnswer>('/auth/change-password', { method: 'POST', body: { ticket, newPassword }, silent: true }),
   twoFactor: (ticket: string, code: string) => api<Issued & { recoveryCodesLeft?: number }>('/auth/two-factor', { method: 'POST', body: { ticket, code }, silent: true }),
   completeSetup: (ticket: string, code: string) => api<Issued & { recoveryCodes: string[] }>('/auth/two-factor/setup', { method: 'POST', body: { ticket, code }, silent: true }),
   forgot: (identifier: string) => api<{ message: string }>('/auth/forgot', { method: 'POST', body: { identifier }, silent: true }),

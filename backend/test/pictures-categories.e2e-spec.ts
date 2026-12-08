@@ -70,7 +70,7 @@ describe('Pictures, package categories and terms (end to end)', () => {
     expect((await api.get<{ packageCategories: string[] }>('core/lookups/item-form')).packageCategories).toEqual(['Indoor', 'Outdoor']);
   });
 
-  it('refuses a category not on the list, a picture that is not one, and a code over 30', async () => {
+  it('refuses a category not on the list, a picture that is not one, and a code over 40', async () => {
     const pdf = await upload('quote.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.4\n%%EOF\n'));
     const r = await api.call<{ errors: { field: string; message: string }[] }>('POST', 'core/packages', 'ADM', { ...body, category: 'Garden', pictureId: pdf });
     expect(r.status).toBe(400);
@@ -78,8 +78,8 @@ describe('Pictures, package categories and terms (end to end)', () => {
       { field: 'category', message: 'Pick the category from the list.' },
       { field: 'pictureId', message: 'A picture must be a JPG, PNG or WEBP file.' },
     ]));
-    const long = await api.call<{ errors: { field: string; message: string }[] }>('POST', 'core/packages', 'ADM', { ...body, code: 'A'.repeat(31) });
-    expect(long.body.errors).toEqual([{ field: 'code', message: 'The code is 1 to 30 characters, with no space at the start or end.' }]);
+    const long = await api.call<{ errors: { field: string; message: string }[] }>('POST', 'core/packages', 'ADM', { ...body, code: 'A'.repeat(41) });
+    expect(long.body.errors).toEqual([{ field: 'code', message: 'The code is 1 to 40 characters, with no space at the start or end.' }]);
   });
 
   it('makes a package with an @ code, a category, terms and a picture, logged', async () => {

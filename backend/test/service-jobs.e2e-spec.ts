@@ -49,7 +49,7 @@ describe('Service jobs (end to end)', () => {
 
   it('shows its tile on the launcher, and its permissions in the role editor', async () => {
     const tiles = await api.get<{ items: { code: string; name: string; state: string; route: string | null }[] }>('me/modules');
-    expect(tiles.items.find((t) => t.code === 'service')).toEqual({ code: 'service', name: 'Service', tag: 'Installation · jobs', state: 'OPEN', route: '/service' });
+    expect(tiles.items.find((t) => t.code === 'service')).toEqual({ code: 'service', name: 'Scheduling', tag: 'Installation · jobs', state: 'OPEN', route: '/service' });
     // A sales agent holds no Service permission yet: the tile reads No access.
     const agent = await api.get<{ items: { code: string; state: string }[] }>('me/modules', 'AR');
     expect(agent.items.find((t) => t.code === 'service')?.state).toBe('NO_ACCESS');
@@ -61,7 +61,7 @@ describe('Service jobs (end to end)', () => {
     const row = await jobFor(so.docNo);
     expect(row).toMatchObject({ docNo: 'JB-0001', jobType: 'INSTALLATION', typeLabel: 'Installation', customerName: 'Villa Damai Resort', whenText: 'Asks for Thu, 1 Oct', stage: 'NOT_BOOKED', stageLabel: 'Not booked' });
     const job = await api.get<Job>(`service/jobs/${row.id}`);
-    expect(job).toMatchObject({ source: 'SALES_ORDER', preferredDate: '2026-10-01', afterStock: false, contactName: 'Mr. Daniel Wong', allowedActions: ['edit', 'cancel', 'book'] });
+    expect(job).toMatchObject({ source: 'SALES_ORDER', preferredDate: '2026-10-01', afterStock: false, contactName: 'Mr. Daniel Wong', allowedActions: ['edit', 'cancel', 'book', 'changeGroup'] });
     expect(job.siteAddress).toContain('Villa Damai Resort');
     expect(job.items).toEqual([{ lineNo: 1, itemCode: 'TB-DIN-06', itemName: expect.any(String), qty: '1.0000', uomCode: 'PCS', serialNo: null, extra: false }]);
     expect(job.activity[0]).toMatchObject({ action: 'created', message: `Created from ${so.docNo}` });

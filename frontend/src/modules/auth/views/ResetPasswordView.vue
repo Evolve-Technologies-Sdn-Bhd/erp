@@ -21,7 +21,7 @@ const busy = ref(false)
 const done = ref(false)
 
 const isSet = computed(() => link.value?.kind === 'SET_PASSWORD')
-const hint = computed(() => (link.value ? `At least ${link.value.passwordMinLength} characters.${link.value.refuseCommonPasswords ? ' Common passwords are refused.' : ''}` : ''))
+const hint = computed(() => (link.value ? (link.value.hint ?? `At least ${link.value.passwordMinLength} characters.${link.value.refuseCommonPasswords ? ' Common passwords are refused.' : ''}`) : ''))
 
 onMounted(async () => {
   try {

@@ -1,3 +1,4 @@
+import { OwnPerson } from '../settings/own-person.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { SvcJob } from '@prisma/client';
@@ -25,6 +26,8 @@ export function timingView(j: SvcJob, now: BusinessNow) {
     siteTypeLabel: j.siteType ? SITE_TYPE_LABEL[j.siteType as SiteType] ?? j.siteType : null,
     /** The job category the sales order picked (a slot group code, phase 5): the board books with it first. */
     categoryCode: j.categoryCode,
+    /** Who installs (7 Dec 2026): only this technician group's people are booked. */
+    technicianGroup: j.technicianGroup,
     /** Stock not ready 24 hours before the installation (phase 5): what is short. */
     atRisk: Boolean(j.atRiskSince),
     atRiskNote: j.atRiskNote,
@@ -42,6 +45,7 @@ export class BoardQuery {
     private readonly settings: ServiceSettingsService,
     private readonly clock: ClockService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    private readonly own: OwnPerson,
   ) {}
 
   async board(ctx: RequestContext, date?: string) {
@@ -49,8 +53,10 @@ export class BoardQuery {
     const today = this.clock.today();
     const now = businessNow(this.clock.now(), today);
     const on = date ?? today;
-    const [people, groups, booked, waiting, left, salesGroups] = await Promise.all([
-      this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+    // An installer with their own account sees their own row only, and no jobs waiting to be booked (7 Dec 2026).
+    const own = await this.own.of(ctx);
+    const [people, groups, booked, waitingAll, left, salesGroups] = await Promise.all([
+      this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true, ...(own && { id: own.id }) }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcSlotGroup.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.svcJob.findMany({ where: { tenantId: ctx.tenantId, jobDate: day(on), stage: { notIn: ['CANCELLED', 'NOT_BOOKED'] } }, orderBy: { slotStart: 'asc' } }),
       this.prisma.svcJob.findMany({ where: { tenantId: ctx.tenantId, stage: 'NOT_BOOKED' }, orderBy: [{ preferredDate: 'asc' }, { createdAt: 'asc' }], include: { items: { select: { itemCode: true, qty: true, packageCode: true } } } }),
@@ -61,6 +67,7 @@ export class BoardQuery {
       }),
       this.masterData.listSalesGroups(ctx.tenantId),
     ]);
+    const waiting = own ? [] : waitingAll;
     return {
       date: on,
       dateText: shortDay(on),
@@ -126,10 +133,11 @@ export class BoardQuery {
    */
   async range(ctx: RequestContext, from: string, to: string) {
     const now = businessNow(this.clock.now(), this.clock.today());
+    const own = await this.own.of(ctx);
     const [people, jobs] = await Promise.all([
-      this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, role: true } }),
+      this.prisma.svcPerson.findMany({ where: { tenantId: ctx.tenantId, isActive: true, ...(own && { id: own.id }) }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, role: true } }),
       this.prisma.svcJob.findMany({
-        where: { tenantId: ctx.tenantId, jobDate: { gte: day(from), lte: day(to) }, stage: { notIn: ['CANCELLED', 'NOT_BOOKED'] } },
+        where: { tenantId: ctx.tenantId, jobDate: { gte: day(from), lte: day(to) }, stage: { notIn: ['CANCELLED', 'NOT_BOOKED'] }, ...(own && { personId: own.id }) },
         orderBy: [{ jobDate: 'asc' }, { slotStart: 'asc' }],
       }),
     ]);

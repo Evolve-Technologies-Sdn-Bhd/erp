@@ -37,6 +37,8 @@ export const SVC_EVENT = {
   PARTS_RETURNED: 'service.parts.returned',
   /** A complete installation registered its units under warranty (phase 5). */
   WARRANTY_REGISTERED: 'service.warranty.registered',
+  /** The office changed a job's technician group before booking (7 Dec 2026): Sales puts it on the order. */
+  JOB_GROUP_CHANGED: 'service.job.group_changed',
   /** The visit is recorded as complete or partly done: what fees and commission will count (F5). */
   JOB_DONE: 'service.job.done',
   /** Account approved an installer's claim (F5): to pay on its pay day. Finance later. */

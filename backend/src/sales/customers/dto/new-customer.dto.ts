@@ -44,6 +44,18 @@ export class NewCustomerDto {
   @MaxLength(50)
   area?: string | null;
 
+  /** The address's postcode (7 Dec 2026): with Core's postcode list it fills in the state and area. */
+  @IsOptional()
+  @Transform(blankToNull)
+  @Matches(/^\d{5}$/, { message: 'A postcode is 5 digits.' })
+  postcode?: string | null;
+
+  @IsOptional()
+  @Transform(blankToNull)
+  @IsString()
+  @MaxLength(40)
+  state?: string | null;
+
   /** Phase 5: the customers that look like this one (same name or same address) were checked and it is someone else. */
   @IsOptional()
   @IsBoolean()

@@ -166,7 +166,7 @@ const subtitle = computed(() =>
         </span>
       </div>
 
-      <NoticeBanner v-if="!day.on" kind="warning">The warehouse does not confirm stock yet. Turn it on in Service › Slots and Stages to confirm jobs here and get their delivery orders made.</NoticeBanner>
+      <NoticeBanner v-if="!day.on" kind="warning">The warehouse does not confirm stock yet. Turn it on in Scheduling › Slots and Stages to confirm jobs here and get their delivery orders made.</NoticeBanner>
       <p v-if="!jobs.length" class="m-0 py-8 text-center text-[13px] text-erp-muted">{{ person && day.jobs.length ? 'This person has no booked jobs that need stock on this day.' : 'No booked jobs need stock on this day.' }}</p>
 
       <article v-for="j in jobs" :key="j.id" data-tour="svc:stock-job" class="flex flex-col gap-2 rounded-xl border px-4 py-3" :class="j.atRisk ? 'border-note-error-border' : 'border-erp-border'">

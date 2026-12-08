@@ -196,6 +196,8 @@ const pricedLines = computed((): PricedLine[] => {
   if (x.kind === 'proforma') return x.d.lines.map((l) => ({ ...l, sub: [] }))
   return x.d.lines.map((l) => {
     const sub: string[] = []
+    // A gift on the order amount (8 Dec 2026) is not part of a package: say it is free and which event gave it.
+    if (l.lineKind === 'GIFT' && !l.package) sub.push(l.giftEvent ? `Free gift · ${l.giftEvent.name}` : 'Free gift')
     if (Number(l.deliveredQty)) sub.push(`${formatQty(l.deliveredQty)} delivered`)
     if (Number(l.cancelledQty)) sub.push(`${formatQty(l.cancelledQty)} cancelled`)
     return { ...l, qty: l.orderedQty, sub }

@@ -52,7 +52,8 @@ function itemLines(lines: ShareLine[]): string[] {
   const seen = new Set<string>();
   for (const l of lines) {
     if (!l.package) {
-      out.push(`• ${l.itemName} × ${qtyText(l.qty, l.uomCode)}`);
+      // A gift on the order amount (8 Dec 2026) is free, not a bought item.
+      out.push(l.lineKind === 'GIFT' ? `• Free: ${l.itemName} × ${qtyText(l.qty, l.uomCode)}` : `• ${l.itemName} × ${qtyText(l.qty, l.uomCode)}`);
       continue;
     }
     const group = String(l.package.group);

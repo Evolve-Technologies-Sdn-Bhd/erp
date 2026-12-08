@@ -32,6 +32,8 @@ export class SalesNewCustomersService {
       email: dto.email ?? null,
       idNumber: dto.idNumber ?? null,
       area: dto.area ?? null,
+      postcode: dto.postcode ?? null,
+      state: dto.state ?? null,
       // The salesperson's branch, so the order stays in it; a sales agent becomes the customer's agent.
       branchCode: ctx.branchCode,
       agentCode: ctx.user.roles.includes(SAL_ROLE.AGENT) ? ctx.user.code : null,
@@ -40,7 +42,7 @@ export class SalesNewCustomersService {
     const c = await this.masterData.findCustomer(ctx.tenantId, code);
     if (!c) throw new NotFoundError('Customer');
     return {
-      code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress,
+      code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
       creditTermDays: c.creditTermDays, priceListCode: c.priceListCode, creditLimit: c.creditLimit, defaultAgentCode: c.defaultAgentCode,
     };
   }

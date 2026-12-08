@@ -5,6 +5,7 @@ import DatePicker from 'primevue/datepicker'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
+import NoticeBanner from '@/components/erp/NoticeBanner.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import { useSession } from '@/composables/useSession'
 import { formatDate } from '@/utils/format'
@@ -136,7 +137,7 @@ async function pickFromQuery() {
   pick({
     id: j.id, docNo: j.docNo, jobType: j.jobType, typeLabel: j.typeLabel, customerName: j.customerName, area: j.area, salesOrderNo: j.salesOrderNo,
     preferredDate: j.preferredDate, afterStock: j.afterStock, whenText: j.whenText, version: j.version, asksForThisDay: false, moving: true, bookedPerson: j.booking?.personName ?? null,
-    overdue: j.overdue, overdueSinceText: j.overdueSinceText, siteType: j.siteType, siteTypeLabel: j.siteTypeLabel, categoryCode: j.categoryCode,
+    overdue: j.overdue, overdueSinceText: j.overdueSinceText, siteType: j.siteType, siteTypeLabel: j.siteTypeLabel, categoryCode: j.categoryCode, technicianGroup: j.technicianGroup ?? null,
     missingForBooking: j.missingForBooking, missingText: j.missingText, atRisk: j.atRisk, atRiskNote: j.atRiskNote,
   })
 }
@@ -245,6 +246,8 @@ function notSuited(p: Person): string | null {
   if (!j) return null
   if (!p.jobTypes.includes(j.jobType)) return `does not take ${j.typeLabel.toLowerCase()} jobs`
   if (j.siteType && !p.siteTypes.includes(j.siteType)) return `does not go to ${j.siteTypeLabel?.toLowerCase()} sites`
+  // Technician group (7 Dec 2026): only the order's group books the job.
+  if (j.technicianGroup && p.technicianGroup !== j.technicianGroup) return `is not in ${j.technicianGroup}`
   return null
 }
 /** Free slots of every suiting group for a person: none that overlap their other jobs, extensions included. */
@@ -508,6 +511,7 @@ const openDay = (day: string) => setQuery({ date: day, view: undefined })
           <span v-else class="text-xs">
             Requested: {{ j.preferredDate ? formatDate(j.preferredDate) : j.whenText.toLowerCase() === '—' ? 'no date asked' : j.whenText }}<template v-if="j.preferredPeriodLabel"> · <strong>{{ j.preferredPeriodLabel.toUpperCase() }}</strong></template>
           </span>
+          <span v-if="j.technicianGroup" class="text-xs font-semibold">Group: {{ j.technicianGroup }}</span>
           <span v-if="j.goods" class="truncate text-xs text-erp-muted" :title="j.goods">Item: {{ j.goods }}</span>
           <span class="flex items-center gap-1.5 text-[11px] text-erp-muted">
             {{ j.docNo }} · {{ j.typeLabel }}
@@ -615,6 +619,11 @@ const openDay = (day: string) => setQuery({ date: day, view: undefined })
           <p v-if="hidden.length" class="m-0 text-xs text-erp-muted">
             Greyed out for {{ picked?.docNo }}: {{ hidden.map((p) => `${p.name} ${notSuited(p)}`).join('; ') }}.
           </p>
+          <!-- Technician group (7 Dec 2026): nobody of the job's group suits it, so the office changes the group on the job -->
+          <NoticeBanner v-if="picked?.technicianGroup && board && board.people.length && hidden.length === board.people.length" kind="warning">
+            Nobody in {{ picked.technicianGroup }} suits {{ picked.docNo }}.
+            <RouterLink :to="`/service/jobs/${picked.id}`" class="erp-link font-semibold">Change its technician group</RouterLink> while it is not booked.
+          </NoticeBanner>
           <div class="flex flex-wrap gap-4 pt-1 text-xs text-erp-muted">
             <span v-for="t in (['INSTALLATION', 'SERVICE', 'WARRANTY', 'REPAIR'] as JobType[])" :key="t" class="flex items-center gap-1.5">
               <span class="h-2.5 w-2.5 rounded-full" :class="TYPE_DOT[t]" aria-hidden="true" />{{ t.charAt(0) + t.slice(1).toLowerCase() }}

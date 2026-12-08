@@ -7,6 +7,15 @@ import { COMMON_PASSWORDS } from './common-passwords';
 export interface PasswordPolicy {
   passwordMinLength: number;
   refuseCommonPasswords: boolean;
+  /** An upper case letter, a lower case letter and a digit (7 Dec 2026); off when not given. */
+  passwordMixedCase?: boolean;
+}
+
+export const MIXED_CASE_MESSAGE = 'Use an upper case letter, a lower case letter and a digit.';
+
+/** Whether the password has an upper case letter, a lower case letter and a digit. */
+export function hasMixedCase(password: string): boolean {
+  return /\p{Lu}/u.test(password) && /\p{Ll}/u.test(password) && /\d/u.test(password);
 }
 
 /** "Password123!" → "password": common words hide behind trailing digits and symbols. */
@@ -18,6 +27,7 @@ function core(password: string): string {
 export function passwordProblem(password: string, policy: PasswordPolicy, user: { code: string; name: string; email: string }): string | null {
   if (password.length < policy.passwordMinLength) return `Use at least ${policy.passwordMinLength} characters.`;
   if (password.length > 200) return 'Use at most 200 characters.';
+  if (policy.passwordMixedCase && !hasMixedCase(password)) return MIXED_CASE_MESSAGE;
   if (policy.refuseCommonPasswords) {
     const lower = password.toLowerCase();
     if (COMMON_PASSWORDS.has(lower) || COMMON_PASSWORDS.has(core(password)) || /^(.)\1+$/u.test(password)) return 'That password is too common. Pick something harder to guess.';
@@ -30,5 +40,6 @@ export function passwordProblem(password: string, policy: PasswordPolicy, user: 
 
 /** The hint under the password fields: "At least 10 characters. Common passwords are refused." */
 export function passwordHint(policy: PasswordPolicy): string {
-  return `At least ${policy.passwordMinLength} characters.${policy.refuseCommonPasswords ? ' Common passwords are refused.' : ''}`;
+  const mixed = policy.passwordMixedCase ? ', with an upper case letter, a lower case letter and a digit' : '';
+  return `At least ${policy.passwordMinLength} characters${mixed}.${policy.refuseCommonPasswords ? ' Common passwords are refused.' : ''}`;
 }

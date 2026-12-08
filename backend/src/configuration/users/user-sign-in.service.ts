@@ -46,6 +46,26 @@ export class UserSignInService {
     return this.query.detail(ctx, id);
   }
 
+  /**
+   * Back on the company's default password (7 Dec 2026): they sign in with it and must pick their own. Every device is
+   * signed out, a lockout and unused links are cleared, and the user is told by email (never with the password).
+   */
+  async resetToDefault(ctx: RequestContext, id: string) {
+    const user = await this.active(ctx, id);
+    const hash = await this.settings.defaultPasswordHash(ctx.tenantId);
+    if (!hash) throw new BusinessRuleError('NO_DEFAULT_PASSWORD', 'There is no default password. Set one in Sign-in settings first, or send a reset link.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, mustChangePassword: true, failedSignIns: 0, lockedUntil: null } });
+      await tx.sysAuthToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      const ended = await this.credentials.endSessions(tx, user.id, 'PASSWORD_RESET');
+      await this.credentials.defaultPasswordNotice(tx, user, 'RESET', ctx.user.code);
+      const message = `${user.name}'s password reset to the default password; they pick their own at the next sign-in${ended ? `; ${ended} session${ended === 1 ? '' : 's'} ended` : ''}. ${user.email} told.`;
+      await this.activity.log(tx, ctx, { entityType: CONFIG_ENTITY.USER, entityId: user.id, docNo: user.code, action: 'password_reset_default', message });
+      await this.security.record(tx, ctx, { kind: SECURITY_EVENT.PASSWORD_RESET, user: { code: user.code, name: user.name }, message });
+    });
+    return this.query.detail(ctx, id);
+  }
+
   /** Signs the user out on every device (FR-SEC-065). */
   async revokeSessions(ctx: RequestContext, id: string) {
     const user = await this.query.findUser(ctx, id);

@@ -251,7 +251,7 @@ async function save() {
         <SwitchToggle v-model="draft.autoInvoice" :label="data.labels.autoInvoice" :disabled="!canManage" />
       </div>
       <p class="m-0 text-xs text-erp-muted">For orders with installation only. Management is whoever holds <em>Management: Accept unsigned, cancel after the delivery order</em> in Configuration › Roles; they also release a cancellation made after the delivery order.</p>
-      <p class="m-0 text-xs text-erp-muted">The warehouse confirms each job in Service › Stock for Jobs (turned on in Service › Slots and Stages). The same delivery order follows the job when it is moved or postponed.</p>
+      <p class="m-0 text-xs text-erp-muted">The warehouse confirms each job in Scheduling › Stock for Jobs (turned on in Scheduling › Slots and Stages). The same delivery order follows the job when it is moved or postponed.</p>
     </section>
 
     <section data-tour="flow:changes" class="erp-card flex flex-col gap-3 px-5 py-[18px]">

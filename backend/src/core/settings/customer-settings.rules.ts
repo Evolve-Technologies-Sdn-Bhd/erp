@@ -17,6 +17,8 @@ export interface CustomerSettings {
   simpleCredit: boolean;
   /** Customers are shown by area; the branch follows the sales agent by itself (who sees the customer keeps working). */
   areaNotBranch: boolean;
+  /** Every new customer needs a postcode (7 Dec 2026); with the postcode list it fills in the state and area. */
+  postcodeRequired: boolean;
   /** What every new customer starts with (office or salesperson): the credit term in days, and the credit limit. */
   newCreditTermDays: number | null;
   newCreditLimit: string | null;
@@ -27,6 +29,7 @@ export const STANDARD_SETTINGS: CustomerSettings = {
   malaysianPhones: false,
   simpleCredit: false,
   areaNotBranch: false,
+  postcodeRequired: false,
   newCreditTermDays: null,
   newCreditLimit: null,
 };
@@ -42,6 +45,7 @@ export function readCustomerSettings(value: unknown): CustomerSettings {
     malaysianPhones: bool('malaysianPhones'),
     simpleCredit: bool('simpleCredit'),
     areaNotBranch: bool('areaNotBranch'),
+    postcodeRequired: bool('postcodeRequired'),
     newCreditTermDays: days,
     newCreditLimit: limit,
   };
@@ -62,6 +66,7 @@ const LABELS: Record<keyof CustomerSettings, string> = {
   malaysianPhones: 'Malaysian phone numbers',
   simpleCredit: 'Simple credit',
   areaNotBranch: 'Customers by area',
+  postcodeRequired: 'New customers need a postcode',
   newCreditTermDays: 'New customers: credit term',
   newCreditLimit: 'New customers: credit limit',
 };

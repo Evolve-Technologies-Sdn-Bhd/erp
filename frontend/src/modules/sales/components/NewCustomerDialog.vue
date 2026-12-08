@@ -4,6 +4,7 @@ import Dialog from 'primevue/dialog'
 import { useToast } from 'primevue/usetoast'
 import { ApiError } from '@/api/http'
 import FormField from '@/components/erp/FormField.vue'
+import { MY_STATES } from '@/utils/address'
 import { salesCustomersApi, salesLookupsApi } from '../api/sales'
 import type { CustomerOption } from '../types'
 
@@ -15,17 +16,41 @@ const visible = defineModel<boolean>('visible', { default: false })
 const emit = defineEmits<{ added: [customer: CustomerOption] }>()
 const toast = useToast()
 
-const blank = () => ({ name: '', phone: '', address: '', area: '', email: '', idNumber: '' })
+const blank = () => ({ name: '', phone: '', address: '', postcode: '', state: '', area: '', email: '', idNumber: '' })
 const form = reactive(blank())
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 // Core's areas; with Customer Settings "Customers by area" on, the salesperson must pick one (4 Dec 2026).
 const areas = ref<string[]>([])
 const areaRequired = ref(false)
+// The postcode list (7 Dec 2026): five digits fill in the state and the area; required where Customer Settings ask.
+const postcodeRequired = ref(false)
+const postcodeNote = ref('')
+const fromList = ref(false)
+async function postcodeTyped() {
+  const pc = form.postcode.trim()
+  postcodeNote.value = ''
+  fromList.value = false
+  if (!/^\d{5}$/.test(pc)) return
+  const r = await salesLookupsApi.postcode(pc).catch(() => null)
+  if (!r) return
+  postcodeRequired.value = r.required
+  if (!r.found) {
+    postcodeNote.value = 'Not on the postcode list: pick the state and area.'
+    return
+  }
+  form.state = r.state ?? ''
+  form.area = r.area ?? ''
+  fromList.value = true
+  postcodeNote.value = `${(r.locations ?? []).join(', ')} · ${r.state} · area ${r.area}`
+}
 watch(visible, (open) => {
   if (open) {
     Object.assign(form, blank())
     errors.value = {}
+    postcodeNote.value = ''
+    fromList.value = false
+    salesLookupsApi.postcode('00000').then((r) => (postcodeRequired.value = r.required)).catch(() => undefined)
     salesLookupsApi
       .areas()
       .then((r) => {
@@ -41,6 +66,7 @@ async function save() {
   if (!form.name.trim()) missing.name = "Type the customer's name."
   if (!form.phone.trim()) missing.phone = "Type the customer's phone number."
   if (!form.address.trim()) missing.address = 'Type the address. It is used for delivery and installation.'
+  if (postcodeRequired.value && !/^\d{5}$/.test(form.postcode.trim())) missing.postcode = "Type the postcode of the customer's address."
   if (areaRequired.value && !form.area) missing.area = "Pick the customer's area."
   errors.value = missing
   if (Object.keys(missing).length) return
@@ -51,6 +77,8 @@ async function save() {
       phone: form.phone.trim(),
       address: form.address.trim(),
       area: form.area || null,
+      postcode: form.postcode.trim() || null,
+      state: form.state || null,
       email: form.email.trim() || null,
       idNumber: form.idNumber.trim() || null,
     })
@@ -83,8 +111,20 @@ async function save() {
       <FormField label="Address" for="nc-address" :error="errors.address">
         <textarea id="nc-address" v-model="form.address" rows="3" class="erp-input h-auto py-2 text-[13px] text-erp-text" maxlength="300" placeholder="Where the goods go and the installer comes" />
       </FormField>
+      <div class="grid grid-cols-2 gap-3">
+        <FormField :label="postcodeRequired ? 'Postcode' : 'Postcode (optional)'" for="nc-postcode" :error="errors.postcode">
+          <input id="nc-postcode" v-model="form.postcode" class="erp-input" inputmode="numeric" maxlength="5" placeholder="e.g. 47100" @input="postcodeTyped" />
+        </FormField>
+        <FormField label="State" for="nc-state" :error="errors.state">
+          <select id="nc-state" v-model="form.state" class="erp-input" :disabled="fromList">
+            <option value="">—</option>
+            <option v-for="s in MY_STATES" :key="s" :value="s">{{ s }}</option>
+          </select>
+        </FormField>
+      </div>
+      <span v-if="postcodeNote" class="-mt-2 text-xs text-erp-muted">{{ postcodeNote }}</span>
       <FormField v-if="areas.length || areaRequired" :label="areaRequired ? 'Area' : 'Area (optional)'" for="nc-area" :error="errors.area">
-        <select id="nc-area" v-model="form.area" class="erp-input">
+        <select id="nc-area" v-model="form.area" class="erp-input" :disabled="fromList">
           <option value="" :disabled="areaRequired">{{ areaRequired ? 'Pick the area' : '—' }}</option>
           <option v-for="a in areas" :key="a" :value="a">{{ a }}</option>
         </select>

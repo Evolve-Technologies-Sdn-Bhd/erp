@@ -11,7 +11,7 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { CORE_PERMISSIONS as P } from '../core.permissions';
 import { CORE_ENTITY } from '../core.constants';
 import { linesText, PACKAGE_STATUSES, STATUS_LABEL } from '../packages/packages.rules';
-import { actionRefusal, giftEventStatus, packagesText, type GiftEventAction, type GiftEventStatus } from './gift-events.rules';
+import { actionRefusal, amountText, APPLIES_TO_LABEL, GIFT_BY_LABEL, giftEventStatus, packagesText, type AppliesTo, type GiftBy, type GiftEventAction, type GiftEventStatus } from './gift-events.rules';
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -111,11 +111,18 @@ export class GiftEventsQuery {
   }
 
   dates(e: MdmGiftEvent) {
-    return { runsFrom: isoDay(e.runsFrom), runsUntil: e.runsUntil ? isoDay(e.runsUntil) : null };
+    return { runsFrom: isoDay(e.runsFrom), runsUntil: e.runsUntil ? isoDay(e.runsUntil) : null, validUntil: e.validUntil ? isoDay(e.validUntil) : null };
   }
 
   private fields(e: MdmGiftEvent, today: string) {
     const status = giftEventStatus(this.dates(e), today);
-    return { id: e.id, code: e.code, name: e.name, allPackages: e.allPackages, ...this.dates(e), status, statusLabel: STATUS_LABEL[status], version: e.version };
+    const minAmount = e.minAmount?.toFixed(2) ?? null;
+    return {
+      id: e.id, code: e.code, name: e.name, allPackages: e.allPackages, ...this.dates(e), status, statusLabel: STATUS_LABEL[status], version: e.version,
+      // How it gives and for which orders (8 Dec 2026).
+      giftBy: e.giftBy, giftByLabel: GIFT_BY_LABEL[e.giftBy as GiftBy] ?? e.giftBy, minAmount, amountBasis: e.amountBasis,
+      amountText: amountText({ giftBy: e.giftBy, minAmount, amountBasis: e.amountBasis }),
+      appliesTo: e.appliesTo, appliesToLabel: APPLIES_TO_LABEL[e.appliesTo as AppliesTo] ?? e.appliesTo,
+    };
   }
 }

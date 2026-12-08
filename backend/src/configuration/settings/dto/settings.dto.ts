@@ -13,6 +13,18 @@ export class UpdateSignInSettingsDto {
   @IsBoolean()
   refuseCommonPasswords?: boolean;
 
+  /** An upper case letter, a lower case letter and a digit (7 Dec 2026). */
+  @IsOptional()
+  @IsBoolean()
+  passwordMixedCase?: boolean;
+
+  /** The default password (7 Dec 2026): a new one to set; null or empty turns it off. Never sent back. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(200)
+  defaultPassword?: string | null;
+
   /** null = never ask (SDD 10.2). */
   @IsOptional()
   @ValidateIf((_, v) => v !== null)

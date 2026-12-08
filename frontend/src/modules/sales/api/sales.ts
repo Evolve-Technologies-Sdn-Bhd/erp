@@ -6,6 +6,7 @@ import type {
   SalesTypesData,
   SalesTypeColor,
   NewCustomerInput,
+  FairOption,
   SalesTargets,
   CancelDetail,
   CashKpis,
@@ -242,8 +243,8 @@ export const salesCashSalesApi = {
 /** Sales Types (1 Dec 2026) — /sales/settings/sales-types. */
 export const salesTypesApi = {
   list: () => api<SalesTypesData>('/sales/settings/sales-types'),
-  create: (input: { name: string; code?: string; color: SalesTypeColor }) => api<SalesTypesData>('/sales/settings/sales-types', { method: 'POST', body: input }),
-  update: (id: string, input: { name: string; color: SalesTypeColor; isActive: boolean; version: number }) => api<SalesTypesData>(`/sales/settings/sales-types/${id}`, { method: 'PATCH', body: input }),
+  create: (input: { name: string; code?: string; color: SalesTypeColor; asksFair?: boolean }) => api<SalesTypesData>('/sales/settings/sales-types', { method: 'POST', body: input }),
+  update: (id: string, input: { name: string; color: SalesTypeColor; isActive: boolean; asksFair?: boolean; version: number }) => api<SalesTypesData>(`/sales/settings/sales-types/${id}`, { method: 'PATCH', body: input }),
   remove: (id: string, version: number) => api<SalesTypesData>(`/sales/settings/sales-types/${id}`, { method: 'DELETE', query: { version } }),
 }
 
@@ -338,7 +339,14 @@ export const salesLookupsApi = {
   /** Core's areas, for an order's delivery area (1 Dec 2026). */
   /** customerRequired: a new customer must have an area (Core's Customer Settings, 4 Dec 2026). */
   areas: () => api<{ items: string[]; customerRequired: boolean }>('/sales/lookups/areas'),
+  /** Core's active technician groups (7 Dec 2026): who installs an installation order. Empty: none asked. */
+  technicianGroups: () => api<{ items: { code: string; description: string | null }[] }>('/sales/lookups/technician-groups'),
+  /** The fairs an order of that date can pick (7 Dec 2026). */
+  fairs: (date?: string) => api<{ items: FairOption[] }>('/sales/lookups/fairs', { query: { date } }),
   areaCodes: () => api<{ items: { name: string; code: string }[] }>('/sales/lookups/area-codes'),
+  /** Core's postcode list (7 Dec 2026): a postcode's state, area and place names; required: new customers need one. */
+  postcode: (postcode: string) =>
+    api<{ found: boolean; required: boolean; postcode?: string; state?: string; area?: string; locations?: string[] }>(`/sales/lookups/postcode/${encodeURIComponent(postcode)}`, { silent: true }),
   /** Who an email of this template and branch comes from (3 Dec 2026), said before sending. */
   emailSender: (template: string, branch?: string) => api<{ from: string | null; replyTo: string | null }>('/sales/lookups/email-sender', { query: { template, branch } }),
   /** The company's active Sales Types (1 Dec 2026); empty when it keeps none. */

@@ -33,6 +33,19 @@ export class TwoFactorDto {
   code!: string;
 }
 
+/** The password of their own after signing in on the default one (7 Dec 2026). */
+export class ChangeDefaultPasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  ticket!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Type a new password.' })
+  @MaxLength(200)
+  newPassword!: string;
+}
+
 export class ForgotDto {
   @IsString()
   @IsNotEmpty({ message: 'Type your email or user code.' })

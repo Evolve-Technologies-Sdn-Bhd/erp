@@ -28,6 +28,13 @@ export class ReferenceEntryDto {
   @Matches(AREA_CODE, { message: 'Use 1 to 6 capitals and digits, like KL.' })
   code?: string | null;
 
+  /** Technician groups only (7 Dec 2026): the description printed on the sales order. Not sent: kept. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @MaxLength(200)
+  description?: string | null;
+
   /** Item groups only (7 Dec 2026): what a new item of the group starts with. Not sent: kept; null: no default. */
   @IsOptional()
   @IsIn([...ITEM_TYPES, null], { message: 'Pick Stock, Non-stock, Service or Asset.' })

@@ -137,6 +137,13 @@ async function resetDemoData(tenantId: string): Promise<void> {
     prisma.mdmUom.deleteMany({ where: madeInCore }),
     prisma.mdmItemGroup.deleteMany({ where: madeInCore }),
     prisma.mdmCustomerCategory.deleteMany({ where: madeInCore }),
+    // 7 Dec 2026: postcodes and technician groups start empty (postcodes first: they name the areas).
+    // 7 Dec 2026: gift events start empty too (their gifts and packages first).
+    prisma.mdmGiftEventItem.deleteMany({ where }),
+    prisma.mdmGiftEventPackage.deleteMany({ where }),
+    prisma.mdmGiftEvent.deleteMany({ where }),
+    prisma.mdmPostcode.deleteMany({ where }),
+    prisma.mdmTechnicianGroup.deleteMany({ where }),
     prisma.mdmArea.deleteMany({ where: madeInCore }),
     prisma.mdmCreditTerm.deleteMany({ where: madeInCore }),
     // Phase 5: package categories, and pictures (their files went with the upload folder above).

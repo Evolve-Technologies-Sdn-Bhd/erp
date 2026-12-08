@@ -333,6 +333,7 @@ model SysUser {
   isActive           Boolean   @default(true)
   passwordHash       String?   @db.VarChar(255) // argon2id; null until a password is set (A5)
   passwordChangedAt  DateTime? @db.DateTime(3)
+  mustChangePassword Boolean   @default(false) // on the default password (7 Dec 2026): signs in only to pick their own
   twoFactorSecret    String?   @db.VarChar(255) // TOTP (A6)
   twoFactorEnabledAt DateTime? @db.DateTime(3)
   recoveryCodes      Json? // hashes of the unused recovery codes (A6)
@@ -1777,6 +1778,8 @@ model MdmCustomer {
   phone                String?           @db.VarChar(30)
   category             String?           @db.VarChar(50) // Reseller, Hospitality …
   area                 String?           @db.VarChar(50) // Northern, Central
+  postcode             String?           @db.VarChar(5) // the address's postcode (7 Dec 2026); with a postcode list it fills in the state and area
+  state                String?           @db.VarChar(40) // as platform/address MY_STATES names it
   branchCode           String            @db.VarChar(10)
   defaultAgentCode     String?           @db.VarChar(20)
   creditTermDays       Int               @default(30)
@@ -1893,7 +1896,12 @@ model MdmGiftEvent {
   name        String    @db.VarChar(100) // shown on the order: "ADDITIONAL 500L BOTTLE"
   runsFrom    DateTime  @db.Date
   runsUntil   DateTime? @db.Date // null = no end; End now sets today
+  validUntil  DateTime? @db.Date // the last day an order of a Fair sales type can still pick it as its fair (7 Dec 2026); null: until runsUntil
   allPackages Boolean   @default(true) // false: only the packages in mdm_gift_event_package
+  giftBy      String    @default("PACKAGE") @db.VarChar(20) // PACKAGE: per set of a package; ORDER_AMOUNT: once, when the order reaches minAmount (8 Dec 2026)
+  minAmount   Decimal?  @db.Decimal(18, 2) // ORDER_AMOUNT only
+  amountBasis String?   @db.VarChar(20) // ORDER_AMOUNT only: BEFORE_TAX or WITH_TAX
+  appliesTo   String    @default("FAIR") @db.VarChar(10) // FAIR orders, OTHER orders or ALL orders (8 Dec 2026)
   createdAt   DateTime  @default(now()) @db.DateTime(3)
   updatedAt   DateTime  @default(now()) @updatedAt @db.DateTime(3)
   version     Int       @default(1)
@@ -2020,6 +2028,25 @@ model MdmCustomerCategory {
   @@map("mdm_customer_category")
 }
 
+/// Postcodes (7 Dec 2026, a client's "postcode & area" list): what a postcode's state and area are, so typing the
+/// postcode of a new customer fills in both. One row per postcode and place name; a postcode is in one area only.
+model MdmPostcode {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @db.Char(36)
+  postcode  String   @db.VarChar(5) // 05000: five digits, the leading zero kept
+  location  String   @db.VarChar(100) // ALOR SETAR: the place name as the list writes it
+  state     String   @db.VarChar(40) // as platform/address MY_STATES names it: Kedah, W.P. Kuala Lumpur
+  areaName  String   @db.VarChar(50) // matches MdmArea.name
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+  createdBy String?  @db.VarChar(20)
+  updatedBy String?  @db.VarChar(20)
+
+  @@unique([tenantId, postcode, location])
+  @@index([tenantId, areaName])
+  @@map("mdm_postcode")
+}
+
 model MdmArea {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
@@ -2039,6 +2066,25 @@ model MdmArea {
 
 /// Salesman groups (3 Dec 2026, the client's teams: IWSB, JV-SOLUTION …): a reference list; each sales agent's user keeps
 /// the name, and a sales order keeps its agent's group as it was.
+/// Technician groups (7 Dec 2026, a client): who installs, by group: INSTALL-IN&OUT (own technicians),
+/// SUB-INSTALL-COMBO (subcontracted installers) … The name is the group's code; the description is printed on the sales
+/// order. An installation order picks one; Service's people belong to one, and the office books only that group's people.
+model MdmTechnicianGroup {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  name        String   @db.VarChar(50) // SUB-INSTALL-COMBO: matches SalSalesOrder.technicianGroup, SvcPerson.technicianGroup
+  description String?  @db.VarChar(200) // DELIVERY & INSTALLATION INDOOR 3M TUBING & OUTDOOR 3 WAY VALVE + POLY PIPE (10 FEET)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @db.DateTime(3)
+  version     Int      @default(1)
+  createdBy   String?  @db.VarChar(20)
+  updatedBy   String?  @db.VarChar(20)
+
+  @@unique([tenantId, name])
+  @@map("mdm_technician_group")
+}
+
 model MdmSalesGroup {
   id        String   @id @default(uuid()) @db.Char(36)
   tenantId  String   @db.Char(36)
@@ -2305,6 +2351,8 @@ model SalSalesOrder {
   installOption     String?             @db.VarChar(12) // INSTALLATION, DELIVERY, COLLECT; null when the company does not ask (phase 5)
   siteType          String?             @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: the install site, given to the job; installation only (phase 5)
   jobCategory       String?             @db.VarChar(20) // the job category (a Service slot group code, e.g. COMBO), given to the job; installation only (phase 5)
+  technicianGroup     String?           @db.VarChar(50) // who installs (7 Dec 2026): Core's technician group, installation only; the office may change it before booking
+  technicianGroupText String?           @db.VarChar(200) // its description as it was, printed as a line on the order
   contactPhone      String?             @db.VarChar(30) // the phone to reach the customer about this order; empty: the customer's (phase 5)
   billingName       String?             @db.VarChar(150) // optional billing name for this order; empty: the customer's (phase 5)
   billingAddress    String?             @db.VarChar(300) // optional billing address for this order; empty: the customer's (phase 5)
@@ -2316,6 +2364,9 @@ model SalSalesOrder {
   installPeriod2    String?             @db.VarChar(10) // the same for the second choice
   deliveryArea      String?             @db.VarChar(50) // the area the goods go to, from Core's areas (field order form, 1 Dec 2026)
   salesTypeCode     String?             @db.VarChar(20) // Sales Type (1 Dec 2026): the company's own tag, required to release once it keeps a list
+  fairEventCode     String?             @db.VarChar(40) // the fair it was sold at (a FAIR gift event), when its sales type asks for one (7 Dec 2026)
+  fairEventName     String?             @db.VarChar(160) // as it was: "STADIUM BUKIT JALIL · 3 – 6 Dec 2026"
+  declinedEvents    String?             @db.Text // order-amount gift events the customer did not take: JSON [{code, name, reason}] (8 Dec 2026)
   installAfterStock Boolean             @default(false) // released with items short: installation is arranged when stock arrives
   // Pre-order (phase 5): released with items short while the company makes short orders pre-orders. It stays marked;
   // the order shows "Stock arrived" once its open quantities are in stock.
@@ -3169,6 +3220,7 @@ model SalSalesType {
   code      String   @db.VarChar(20)
   name      String   @db.VarChar(60)
   color     String   @db.VarChar(12) // a key of the chip palette: blue, green, orange, purple, teal, pink, amber, red, slate
+  asksFair  Boolean  @default(false) // an order of this type picks the fair it was sold at (a FAIR gift event, 7 Dec 2026)
   isActive  Boolean  @default(true)
   sortOrder Int      @default(0)
   version   Int      @default(1)
@@ -3346,6 +3398,7 @@ model SvcJob {
   orderPaid      Decimal?     @db.Decimal(18, 2)
   orderTotal     Decimal?     @db.Decimal(18, 2)
   siteType       String?      @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: who suits the site
+  technicianGroup String?     @db.VarChar(50) // the order's technician group (7 Dec 2026): only its people are booked; changed only while not booked
   categoryCode   String?      @db.VarChar(20) // the job category the sales order picked (a slot group code): the board books with it first (phase 5)
   doneAt         DateTime?    @db.DateTime(3)
   doneNote       String?      @db.VarChar(500)
@@ -3517,6 +3570,9 @@ model SvcPerson {
   tenantId  String   @db.Char(36)
   name      String   @db.VarChar(100)
   role      String   @db.VarChar(12) // INSTALLER, TECHNICIAN, WARRANTY: a label; it sets the job types a new person starts with
+  technicianGroup String? @db.VarChar(50) // Core's technician group (7 Dec 2026): the office books a job only to its group's people
+  installerCode String? @db.VarChar(20) // their sign-in code on the phone app (7 Dec 2026): the ERP user code of their account; never changes once set
+  email     String?  @db.VarChar(150) // where their account's sign-in emails go (7 Dec 2026); needed with an installer code
   jobTypes  String   @default("") @db.VarChar(60) // INSTALLATION,WARRANTY …: the jobs this person takes (F3 part 4)
   siteTypes String   @default("LANDED,CONDO,COMMERCIAL") @db.VarChar(60) // the sites this person goes to
   claimsFees Boolean @default(false) // claims a fee per job with their own invoice (F5): installers yes, technicians no
@@ -3529,6 +3585,7 @@ model SvcPerson {
   updatedAt DateTime @updatedAt @db.DateTime(3)
   updatedBy String   @db.VarChar(20)
 
+  @@unique([tenantId, installerCode])
   @@index([tenantId, isActive])
   @@map("svc_person")
 }

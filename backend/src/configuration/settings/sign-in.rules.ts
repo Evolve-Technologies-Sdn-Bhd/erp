@@ -3,6 +3,8 @@ export interface SignInSettings {
   /** SRS FR-SEC-060, SDD 10.2 */
   passwordMinLength: number;
   refuseCommonPasswords: boolean;
+  /** A password needs an upper case letter, a lower case letter and a digit (a client, 7 Dec 2026). */
+  passwordMixedCase: boolean;
   /** Empty = never ask to change (SDD 10.2: no forced rotation). */
   passwordMaxAgeDays: number | null;
   /** SRS FR-SEC-062: wrong passwords in a row lock the account. */
@@ -31,6 +33,7 @@ export interface SignInSettings {
 export const SIGN_IN_DEFAULTS: Readonly<SignInSettings> = {
   passwordMinLength: 10,
   refuseCommonPasswords: true,
+  passwordMixedCase: false,
   passwordMaxAgeDays: null,
   lockoutAttempts: 5,
   lockoutMinutes: 15,
@@ -45,6 +48,13 @@ export const SIGN_IN_DEFAULTS: Readonly<SignInSettings> = {
 };
 
 export const SIGN_IN_PREFIX = 'sign_in.';
+
+/**
+ * The company's default password (a client, 7 Dec 2026), kept as an argon2id hash in its own sys_setting row, never
+ * sent back. Set, a new user starts on it and an administrator can put a user back on it; either way the user signs in
+ * once with it and must then pick a password of their own. The default itself is not held to the password rules.
+ */
+export const DEFAULT_PASSWORD_KEY = `${SIGN_IN_PREFIX}defaultPasswordHash`;
 
 export const signInKey = (name: keyof SignInSettings) => `${SIGN_IN_PREFIX}${name}`;
 
@@ -100,6 +110,7 @@ export function settingsErrors(s: SignInSettings, roleCodes: ReadonlySet<string>
 export const SETTING_LABELS: Record<keyof SignInSettings, string> = {
   passwordMinLength: 'Shortest password',
   refuseCommonPasswords: 'Common passwords refused',
+  passwordMixedCase: 'Needs upper case, lower case and a digit',
   passwordMaxAgeDays: 'Ask to change every (days)',
   lockoutAttempts: 'Lock after wrong passwords',
   lockoutMinutes: 'Lock for (minutes)',

@@ -19,7 +19,7 @@ const MODULES = [
 ] as const;
 
 /** The Service module (phase 5): a tile only where the server runs it (SERVICE_MODULE=on). */
-const SERVICE_TILE = { code: 'service', name: 'Service', tag: 'Installation · jobs', state: 'OPEN', route: '/service' } as const;
+const SERVICE_TILE = { code: 'service', name: 'Scheduling', tag: 'Installation · jobs', state: 'OPEN', route: '/service' } as const;
 
 @Controller('me')
 export class MeController {

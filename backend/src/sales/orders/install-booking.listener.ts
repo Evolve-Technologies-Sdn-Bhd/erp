@@ -15,6 +15,8 @@ export const SERVICE_EVENT = {
   JOB_CANCELLED: 'service.job.cancelled',
   /** A visit recorded complete or partly done (Sales keeps when an installation was completed). */
   JOB_DONE: 'service.job.done',
+  /** The office changed the job's technician group before booking (7 Dec 2026). */
+  JOB_GROUP_CHANGED: 'service.job.group_changed',
 } as const;
 
 export const INSTALL_LISTENER = {
@@ -22,6 +24,7 @@ export const INSTALL_LISTENER = {
   UNBOOKED: 'sales.install-unbooked',
   CANCELLED: 'sales.install-cancelled',
   DONE: 'sales.install-done',
+  GROUP: 'sales.install-group',
 } as const;
 
 const SYSTEM = { code: 'SYSTEM', name: 'System' } as const;
@@ -58,6 +61,27 @@ export class SalesInstallBookingListener implements OnModuleInit {
     this.consumers.listen(SERVICE_EVENT.JOB_UNBOOKED, INSTALL_LISTENER.UNBOOKED, (e, tx) => this.onOff(e, tx, 'unbooked'));
     this.consumers.listen(SERVICE_EVENT.JOB_CANCELLED, INSTALL_LISTENER.CANCELLED, (e, tx) => this.onOff(e, tx, 'cancelled'));
     this.consumers.listen(SERVICE_EVENT.JOB_DONE, INSTALL_LISTENER.DONE, (e, tx) => this.onDone(e, tx));
+    this.consumers.listen(SERVICE_EVENT.JOB_GROUP_CHANGED, INSTALL_LISTENER.GROUP, (e, tx) => this.onGroupChanged(e, tx));
+  }
+
+  /**
+   * The office gave the job to another technician group before booking (7 Dec 2026): the order takes the group and its
+   * description, without a revision (no amount changes), with a line in its activity; the salesperson is told.
+   */
+  async onGroupChanged(event: OutboxEnvelope, tx: Tx): Promise<void> {
+    const p = event.payload as { salesOrderId?: unknown; jobNo?: unknown; from?: unknown; technicianGroup?: unknown; description?: unknown; byName?: unknown; reason?: unknown };
+    if (typeof p?.salesOrderId !== 'string' || typeof p.technicianGroup !== 'string') return;
+    const order = await tx.salSalesOrder.findFirst({ where: { tenantId: event.tenantId, id: p.salesOrderId }, select: { id: true, docNo: true, agentCode: true, customerName: true, technicianGroup: true } });
+    if (!order || order.technicianGroup === p.technicianGroup) return;
+    const text = typeof p.description === 'string' && p.description ? p.description.slice(0, 200) : null;
+    await tx.salSalesOrder.update({ where: { id: order.id }, data: { technicianGroup: p.technicianGroup, technicianGroupText: text } });
+    const by = typeof p.byName === 'string' ? p.byName : 'the office';
+    const reason = typeof p.reason === 'string' && p.reason ? `: ${p.reason}` : '';
+    await this.log(tx, event, order, 'technician_group_changed', `Technician group ${order.technicianGroup ?? '(none)'} → ${p.technicianGroup}, changed by ${by} on ${String(p.jobNo)}${reason}`);
+    await this.notifications.send(tx, this.ctx(event), {
+      to: [order.agentCode], kind: 'sales.install.group_changed', title: `${order.docNo}: technician group ${p.technicianGroup}`,
+      body: `${order.customerName}: ${by} gave the installation to ${p.technicianGroup}${reason}.`, link: `/sales/orders/${order.id}`, entityType: SAL_ENTITY.ORDER, entityId: order.id,
+    });
   }
 
   async onBooked(event: OutboxEnvelope, tx: Tx): Promise<void> {

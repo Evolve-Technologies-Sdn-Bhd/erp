@@ -8,7 +8,7 @@ import type { Tour } from '@/tours/types'
 
 const JOBS: Tour = {
   id: 'service.jobs',
-  title: 'Service home and jobs',
+  title: 'Scheduling home and jobs',
   summary: 'Where installation jobs come from, what waits to be booked, and every job by stage.',
   module: 'service',
   pages: ['V01', 'V03'],

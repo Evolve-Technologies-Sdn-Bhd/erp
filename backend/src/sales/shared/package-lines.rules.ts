@@ -33,7 +33,8 @@ export interface DeclinedEvent {
 
 /** The events that give their gift with this package: every package, or the ones listed. */
 export function eventsFor(packageCode: string, events: MdGiftEvent[]): MdGiftEvent[] {
-  return events.filter((e) => e.allPackages || e.packageCodes.includes(packageCode));
+  // Events given on the order amount (8 Dec 2026) are not given with a package set.
+  return events.filter((e) => e.giftBy !== 'ORDER_AMOUNT' && (e.allPackages || e.packageCodes.includes(packageCode)));
 }
 
 /** The gifts asked for, from either field, trimmed and in capitals. */

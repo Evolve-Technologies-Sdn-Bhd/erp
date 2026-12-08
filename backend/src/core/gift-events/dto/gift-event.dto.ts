@@ -1,7 +1,10 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PackageLineDto } from '../../packages/dto/package.dto';
 import { PACKAGE_CODE } from '../../packages/packages.rules';
+import { AMOUNT_BASIS, APPLIES_TO, GIFT_BY } from '../gift-events.rules';
+
+const MONEY = /^\d{1,14}(\.\d{1,2})?$/;
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -24,8 +27,36 @@ class GiftEventFieldsDto {
   @Matches(DATE_ONLY, { message: 'Runs until must look like 2026-12-31, or be empty for no end.' })
   runsUntil?: string | null;
 
+  /** The last day an order can still pick it as its fair (7 Dec 2026); empty: until Runs until. */
+  @IsOptional()
+  @Transform(blankToNull)
+  @Matches(DATE_ONLY, { message: 'Valid until must look like 2026-12-31, or be empty.' })
+  validUntil?: string | null;
+
   @IsBoolean()
   allPackages!: boolean;
+
+  /** With each package set (the default), or once when the order reaches minAmount (8 Dec 2026). */
+  @IsOptional()
+  @Transform(upper)
+  @IsIn(GIFT_BY, { message: 'Gives the gift must be With each package set or When the order reaches an amount.' })
+  giftBy?: string;
+
+  /** Fair orders (the default), the other orders, or all orders (8 Dec 2026). */
+  @IsOptional()
+  @Transform(upper)
+  @IsIn(APPLIES_TO, { message: 'For must be Fair orders, Other orders or All orders.' })
+  appliesTo?: string;
+
+  @IsOptional()
+  @Transform(blankToNull)
+  @Matches(MONEY, { message: 'The order amount must be an amount with up to 2 decimals, like 10000.00.' })
+  minAmount?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsIn([...AMOUNT_BASIS, null], { message: 'The amount is before tax or with tax.' })
+  amountBasis?: string | null;
 
   @IsArray()
   @ArrayMaxSize(500)

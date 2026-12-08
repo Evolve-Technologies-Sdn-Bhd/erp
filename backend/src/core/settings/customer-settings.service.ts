@@ -26,6 +26,11 @@ export class SaveCustomerSettingsDto {
   @IsBoolean()
   areaNotBranch!: boolean;
 
+  /** 7 Dec 2026: sent by the page since then; left out, it stays off. */
+  @IsOptional()
+  @IsBoolean()
+  postcodeRequired?: boolean;
+
   @IsOptional()
   @Transform(blankToNull)
   @Type(() => Number)

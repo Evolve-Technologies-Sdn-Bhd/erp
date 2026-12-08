@@ -16,6 +16,8 @@ export const SERVICE_PERMISSIONS = {
   JOB_RECORD: 'service.job.record',
   /** The warehouse: confirm a booked job's stock before its delivery order (V09), and receive returned parts (V10). */
   STOCK_CONFIRM: 'service.stock.confirm',
+  /** Change a job's technician group while it is not booked (7 Dec 2026); the sales order follows. */
+  JOB_CHANGE_GROUP: 'service.job.change_group',
   /** People and slot groups (V05). */
   SETTINGS_MANAGE: 'service.settings.manage',
   /** Key an installer's claim and submit it (F5); installers themselves with the phone app later. */
@@ -28,15 +30,16 @@ const P = SERVICE_PERMISSIONS;
 
 export const SERVICE_PERMISSION_CATALOGUE: ModulePermissions = {
   module: 'service',
-  label: 'Service',
+  label: 'Scheduling',
   viewKey: P.VIEW,
   permissions: [
-    { key: P.VIEW, object: 'Service', action: 'View' },
+    { key: P.VIEW, object: 'Scheduling', action: 'View' },
     { key: P.JOB_EDIT, object: 'Job', action: 'Edit and cancel' },
     { key: P.JOB_BOOK, object: 'Job', action: 'Book and close' },
     { key: P.JOB_RECORD, object: 'Job', action: 'Record the visit' },
+    { key: P.JOB_CHANGE_GROUP, object: 'Job', action: 'Change the technician group' },
     { key: P.STOCK_CONFIRM, object: 'Job', action: 'Confirm stock, receive returned parts' },
-    { key: P.SETTINGS_MANAGE, object: 'Service', action: 'People and slots' },
+    { key: P.SETTINGS_MANAGE, object: 'Scheduling', action: 'People and slots' },
     { key: P.CLAIM_EDIT, object: 'Installer claim', action: 'Key and submit' },
     { key: P.CLAIM_APPROVE, object: 'Installer claim', action: 'Approve and pay' },
   ],

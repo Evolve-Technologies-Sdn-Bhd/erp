@@ -2,7 +2,7 @@
 
 export type JobType = 'INSTALLATION' | 'SERVICE' | 'WARRANTY' | 'REPAIR'
 export type JobStage = 'NOT_BOOKED' | 'BOOKED' | 'ACCEPTED' | 'DONE' | 'CHECKED' | 'CLOSED' | 'CANCELLED'
-export type JobAction = 'edit' | 'cancel' | 'book' | 'unbook' | 'extend' | 'record' | 'close' | 'followUp'
+export type JobAction = 'edit' | 'cancel' | 'book' | 'unbook' | 'extend' | 'record' | 'close' | 'followUp' | 'changeGroup'
 /** Who suits the site (F3 part 4). */
 export type SiteType = 'LANDED' | 'CONDO' | 'COMMERCIAL'
 
@@ -15,6 +15,8 @@ export interface JobTimingView {
   siteTypeLabel: string | null
   /** The job category the sales order picked (a slot group code, phase 5): the board books with it first. */
   categoryCode: string | null
+  /** Who installs (7 Dec 2026): only this technician group's people are booked; null: anyone */
+  technicianGroup?: string | null
   /** Stock not ready 24 hours before the installation (phase 5): what is short. */
   atRisk: boolean
   atRiskNote: string | null
@@ -196,6 +198,11 @@ export interface Person {
   goesToText: string
   /** Claims a fee per job with their own invoice (F5): installers, not technicians. */
   claimsFees: boolean
+  /** Core's technician group (7 Dec 2026): the office books a job only to its group's people */
+  technicianGroup?: string | null
+  /** Their sign-in code on the phone app, and their account's email (7 Dec 2026) */
+  installerCode?: string | null
+  email?: string | null
 }
 
 export interface SlotGroup {
@@ -348,6 +355,8 @@ export interface ServiceSettings {
   jobTypes: { value: JobType; label: string }[]
   siteTypes: { value: SiteType; label: string }[]
   stages: string[]
+  /** Core's active technician groups (7 Dec 2026) */
+  technicianGroups?: string[]
 }
 
 export interface BoardJob extends JobTimingView {

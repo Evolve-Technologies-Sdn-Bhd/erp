@@ -236,6 +236,8 @@ export interface UserDetail {
     failedSignIns: number
     lockedUntil: string | null
     hasPassword: boolean
+    /** On the default password until they pick their own (7 Dec 2026) */
+    onDefaultPassword?: boolean
     openSessions: number
     /** The sign-in emails (set-password and reset links), newest first: the mailbox until real email is connected. Editors only. */
     emails: { id: string; kind: 'sign_in.reset' | 'sign_in.set_password'; to: string; subject: string; body: string; at: string }[]
@@ -313,12 +315,14 @@ export interface RoleComparison {
   text: string
 }
 
-export type UserAction = 'edit' | 'deactivate' | 'activate' | 'send-link' | 'revoke-sessions' | 'reset-two-factor' | 'unlock'
+export type UserAction = 'edit' | 'deactivate' | 'activate' | 'send-link' | 'reset-password' | 'revoke-sessions' | 'reset-two-factor' | 'unlock'
 
 /** A14 · Sign-in settings (CONFIG_SEED_DATA.md → Sign-in settings). */
 export interface SignInSettings {
   passwordMinLength: number
   refuseCommonPasswords: boolean
+  /** An upper case letter, a lower case letter and a digit (7 Dec 2026) */
+  passwordMixedCase: boolean
   passwordMaxAgeDays: number | null
   lockoutAttempts: number
   lockoutMinutes: number
@@ -335,6 +339,8 @@ export interface SignInSettings {
 
 export interface SignInSettingsView {
   settings: SignInSettings
+  /** Whether a default password is set (7 Dec 2026); the password itself never comes back */
+  defaultPasswordSet: boolean
   version: number
   tenantName: string
   roles: { code: string; name: string }[]

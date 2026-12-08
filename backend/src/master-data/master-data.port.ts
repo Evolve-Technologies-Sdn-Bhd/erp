@@ -117,10 +117,21 @@ export interface MdGiftEvent {
   name: string;
   runsFrom: string;
   runsUntil: string | null;
+  /** The last day an order can still pick it as its fair (7 Dec 2026); null: until runsUntil. */
+  validUntil: string | null;
   /** True: every package; false: only those in packageCodes. */
   allPackages: boolean;
   packageCodes: string[];
   gifts: { itemCode: string; qty: string; uomCode: string }[];
+  /**
+   * How it gives (8 Dec 2026): PACKAGE, its gifts per set of the packages it is for; ORDER_AMOUNT, once, when the
+   * order (or its packages, when not all) reaches minAmount, before tax or with tax.
+   */
+  giftBy: 'PACKAGE' | 'ORDER_AMOUNT';
+  minAmount: string | null;
+  amountBasis: 'BEFORE_TAX' | 'WITH_TAX' | null;
+  /** Which orders (8 Dec 2026): FAIR orders, the OTHER orders, or ALL. */
+  appliesTo: 'FAIR' | 'OTHER' | 'ALL';
 }
 
 export interface MdPackage {
@@ -160,6 +171,9 @@ export interface MdCustomer {
   phone: string | null;
   category: string | null;
   area: string | null;
+  /** The address's postcode and state (7 Dec 2026). */
+  postcode: string | null;
+  state: string | null;
   branchCode: string;
   defaultAgentCode: string | null;
   creditTermDays: number;
@@ -237,6 +251,14 @@ export interface MasterDataPort {
   listAreas(tenantId: string): Promise<string[]>;
   /** Customer Settings (C18) "Customers by area" is on: every customer needs an area, also one a salesperson adds (4 Dec 2026). */
   customerAreaRequired(tenantId: string): Promise<boolean>;
+  /**
+   * A postcode's state, area and place names from Core's postcode list (7 Dec 2026); null when the list does not have
+   * it. `postcodeRequired`: Customer Settings ask every new customer for one.
+   */
+  findPostcode(tenantId: string, postcode: string): Promise<{ postcode: string; state: string; area: string; locations: string[] } | null>;
+  customerPostcodeRequired(tenantId: string): Promise<boolean>;
+  /** Core's technician groups (7 Dec 2026), inactive ones too: an order or a person may still have one. */
+  listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; isActive: boolean }[]>;
   /** Every area with its short code (3 Dec 2026), inactive ones too: a customer may still have one. */
   listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]>;
   /** The active salesman groups (Core's reference list), by name (3 Dec 2026). */
@@ -274,6 +296,8 @@ export interface MasterDataPort {
   /** Packages that can be sold on a date (YYYY-MM-DD), by code. */
   listRunningPackages(tenantId: string, onDate: string): Promise<MdPackage[]>;
   /** Gift events running on that date (7 Dec 2026), with their gifts and packages. */
+  /** The fairs an order dated onDate can pick (7 Dec 2026): gift events from their first day to their valid date (else their last day). */
+  listOpenFairs(tenantId: string, onDate: string): Promise<MdGiftEvent[]>;
   listRunningGiftEvents(tenantId: string, onDate: string): Promise<MdGiftEvent[]>;
 }
 

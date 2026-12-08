@@ -1,3 +1,4 @@
+import { OwnPerson } from '../settings/own-person.service';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, SvcJob, SvcJobItem, SvcJobStage } from '@prisma/client';
 import { JobStockService } from '../stock/job-stock.service';
@@ -57,6 +58,8 @@ export class JobsQuery {
     private readonly jobStock: JobStockService,
     private readonly warranties: WarrantyService,
     @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
+    /** The installer signed in with their own account sees only their own jobs (7 Dec 2026). */
+    readonly own: OwnPerson,
   ) {}
 
   async load(tenantId: string, id: string): Promise<JobWithItems> {
@@ -74,8 +77,10 @@ export class JobsQuery {
   async list(ctx: RequestContext, query: JobListQueryDto) {
     const q = query.q?.trim();
     const now = this.now();
+    const own = await this.own.of(ctx);
     const base: Prisma.SvcJobWhereInput = {
       tenantId: ctx.tenantId,
+      ...(own && { personId: own.id }),
       ...(query.type && { jobType: query.type as JobType }),
       ...(query.branch && { branchCode: query.branch }),
       AND: [
@@ -101,6 +106,7 @@ export class JobsQuery {
   /** V04 · Job. */
   async detail(ctx: RequestContext, id: string) {
     const job = await this.load(ctx.tenantId, id);
+    await this.own.check(ctx, job.personId, 'Job');
     const booked = job.jobDate && job.slotStart !== null && job.slotEnd !== null && job.personId;
     const [activity, customer, photos, followUp, sameDay] = await Promise.all([
       this.activity.listFor(ctx.tenantId, SVC_ENTITY.JOB, job.id),
@@ -213,7 +219,7 @@ export class JobsQuery {
         : null,
       allowedActions: allowedJobActions(
         job.stage as JobStage,
-        { edit: this.permissions.has(ctx.user.roles, P.JOB_EDIT), book: this.permissions.has(ctx.user.roles, P.JOB_BOOK), record: this.permissions.has(ctx.user.roles, P.JOB_RECORD) },
+        { edit: this.permissions.has(ctx.user.roles, P.JOB_EDIT), book: this.permissions.has(ctx.user.roles, P.JOB_BOOK), record: this.permissions.has(ctx.user.roles, P.JOB_RECORD), changeGroup: this.permissions.has(ctx.user.roles, P.JOB_CHANGE_GROUP) },
         { partial: job.result === 'PARTIAL', hasFollowUp: Boolean(followUp) },
       ),
     };

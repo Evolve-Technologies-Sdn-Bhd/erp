@@ -14,6 +14,7 @@ import { IndicatorRegistry } from './indicators/indicator.registry';
 import { NotificationsController } from './notifications/notifications.controller';
 import { NotificationsService } from './notifications/notifications.service';
 import { NumberingService } from './numbering/numbering.service';
+import { StaffAccounts } from './onboarding/staff-accounts.registry';
 import { CustomerOnboarding } from './onboarding/customer-onboarding.registry';
 import { OutboxConsumers } from './outbox/outbox.consumers';
 import { OutboxDispatcher } from './outbox/outbox.dispatcher';
@@ -56,6 +57,7 @@ import { MailSenderService } from './mail/mail-sender.service';
     MailKindsRegistry,
     MailSenderService,
     CustomerOnboarding,
+    StaffAccounts,
     IndicatorRegistry,
     DashboardBoardsService,
     TutorialService,
@@ -76,6 +78,7 @@ import { MailSenderService } from './mail/mail-sender.service';
     MailKindsRegistry,
     MailSenderService,
     CustomerOnboarding,
+    StaffAccounts,
     IndicatorRegistry,
     DashboardBoardsService,
     NotificationsService,

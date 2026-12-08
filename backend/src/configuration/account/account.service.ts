@@ -75,9 +75,11 @@ export class AccountService {
     if (current === next) throw ValidationFailedError.field('newPassword', 'Pick a password different from the current one.');
     const problem = passwordProblem(next, settings, user);
     if (problem) throw ValidationFailedError.field('newPassword', problem);
+    const defaultHash = await this.settings.defaultPasswordHash(ctx.tenantId);
+    if (defaultHash && (await this.credentials.verifyPassword(defaultHash, next))) throw ValidationFailedError.field('newPassword', 'Pick a password of your own, not the default one.');
     const hash = await this.credentials.hashPassword(next);
     await this.prisma.$transaction(async (tx) => {
-      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, passwordChangedAt: new Date() } });
+      await tx.sysUser.update({ where: { id: user.id }, data: { passwordHash: hash, passwordChangedAt: new Date(), mustChangePassword: false } });
       const ended = await this.credentials.endSessions(tx, user.id, 'PASSWORD_CHANGED', ctx.sessionId);
       await this.security.log(tx, ctx.tenantId, {
         kind: SECURITY_EVENT.PASSWORD_CHANGED,

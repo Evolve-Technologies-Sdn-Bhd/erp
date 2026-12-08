@@ -10,7 +10,7 @@ import {
   type CustomerSettings,
 } from './customer-settings.rules';
 
-const fieldSales: CustomerSettings = { namesInCapitals: true, malaysianPhones: true, simpleCredit: true, areaNotBranch: true, newCreditTermDays: 7, newCreditLimit: '10000.00' };
+const fieldSales: CustomerSettings = { namesInCapitals: true, malaysianPhones: true, simpleCredit: true, areaNotBranch: true, postcodeRequired: true, newCreditTermDays: 7, newCreditLimit: '10000.00' };
 const input = { name: 'Chong Chee Han', phone: '011-2345 6789', branchCode: 'HQ', priceListCode: '', overdueLimit: '500.00', creditScope: 'BRANCH', defaultAgentCode: 'AGENT2' };
 const ctx = { before: null, agentCode: 'AGENT2', agentBranch: 'KDM', ownBranch: 'HQ', companyPriceList: 'STD' };
 

@@ -19,6 +19,7 @@ const errors = ref<Record<string, string>>({})
 const form = reactive<SignInSettings>({
   passwordMinLength: 10,
   refuseCommonPasswords: true,
+  passwordMixedCase: false,
   passwordMaxAgeDays: null,
   lockoutAttempts: 5,
   lockoutMinutes: 15,
@@ -31,14 +32,19 @@ const form = reactive<SignInSettings>({
   twoFactorRoles: [],
   emailSetPasswordLink: true,
 })
+/** The default password (7 Dec 2026): a new one typed here, or turned off. Never shown back. */
+const defaultPassword = ref('')
+const defaultOff = ref(false)
 const saved = ref('')
-const snapshot = () => JSON.stringify(form)
+const snapshot = () => JSON.stringify({ form, defaultPassword: defaultPassword.value, defaultOff: defaultOff.value })
 const dirty = computed(() => snapshot() !== saved.value)
 const editable = computed(() => Boolean(view.value?.allowedActions.includes('edit')))
 
 function show(v: SignInSettingsView) {
   view.value = v
   Object.assign(form, { ...v.settings, twoFactorRoles: [...v.settings.twoFactorRoles] })
+  defaultPassword.value = ''
+  defaultOff.value = false
   saved.value = snapshot()
   errors.value = {}
 }
@@ -80,7 +86,8 @@ async function save() {
     // The access token's 15 minutes are not on the form (SDD 10.2): everything else is sent.
     const changes: Partial<SignInSettings> = { ...form, twoFactorRoles: [...form.twoFactorRoles] }
     delete changes.accessMinutes
-    show(await configSettingsApi.saveSignIn({ ...changes, version: view.value!.version }))
+    const defaults = defaultOff.value ? { defaultPassword: null } : defaultPassword.value ? { defaultPassword: defaultPassword.value } : {}
+    show(await configSettingsApi.saveSignIn({ ...changes, ...defaults, version: view.value!.version }))
     toast.add({ severity: 'success', summary: 'Sign-in settings saved', detail: 'They apply from the next sign-in or request.', life: 4000 })
   } catch (error) {
     if (error instanceof ApiError) errors.value = error.fieldErrors
@@ -119,11 +126,39 @@ async function save() {
             <option :value="false">Allowed</option>
           </select>
         </FormField>
+        <FormField label="Upper case, lower case and a digit" for="passwordMixedCase">
+          <select id="passwordMixedCase" v-model="form.passwordMixedCase" class="erp-input" :disabled="!editable">
+            <option :value="true">Required</option>
+            <option :value="false">Not required</option>
+          </select>
+        </FormField>
         <FormField label="Ask to change regularly" for="passwordMaxAgeDays" :error="errors.passwordMaxAgeDays">
           <select id="passwordMaxAgeDays" v-model="form.passwordMaxAgeDays" class="erp-input" :disabled="!editable">
             <option v-for="d in view.passwordAgeChoices" :key="String(d)" :value="d">{{ ageLabel(d) }}</option>
           </select>
         </FormField>
+      </div>
+    </section>
+
+    <!-- Default password (7 Dec 2026) -->
+    <section class="erp-card flex flex-col gap-3.5 px-[18px] py-4">
+      <h2 class="m-0 text-[15px] font-bold">Default password</h2>
+      <p class="m-0 text-[13px] text-erp-muted">
+        With a default password, new users start on it and an administrator can put a user back on it. They sign in once with it and must then pick a
+        password of their own. The default itself does not follow the rules above. Without one, new users get a set-password link.
+      </p>
+      <p class="m-0 text-[13px]">
+        <span class="font-semibold">{{ view.defaultPasswordSet ? 'A default password is set.' : 'No default password.' }}</span>
+        It is never shown again after saving.
+      </p>
+      <div class="grid grid-cols-3 gap-x-[18px] gap-y-3.5 max-md:grid-cols-1">
+        <FormField :label="view.defaultPasswordSet ? 'New default password' : 'Default password'" for="defaultPassword" :error="errors.defaultPassword">
+          <input id="defaultPassword" v-model="defaultPassword" type="text" class="erp-input" autocomplete="off" maxlength="200" :disabled="!editable || defaultOff" placeholder="Leave empty to keep it" />
+        </FormField>
+        <label v-if="view.defaultPasswordSet" class="flex items-center gap-2 self-end pb-2 text-[13px]">
+          <input v-model="defaultOff" type="checkbox" :disabled="!editable" />
+          Turn the default password off
+        </label>
       </div>
     </section>
 

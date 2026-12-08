@@ -35,7 +35,7 @@ const runs = (e: GiftEventListItem) => `${formatDate(e.runsFrom)} – ${e.runsUn
 
 <template>
   <section class="flex min-w-0 flex-col gap-3.5">
-    <PageHeader title="Gift Events" subtitle="Extra free gifts for an offer period, given on top of the package's own gift on every order dated inside it." />
+    <PageHeader title="Gift Events" subtitle="Extra free gifts for an offer period: with each package set, or once when the order reaches an amount; on Fair orders, the others, or all." />
     <StatusTabs :tabs="TABS" :counts="list.data.value?.statusCounts" :active="list.params.value.status" @select="list.setStatus" />
     <div class="flex items-center justify-between gap-3">
       <RouterLink v-if="can('core.price_list.edit')" to="/core/gift-events/new" class="erp-btn erp-btn-add"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add new gift event</RouterLink>
@@ -49,6 +49,10 @@ const runs = (e: GiftEventListItem) => `${formatDate(e.runsFrom)} – ${e.runsUn
         </Column>
         <Column header="Name" field="name" />
         <Column header="Gifts" field="giftsText" />
+        <Column header="Gives">
+          <template #body="{ data }: { data: GiftEventListItem }">{{ data.amountText ?? 'Each package set' }}</template>
+        </Column>
+        <Column header="For" field="appliesToLabel" />
         <Column header="Packages" field="packagesText" />
         <Column header="Runs">
           <template #body="{ data }: { data: GiftEventListItem }"><span class="whitespace-nowrap">{{ runs(data) }}</span></template>

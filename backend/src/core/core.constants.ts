@@ -9,6 +9,8 @@ export const CORE_ENTITY = {
   GIFT_EVENT: 'MDM_GIFT_EVENT',
   TAX_CODE: 'MDM_TAX_CODE',
   WAREHOUSE: 'MDM_WAREHOUSE',
+  /** Postcodes (7 Dec 2026): one activity line per change or load, on the company. */
+  POSTCODES: 'MDM_POSTCODES',
   /** An item group, customer category, area or credit term (C12). */
   REFERENCE: 'MDM_REFERENCE',
 } as const;

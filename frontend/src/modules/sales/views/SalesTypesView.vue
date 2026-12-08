@@ -30,14 +30,14 @@ const COLOR_NAMES: Record<SalesTypeColor, string> = {
 
 const open = ref(false)
 const editing = ref<SalesTypeRow | null>(null)
-const form = reactive({ name: '', code: '', color: 'blue' as SalesTypeColor, isActive: true })
+const form = reactive({ name: '', code: '', color: 'blue' as SalesTypeColor, isActive: true, asksFair: false })
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 
 function edit(t: SalesTypeRow | null) {
   editing.value = t
   errors.value = {}
-  Object.assign(form, { name: t?.name ?? '', code: t?.code ?? '', color: (t?.color as SalesTypeColor) ?? 'blue', isActive: t?.isActive ?? true })
+  Object.assign(form, { name: t?.name ?? '', code: t?.code ?? '', color: (t?.color as SalesTypeColor) ?? 'blue', isActive: t?.isActive ?? true, asksFair: t?.asksFair ?? false })
   open.value = true
 }
 
@@ -46,8 +46,8 @@ async function save() {
   errors.value = {}
   try {
     data.value = editing.value
-      ? await salesTypesApi.update(editing.value.id, { name: form.name.trim(), color: form.color, isActive: form.isActive, version: editing.value.version })
-      : await salesTypesApi.create({ name: form.name.trim(), code: form.code.trim() || undefined, color: form.color })
+      ? await salesTypesApi.update(editing.value.id, { name: form.name.trim(), color: form.color, isActive: form.isActive, asksFair: form.asksFair, version: editing.value.version })
+      : await salesTypesApi.create({ name: form.name.trim(), code: form.code.trim() || undefined, color: form.color, asksFair: form.asksFair })
     toast.add({ severity: 'success', summary: editing.value ? 'Sales type saved' : `Sales type ${form.name.trim()} added`, life: 3000 })
     open.value = false
   } catch (error) {
@@ -87,7 +87,7 @@ function remove() {
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <table class="erp-table">
         <thead>
-          <tr><th>Sales type</th><th>Code</th><th class="num">Orders</th><th>Status</th></tr>
+          <tr><th>Sales type</th><th>Code</th><th>Fair</th><th class="num">Orders</th><th>Status</th></tr>
         </thead>
         <tbody>
           <tr v-for="t in data.items" :key="t.id">
@@ -98,10 +98,11 @@ function remove() {
               <span v-else class="erp-type-chip" :data-color="t.color">{{ t.name }}</span>
             </td>
             <td class="font-mono text-xs text-erp-muted">{{ t.code }}</td>
+            <td class="text-xs">{{ t.asksFair ? 'Picks the fair' : '' }}</td>
             <td class="num">{{ t.orders }}</td>
             <td><StatusChip :status="t.isActive ? 'ACTIVE' : 'INACTIVE'" :label="t.isActive ? 'Active' : 'Inactive'" :group="t.isActive ? 'done' : 'draft'" /></td>
           </tr>
-          <tr v-if="!data.items.length"><td colspan="4" class="text-erp-muted">No sales types yet. Orders are released without one until you add the first.</td></tr>
+          <tr v-if="!data.items.length"><td colspan="5" class="text-erp-muted">No sales types yet. Orders are released without one until you add the first.</td></tr>
         </tbody>
       </table>
       <p class="m-0 text-xs text-erp-muted">A type in use cannot be deleted: make it inactive, and new orders can no longer pick it.</p>
@@ -143,6 +144,12 @@ function remove() {
         </div>
         <span v-if="errors.color" class="text-note-error-text" role="alert">{{ errors.color }}</span>
       </div>
+      <span class="inline-flex items-center gap-2 text-[13px] font-medium">
+        <SwitchToggle v-model="form.asksFair" label="Picks the fair" />{{ form.asksFair ? 'Orders of this type pick the fair they were sold at' : 'No fair asked' }}
+      </span>
+      <p v-if="form.asksFair" class="-mt-2 m-0 text-xs text-erp-muted">
+        The fairs are the gift events (Core › Gift Events) open on the order's date, until their Valid until. Once any type picks the fair, gift event gifts go only to orders of such a type.
+      </p>
       <span v-if="editing" class="inline-flex items-center gap-2 text-[13px] font-medium">
         <SwitchToggle v-model="form.isActive" label="Active" />{{ form.isActive ? 'Active' : 'Inactive: new orders can no longer pick it' }}
       </span>

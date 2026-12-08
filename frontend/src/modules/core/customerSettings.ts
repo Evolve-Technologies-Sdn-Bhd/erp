@@ -12,6 +12,7 @@ export const customerSettings = reactive<CustomerSettings>({
   malaysianPhones: false,
   simpleCredit: false,
   areaNotBranch: false,
+  postcodeRequired: false,
   newCreditTermDays: null,
   newCreditLimit: null,
 })
@@ -27,6 +28,7 @@ export function loadCustomerSettings(force = false): Promise<void> {
         malaysianPhones: s.malaysianPhones,
         simpleCredit: s.simpleCredit,
         areaNotBranch: s.areaNotBranch,
+        postcodeRequired: s.postcodeRequired === true,
         newCreditTermDays: s.newCreditTermDays,
         newCreditLimit: s.newCreditLimit,
       })

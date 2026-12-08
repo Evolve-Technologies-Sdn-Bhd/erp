@@ -172,6 +172,7 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
       'POST /auth/forgot',
       'POST /auth/link',
       'POST /auth/reset',
+      'POST /auth/change-password',
     ];
     /** Signed in, no permission: who you are, the launcher, your guided tours, your alerts, attachments (checked against their document), branch switch, My account. */
     const SIGNED_IN_ONLY = [

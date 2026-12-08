@@ -65,7 +65,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
   },
   service: {
     key: 'service',
-    label: 'Service',
+    label: 'Scheduling',
     home: '/service',
     menu: SERVICE_MENU,
   },

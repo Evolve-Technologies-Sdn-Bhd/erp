@@ -130,6 +130,33 @@ async function save() {
   }
 }
 
+// ── Technician group (7 Dec 2026): changed only while the job is not booked ─────
+const groupOpen = ref(false)
+const groupChoices = ref<string[]>([])
+const groupForm = reactive({ group: '', reason: '' })
+const groupError = ref('')
+async function openGroup() {
+  groupForm.group = job.value?.technicianGroup ?? ''
+  groupForm.reason = ''
+  groupError.value = ''
+  groupOpen.value = true
+  if (!groupChoices.value.length) groupChoices.value = (await serviceApi.settings()).technicianGroups ?? []
+}
+async function saveGroup() {
+  groupError.value = groupForm.group ? '' : 'Pick the technician group.'
+  if (groupError.value) return
+  saving.value = true
+  try {
+    show(await serviceJobsApi.changeGroup(job.value!.id, { version: job.value!.version, technicianGroup: groupForm.group, reason: groupForm.reason.trim() || undefined }))
+    groupOpen.value = false
+    toast.add({ severity: 'success', summary: `${job.value!.docNo}: technician group ${groupForm.group}`, detail: 'The sales order follows, and the salesperson is told.', life: 4000 })
+  } catch (error) {
+    if (error instanceof ApiError) groupError.value = Object.values(error.fieldErrors)[0] ?? error.message
+  } finally {
+    saving.value = false
+  }
+}
+
 // ── Cancel ───────────────────────────────────────────────────────────────────
 const cancelOpen = ref(false)
 const cancelReason = ref('')
@@ -451,6 +478,12 @@ const asksFor = computed(() => {
             </select>
             <div v-else class="erp-input-ro">{{ SITE_TYPE_OPTIONS.find((s) => s.value === form.siteType)?.label ?? 'Not set' }}</div>
           </FormField>
+          <FormField v-if="job?.technicianGroup || job?.allowedActions.includes('changeGroup')" label="Technician group" for="job-group">
+            <div id="job-group" class="erp-input-ro flex items-center justify-between gap-2">
+              <span>{{ job?.technicianGroup ?? 'Anyone' }}</span>
+              <button v-if="job?.allowedActions.includes('changeGroup')" type="button" class="erp-link cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-erp-link" @click="openGroup">Change</button>
+            </div>
+          </FormField>
           <FormField label="Customer asks for" :error="errors.preferredDate" for="job-date">
             <DatePicker
               v-if="editable"
@@ -559,7 +592,7 @@ const asksFor = computed(() => {
               <div v-if="job.warranty.unit.serialNo" class="flex justify-between gap-3"><span class="text-erp-muted">Serial number</span><span>{{ job.warranty.unit.serialNo }}</span></div>
               <div class="flex justify-between gap-3"><span class="text-erp-muted">Installed on</span><RouterLink :to="`/service/jobs/${job.warranty.unit.jobId}`" class="erp-link font-semibold">{{ job.warranty.unit.jobNo }}</RouterLink></div>
             </template>
-            <p v-else class="m-0 text-xs text-erp-muted">Not linked to a registered unit. Start claims from Service › Warranties to see what is covered.</p>
+            <p v-else class="m-0 text-xs text-erp-muted">Not linked to a registered unit. Start claims from Scheduling › Warranties to see what is covered.</p>
             <div class="flex justify-between gap-3"><span class="text-erp-muted">Decision</span><span class="text-right font-semibold">{{ job.warranty.assessmentLabel ?? 'Not decided yet' }}</span></div>
             <p v-if="job.warranty.note" class="m-0 text-xs text-erp-muted">“{{ job.warranty.note }}” · {{ job.warranty.by }}</p>
             <div v-if="job.warranty.exchange" class="flex justify-between gap-3"><span class="text-erp-muted">One-to-one exchange</span><span class="text-right font-semibold">{{ job.doneAt ? 'Exchanged' : 'A new unit goes out' }}</span></div>
@@ -614,6 +647,25 @@ const asksFor = computed(() => {
       <template #footer>
         <button type="button" class="erp-btn erp-btn-secondary" @click="cancelOpen = false">Keep the job</button>
         <button type="button" class="erp-btn erp-btn-delete" :disabled="saving" @click="cancelJob">Cancel job</button>
+      </template>
+    </Dialog>
+
+    <Dialog v-model:visible="groupOpen" modal :draggable="false" class="erp-dialog" :style="{ width: '460px' }" :header="`Technician group · ${job?.docNo}`">
+      <div class="flex flex-col gap-3">
+        <p class="m-0 text-[13px]">Only this group's people can be booked for the job. The sales order takes the new group, and the salesperson is told.</p>
+        <FormField label="Technician group" for="job-group-pick" :error="groupError">
+          <select id="job-group-pick" v-model="groupForm.group" class="erp-input">
+            <option value="" disabled>Pick the group</option>
+            <option v-for="g in groupChoices" :key="g" :value="g">{{ g }}</option>
+          </select>
+        </FormField>
+        <FormField label="Why (optional)" for="job-group-reason">
+          <textarea id="job-group-reason" v-model="groupForm.reason" rows="2" class="erp-input h-auto py-2" maxlength="300" />
+        </FormField>
+      </div>
+      <template #footer>
+        <button type="button" class="erp-btn erp-btn-secondary" @click="groupOpen = false">Cancel</button>
+        <button type="button" class="erp-btn erp-btn-primary" :disabled="saving" @click="saveGroup">Change group</button>
       </template>
     </Dialog>
 

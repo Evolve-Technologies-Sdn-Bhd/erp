@@ -129,9 +129,11 @@ export interface BookingCheck {
   jobType: JobType;
   /** The job's site type, or null while the office has not set it. */
   siteType: string | null;
+  /** The order's technician group (7 Dec 2026); null: anyone. */
+  technicianGroup?: string | null;
   date: string;
   today: string;
-  person: { name: string; role: string; isActive: boolean; jobTypes: string; siteTypes: string };
+  person: { name: string; role: string; isActive: boolean; jobTypes: string; siteTypes: string; technicianGroup?: string | null };
   group: SlotGroupDef & { name: string; jobTypes: string; siteTypes: string; isActive: boolean };
   start: number;
   /** The person's other jobs that day (not cancelled), the job being moved left out. `end` is their busyEnd. */
@@ -144,6 +146,8 @@ export function bookingRefusal(b: BookingCheck): string | null {
   if (!b.person.isActive) return `${b.person.name} is no longer active in Service.`;
   if (!canTake(b.person.jobTypes, b.jobType)) return `${b.person.name} does not take ${b.jobType.toLowerCase()} jobs.`;
   if (!goesTo(b.person.siteTypes, b.siteType)) return `${b.person.name} does not go to ${SITE_TYPE_LABEL[b.siteType as SiteType]?.toLowerCase() ?? b.siteType} sites.`;
+  const groupRefusal = technicianGroupRefusal(b.jobNo, b.technicianGroup ?? null, b.person.name, b.person.technicianGroup ?? null);
+  if (groupRefusal) return groupRefusal;
   if (!b.group.isActive) return `The ${b.group.name} slot group is not in use.`;
   if (!b.group.jobTypes.split(',').includes(b.jobType)) return `The ${b.group.name} slot group is not for ${b.jobType.toLowerCase()} jobs.`;
   if (b.siteType && !listOf(b.group.siteTypes).includes(b.siteType)) return groupSiteRefusal(b.group.name, b.siteType);
@@ -152,6 +156,15 @@ export function bookingRefusal(b: BookingCheck): string | null {
   const clash = b.taken.find((t) => overlaps(t, slot));
   if (clash) return `${b.person.name} already has ${clash.docNo} at ${slotLabel(clash.start, clash.end)} that day.`;
   return null;
+}
+
+/**
+ * Technician groups (7 Dec 2026): a job of a group is booked only to that group's people. Change the job's group first
+ * (allowed while it is not booked) to give it to someone of another group.
+ */
+export function technicianGroupRefusal(jobNo: string, jobGroup: string | null, personName: string, personGroup: string | null): string | null {
+  if (!jobGroup || jobGroup === personGroup) return null;
+  return `${jobNo} is for the ${jobGroup} group and ${personName} is ${personGroup ? `in ${personGroup}` : 'in no technician group'}. Change the job's technician group first.`;
 }
 
 /** "The Hacking / ceiling slot group is not for landed house sites." */

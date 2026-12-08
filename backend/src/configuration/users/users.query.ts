@@ -1,3 +1,4 @@
+import { DEFAULT_PASSWORD_KEY } from '../settings/sign-in.rules';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
@@ -41,9 +42,10 @@ export type UserRow = Prisma.SysUserGetPayload<{ include: typeof USER_INCLUDE }>
 const isoDay = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 /** What an editor may do on A07: save, (de)activate and the Sign-in card's buttons that make sense now. */
-function signInActions(user: UserRow, now: Date): string[] {
+function signInActions(user: UserRow, now: Date, hasDefaultPassword: boolean): string[] {
   if (!user.isActive) return ['edit', 'activate']; // deactivating already ended their sessions
   const actions = ['edit', 'deactivate', 'send-link', 'revoke-sessions'];
+  if (hasDefaultPassword) actions.push('reset-password'); // back on the default password (7 Dec 2026)
   if (user.twoFactorEnabledAt || user.twoFactorSecret) actions.push('reset-two-factor');
   if (userStatus(true, user.lockedUntil, now) === 'locked' || user.failedSignIns > 0) actions.push('unlock');
   return actions;
@@ -244,12 +246,20 @@ export class UsersQuery {
         failedSignIns: user.failedSignIns,
         lockedUntil: user.lockedUntil?.toISOString() ?? null,
         hasPassword: !!user.passwordHash,
+        /** On the default password until they pick their own (7 Dec 2026). */
+        onDefaultPassword: user.mustChangePassword,
         openSessions: sessions,
         emails: emails.map((e) => ({ id: e.id, kind: e.templateKey, to: e.toAddress, subject: e.subject, body: e.body, at: e.createdAt.toISOString() })),
       },
       activity,
-      allowedActions: canEdit ? signInActions(user, now) : [],
+      allowedActions: canEdit ? signInActions(user, now, await this.hasDefaultPassword(user.tenantId)) : [],
       refusals: { deactivate: refusal },
     };
+  }
+
+  /** Whether the company keeps a default password (7 Dec 2026), for the Reset to default password button. */
+  private async hasDefaultPassword(tenantId: string): Promise<boolean> {
+    const row = await this.prisma.sysSetting.findUnique({ where: { tenantId_key: { tenantId, key: DEFAULT_PASSWORD_KEY } }, select: { value: true } });
+    return typeof row?.value === 'string' && row.value.length > 0;
   }
 }

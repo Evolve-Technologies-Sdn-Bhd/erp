@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { MailSenderService } from '../../platform/mail/mail-sender.service';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
@@ -12,6 +12,7 @@ import { dec, toMoney, toPrice, toQty } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { spreadPrice } from '../../master-data/package-price.rules';
 import { eventsFor } from '../shared/package-lines.rules';
+import { fairLabel } from '../shared/fair.rules';
 import { SALES_PERMISSIONS as P } from '../sales.permissions';
 import { SAL_ROLE } from '../shared/sales.constants';
 import { VouchersService } from '../vouchers/vouchers.service';
@@ -110,7 +111,7 @@ export class SalesLookupsController {
     const rows = await this.masterData.searchCustomers(ctx.tenantId, { q: query.q, activeOnly: true, limit: 20 });
     return {
       items: rows.filter((c) => !c.isCash).map((c) => ({
-        code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress,
+        code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
         creditTermDays: c.creditTermDays, priceListCode: c.priceListCode, creditLimit: c.creditLimit, defaultAgentCode: c.defaultAgentCode,
       })),
     };
@@ -184,7 +185,9 @@ export class SalesLookupsController {
   @Get('packages')
   async packages(@CurrentContext() ctx: RequestContext, @Query() query: PackageQuery) {
     const date = query.date ?? this.clock.today();
-    const [packages, events] = await Promise.all([this.masterData.listRunningPackages(ctx.tenantId, date), this.masterData.listRunningGiftEvents(ctx.tenantId, date)]);
+    const [packages, running, fairs] = await Promise.all([this.masterData.listRunningPackages(ctx.tenantId, date), this.masterData.listRunningGiftEvents(ctx.tenantId, date), this.masterData.listOpenFairs(ctx.tenantId, date)]);
+    // Events given with each package set (8 Dec 2026): running ones, and fairs still open for orders until their valid date.
+    const events = [...running.filter((e) => e.giftBy === 'PACKAGE'), ...fairs.filter((f) => !running.some((e) => e.code === f.code))];
     const codes = [...new Set([...packages.flatMap((p) => [...p.items, ...p.gifts].map((l) => l.itemCode)), ...events.flatMap((e) => e.gifts.map((g) => g.itemCode))])];
     const [items, taxes, prices] = await Promise.all([
       codes.length ? this.masterData.findItems(ctx.tenantId, codes) : Promise.resolve([]),
@@ -194,8 +197,13 @@ export class SalesLookupsController {
       }))),
     ]);
     const name = (code: string) => items.find((i) => i.code === code)?.name ?? code;
+    // Which orders each event is for (8 Dec 2026): with a Fair sales type, a Fair event gives only on a Fair order sold
+    // at it; an event for other orders only on the others; one for all orders on every order. Without one, every order.
+    const fairTypes = (await this.prisma.salSalesType.count({ where: { tenantId: ctx.tenantId, asksFair: true } })) > 0;
     return {
       date,
+      fairTypes,
+      eventsFairOnly: fairTypes,
       items: packages.map((p) => {
         const rows = prices.find((x) => x.priceListCode === p.priceListCode)?.rows ?? [];
         const spread = spreadPrice(dec(p.packagePrice), p.items.map((i) => {
@@ -217,7 +225,7 @@ export class SalesLookupsController {
           gifts: p.gifts.map((g) => ({ itemCode: g.itemCode, itemName: name(g.itemCode), qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
           /** Gift events running on the date that give their gifts with this package too (7 Dec 2026). */
           events: eventsFor(p.code, events).map((e) => ({
-            code: e.code, name: e.name, runsUntil: e.runsUntil,
+            code: e.code, name: e.name, runsUntil: e.runsUntil, appliesTo: e.appliesTo, isFair: e.appliesTo === 'FAIR',
             gifts: e.gifts.map((g) => ({ itemCode: g.itemCode, itemName: name(g.itemCode), qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
           })),
           problem: spread.missing.length ? `No list price on ${p.priceListCode} for ${spread.missing.join(', ')}` : null,
@@ -259,6 +267,16 @@ export class SalesLookupsController {
     return { items, customerRequired };
   }
 
+  /**
+   * A postcode's state, area and place names from Core's postcode list (7 Dec 2026), for a new customer's address and
+   * an order's delivery address; { found: false } when the list does not have it. `required`: new customers need one.
+   */
+  @Get('postcode/:postcode')
+  async postcode(@CurrentContext() ctx: RequestContext, @Param('postcode') postcode: string) {
+    const [found, required] = await Promise.all([this.masterData.findPostcode(ctx.tenantId, postcode), this.masterData.customerPostcodeRequired(ctx.tenantId)]);
+    return found ? { found: true, required, ...found } : { found: false, required };
+  }
+
   /** Who an email of a template and branch would come from (3 Dec 2026), to say it before sending. */
   @Get('email-sender')
   async emailSender(@CurrentContext() ctx: RequestContext, @Query() query: EmailSenderQuery) {
@@ -276,7 +294,53 @@ export class SalesLookupsController {
   @Get('sales-types')
   async salesTypes(@CurrentContext() ctx: RequestContext) {
     const rows = await this.prisma.salSalesType.findMany({ where: { tenantId: ctx.tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
-    return { items: rows.map((t) => ({ code: t.code, name: t.name, color: t.color })) };
+    return { items: rows.map((t) => ({ code: t.code, name: t.name, color: t.color, asksFair: t.asksFair })) };
+  }
+
+  /** Core's active technician groups (7 Dec 2026), for an installation order's "who installs". Empty: none asked. */
+  @Get('technician-groups')
+  async technicianGroups(@CurrentContext() ctx: RequestContext) {
+    return { items: (await this.masterData.listTechnicianGroups(ctx.tenantId)).filter((g) => g.isActive).map((g) => ({ code: g.name, description: g.description })) };
+  }
+
+  /**
+   * The fairs an order dated `date` (default today) can pick (7 Dec 2026): FAIR gift events from their first day to
+   * their valid date, shown as "STADIUM BUKIT JALIL · 3 – 6 Dec 2026", with their gifts.
+   */
+  @Get('fairs')
+  async fairs(@CurrentContext() ctx: RequestContext, @Query('date') date?: string) {
+    const on = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : this.clock.today();
+    const fairs = await this.masterData.listOpenFairs(ctx.tenantId, on);
+    return {
+      items: fairs.map((f) => ({
+        code: f.code, name: f.name, runsFrom: f.runsFrom, runsUntil: f.runsUntil, validUntil: f.validUntil,
+        label: fairLabel(f), allPackages: f.allPackages, packageCodes: f.packageCodes, gifts: f.gifts,
+      })),
+    };
+  }
+
+  /**
+   * Gifts given once on the order amount (8 Dec 2026), running on the order date: the amount, what counts, which orders
+   * and the gifts. The order itself works them out on save; this is for showing them while the order is keyed.
+   */
+  @Get('amount-gifts')
+  async amountGifts(@CurrentContext() ctx: RequestContext, @Query() query: PackageQuery) {
+    const date = query.date ?? this.clock.today();
+    const events = (await this.masterData.listRunningGiftEvents(ctx.tenantId, date)).filter((e) => e.giftBy === 'ORDER_AMOUNT' && e.minAmount);
+    const codes = [...new Set(events.flatMap((e) => e.gifts.map((g) => g.itemCode)))];
+    const items = codes.length ? await this.masterData.findItems(ctx.tenantId, codes) : [];
+    const fairTypes = (await this.prisma.salSalesType.count({ where: { tenantId: ctx.tenantId, asksFair: true } })) > 0;
+    return {
+      date,
+      fairTypes,
+      items: events
+        .sort((a, b) => dec(a.minAmount!).cmp(dec(b.minAmount!)) || a.code.localeCompare(b.code))
+        .map((e) => ({
+          code: e.code, name: e.name, runsUntil: e.runsUntil, minAmount: e.minAmount, amountBasis: e.amountBasis, appliesTo: e.appliesTo,
+          allPackages: e.allPackages, packageCodes: e.packageCodes,
+          gifts: e.gifts.map((g) => ({ itemCode: g.itemCode, itemName: items.find((i) => i.code === g.itemCode)?.name ?? g.itemCode, qty: toQty(dec(g.qty)), uomCode: g.uomCode })),
+        })),
+    };
   }
 
   @Get('branches')

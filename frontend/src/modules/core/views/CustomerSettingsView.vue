@@ -16,11 +16,12 @@ const draft = ref<CustomerSettings & { newCreditLimitText: string } | null>(null
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 
-type Switch = 'namesInCapitals' | 'malaysianPhones' | 'simpleCredit' | 'areaNotBranch'
+type Switch = 'namesInCapitals' | 'malaysianPhones' | 'simpleCredit' | 'areaNotBranch' | 'postcodeRequired'
 const SWITCHES: { key: Switch; label: string; hint: string }[] = [
   { key: 'namesInCapitals', label: 'Customer names in capitals', hint: 'However a name is typed, it is kept in capitals: CHONG CHEE HAN.' },
   { key: 'malaysianPhones', label: 'Malaysian phone numbers', hint: 'The phone is typed after a fixed +60 and kept as +60… A number already on file is named as soon as it is typed.' },
   { key: 'areaNotBranch', label: 'Customers by area', hint: "The list and the form show the area, and every customer needs one, also one a salesperson adds on an order. The branch follows the customer's sales agent by itself, so each branch still sees its own customers." },
+  { key: 'postcodeRequired', label: 'New customers need a postcode', hint: "Every new customer needs the postcode of their address. With the postcode list (Setup › Postcodes), the postcode fills in the state and the area." },
   { key: 'simpleCredit', label: 'Simple credit', hint: "No overdue limit, no credit-checked choice and no price list on the customer: the company's own price list is used." },
 ]
 
@@ -29,6 +30,7 @@ const fromView = (v: CustomerSettingsView) => ({
   malaysianPhones: v.malaysianPhones,
   simpleCredit: v.simpleCredit,
   areaNotBranch: v.areaNotBranch,
+  postcodeRequired: v.postcodeRequired,
   newCreditTermDays: v.newCreditTermDays,
   newCreditLimit: v.newCreditLimit,
   newCreditLimitText: v.newCreditLimit ?? '',
@@ -63,6 +65,7 @@ async function save() {
       malaysianPhones: d.malaysianPhones,
       simpleCredit: d.simpleCredit,
       areaNotBranch: d.areaNotBranch,
+      postcodeRequired: d.postcodeRequired,
       newCreditTermDays: d.newCreditTermDays,
       newCreditLimit: d.newCreditLimitText.trim() || null,
       version: data.value.version,

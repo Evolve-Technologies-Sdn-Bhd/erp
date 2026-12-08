@@ -162,6 +162,12 @@ const SIGN_IN_ACTIONS = {
     accept: 'Send link',
     done: (u: UserDetail) => `Link sent to ${u.email}`,
   },
+  'reset-password': {
+    header: (u: UserDetail) => `Reset ${u.name}'s password to the default?`,
+    message: (u: UserDetail) => `Their password becomes the company's default password and they are signed out everywhere. At their next sign-in they must pick a password of their own. An email tells ${u.email}.`,
+    accept: 'Reset to default',
+    done: (u: UserDetail) => `${u.name} is on the default password`,
+  },
   'revoke-sessions': {
     header: (u: UserDetail) => `Sign ${u.name} out everywhere?`,
     message: (u: UserDetail) => `Every device they are signed in on (${u.signIn.openSessions}) asks them to sign in again.`,
@@ -403,6 +409,7 @@ function setActive(action: 'deactivate' | 'activate') {
             <button v-if="can('send-link')" type="button" class="erp-btn erp-btn-secondary" :disabled="dirty" @click="signInAction('send-link')">
               <KeyRound :size="14" aria-hidden="true" />{{ user.signIn.hasPassword ? 'Send a reset link' : 'Send a set-password link' }}
             </button>
+            <button v-if="can('reset-password')" type="button" class="erp-btn erp-btn-secondary" :disabled="dirty" @click="signInAction('reset-password')">Reset to default password</button>
             <button v-if="can('revoke-sessions')" type="button" class="erp-btn erp-btn-secondary" :disabled="dirty || !user.signIn.openSessions" :title="user.signIn.openSessions ? undefined : 'Not signed in anywhere'" @click="signInAction('revoke-sessions')">
               Revoke all sessions
             </button>
@@ -410,7 +417,7 @@ function setActive(action: 'deactivate' | 'activate') {
             <button v-if="can('reset-two-factor')" type="button" class="erp-btn erp-btn-secondary" :disabled="dirty" @click="signInAction('reset-two-factor')">Reset two-factor</button>
             <span class="text-xs text-erp-muted">
               {{ user.signIn.openSessions ? `Signed in on ${user.signIn.openSessions} device${user.signIn.openSessions === 1 ? '' : 's'}.` : 'Not signed in anywhere.' }}
-              {{ user.signIn.hasPassword ? '' : 'No password yet: they set one with the link.' }}
+              {{ user.signIn.onDefaultPassword ? 'On the default password: they pick their own at the next sign-in.' : user.signIn.hasPassword ? '' : 'No password yet: they set one with the link.' }}
             </span>
           </div>
           <div v-if="user.signIn.emails.length" class="flex flex-col gap-1.5">

@@ -86,6 +86,7 @@ Screens read the event status to say "Inventory is not connected yet" or "Accoun
 | `service.job.done` | Service | An installation visit recorded complete: keeps when on the order (`installDoneAt`), once, with a line in its activity; a follow-up job is matched by the order's number (the salesperson's home, phase 5) |
 | `service.job.delivery_due` | Service | With *Make the delivery order for the installation* on: drafts the delivery order for what the order still has to deliver, or says why not (phase 5). Asked each hour, or at once when the warehouse picked and signed (`picked`); answered with `sales.delivery.drafted` |
 | `service.job.goods_back` | Service | Checks the collected delivery order back in: the goods of a postponed job are all at the store again (phase 5) |
+| `service.job.group_changed` | Service | The office gave the job to another technician group before booking (7 Dec 2026): the order takes the group and its description, with a line in its activity, and the salesperson is told |
 
 Sales never bumps the order's version for these: they are Purchase's and Service's facts, not edits.
 
@@ -127,6 +128,7 @@ The Service module (phase 5) runs only where the server has `SERVICE_MODULE=on`.
 | `service.job.unbooked` | A booked job taken off the board, or its visit postponed | jobNo, salesOrderId, salesOrderNo, reason | **Sales** (clears the booking) |
 | `service.job.done` | A visit recorded as complete or partly done | jobNo, jobType, personId, personName, date, result, paidStatus, salesOrderId, salesOrderNo, customerCode | **Sales** (an installation completed, phase 5); fees and commission (F5) — later |
 | `service.job.extended` | The office gave a booked job longer (F3 part 4) | jobNo, personId, personName, date, from and to (minutes from midnight), reason, runsInto (the later jobs it now runs into) | Phone app — later |
+| `service.job.group_changed` | The office changed a job's technician group while it was not booked (7 Dec 2026) | jobNo, salesOrderId, salesOrderNo, from, technicianGroup, description, byName, reason | **Sales** (the order's technician group) |
 | `service.job.cancelled` | The office cancelled a job not done yet (a booked one frees its slot), or a revised order dropped installation | jobNo, jobType, customerCode, salesOrderId, salesOrderNo, reason | **Sales** (clears the booking) |
 | `service.claim.approved` | Account approved an installer's claim (F5) | claimNo, personId, personName, periodStart, periodEnd, payOn, invoiceNo, selfBilled, total, lines (jobNo, salesOrderNo, amount) | Finance — later |
 | `service.claim.paid` | Account recorded its payment voucher | claimNo, personId, personName, paidOn, paymentRef, total | Finance — later |
@@ -171,6 +173,7 @@ Stored in `sys_event_handled.handler`. The seed marks its own history as handled
 | `sales.invoice-delivered` | `sales.delivery.delivered` (Sales' own: drafts the invoice where the company asks for it) |
 | `sales.install-cancelled` | `service.job.cancelled` |
 | `sales.install-done` | `service.job.done` |
+| `sales.install-group` | `service.job.group_changed` |
 | `service.job-from-order` | `sales.order.released` (only with `SERVICE_MODULE=on`) |
 | `service.job-payment` | `sales.receipt.verified` (only with `SERVICE_MODULE=on`) |
 

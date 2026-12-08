@@ -1,6 +1,6 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
-import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, GiftEventDetail, GiftEventInput, GiftEventListItem, CustomerSettings, CustomerSettingsView } from '../types'
+import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, GiftEventDetail, GiftEventInput, GiftEventListItem, CustomerSettings, CustomerSettingsView, PostcodesData, PostcodeImportAnswer, PostcodeLookup } from '../types'
 
 /** Core API (/api/v1/core). Each build step adds its resources here. */
 export const coreApi = {
@@ -108,8 +108,8 @@ export const coreTaxCodesApi = {
 
 export const coreReferenceApi = {
   list: () => api<ReferenceData>('/core/reference'),
-  create: (list: ReferenceListKey, input: { name: string; days?: number; code?: string | null } & Partial<ItemGroupDefaults>) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
-  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; code?: string | null; isActive: boolean; version: number } & Partial<ItemGroupDefaults>) =>
+  create: (list: ReferenceListKey, input: { name: string; days?: number; code?: string | null; description?: string | null } & Partial<ItemGroupDefaults>) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
+  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; code?: string | null; description?: string | null; isActive: boolean; version: number } & Partial<ItemGroupDefaults>) =>
     api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'PATCH', body: input }),
   remove: (list: ReferenceListKey, id: string, version: number) => api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'DELETE', query: { version } }),
 }
@@ -129,6 +129,21 @@ function importForm(kind: ImportKind, file: File, keepCodes: boolean): FormData 
   form.append('keepCodes', String(keepCodes))
   form.append('file', file)
   return form
+}
+
+/** C26 · Postcodes (7 Dec 2026). */
+export const corePostcodesApi = {
+  list: (query: { q?: string; area?: string; page?: number; pageSize?: number }) => api<PostcodesData>('/core/postcodes', { query }),
+  lookup: (postcode: string) => api<PostcodeLookup>(`/core/postcodes/lookup/${encodeURIComponent(postcode)}`, { silent: true }),
+  importFile: (file: File, step: 'check' | 'load') => {
+    const form = new FormData()
+    form.append('step', step)
+    form.append('file', file)
+    return api<PostcodeImportAnswer>('/core/postcodes/import', { method: 'POST', body: form })
+  },
+  create: (row: { postcode: string; location: string; state: string; areaName: string }) => api<{ saved: boolean }>('/core/postcodes', { method: 'POST', body: row }),
+  update: (id: string, row: { postcode: string; location: string; state: string; areaName: string }) => api<{ saved: boolean }>(`/core/postcodes/${id}`, { method: 'PATCH', body: row }),
+  remove: (id: string) => api<{ deleted: boolean }>(`/core/postcodes/${id}`, { method: 'DELETE' }),
 }
 
 export const coreImportsApi = {
