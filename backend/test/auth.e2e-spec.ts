@@ -109,6 +109,18 @@ describe('Sign-in (end to end, AUTH_MODE=jwt)', () => {
     const third = await call('POST', 'auth/refresh', { cookie: second.cookie });
     expect(third.status).toBe(200);
 
+    // Inside 30 seconds an old token is a reload's race (8 Dec 2026): it gets a new one and the session goes on.
+    const raced = await call('POST', 'auth/refresh', { cookie: first.cookie });
+    expect(raced.status).toBe(200);
+    const [twin1, twin2] = await Promise.all([call('POST', 'auth/refresh', { cookie: raced.cookie }), call('POST', 'auth/refresh', { cookie: raced.cookie })]);
+    expect([twin1.status, twin2.status]).toEqual([200, 200]);
+
+    // Older than that, the same token used again ends the whole session.
+    const sessionId = first.cookie!.split('=')[1].split('.')[0];
+    const session = await api.prisma.sysSession.findUniqueOrThrow({ where: { id: sessionId } });
+    const aged = (session.recentTokenHashes as { h: string; at: string }[]).map((t) => ({ ...t, at: new Date(Date.now() - 31_000).toISOString() }));
+    await api.prisma.sysSession.update({ where: { id: sessionId }, data: { recentTokenHashes: aged } });
+
     const replay = await call('POST', 'auth/refresh', { cookie: first.cookie });
     expect(replay.status).toBe(401);
     expect(replay.body.message).toBe('You were signed out for safety. Sign in again.');

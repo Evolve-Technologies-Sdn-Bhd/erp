@@ -445,19 +445,21 @@ model SysUserBranch {
 
 /// One signed-in device. Its refresh token carries the session id, so a reused (already rotated) token ends the session (SDD 10.2).
 model SysSession {
-  id               String    @id @default(uuid()) @db.Char(36)
-  tenantId         String    @db.Char(36)
-  userId           String    @db.Char(36)
-  refreshTokenHash String    @db.VarChar(128)
-  activeBranchCode String    @db.VarChar(10)
-  device           String?   @db.VarChar(150) // "Chrome on Windows"
-  ipAddress        String?   @db.VarChar(45)
-  userAgent        String?   @db.VarChar(500)
-  createdAt        DateTime  @default(now()) @db.DateTime(3)
-  lastActivityAt   DateTime  @db.DateTime(3)
-  expiresAt        DateTime  @db.DateTime(3)
-  revokedAt        DateTime? @db.DateTime(3)
-  revokedReason    String?   @db.VarChar(30) // SIGNED_OUT, REVOKED, IDLE, TOKEN_REUSED, DEACTIVATED
+  id                String    @id @default(uuid()) @db.Char(36)
+  tenantId          String    @db.Char(36)
+  userId            String    @db.Char(36)
+  refreshTokenHash  String    @db.VarChar(128)
+  /// Tokens replaced in the last 30 seconds, [{ h, at }]: a reload's race, not a reuse (auth.rules REFRESH_GRACE_MS)
+  recentTokenHashes Json?
+  activeBranchCode  String    @db.VarChar(10)
+  device            String?   @db.VarChar(150) // "Chrome on Windows"
+  ipAddress         String?   @db.VarChar(45)
+  userAgent         String?   @db.VarChar(500)
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+  lastActivityAt    DateTime  @db.DateTime(3)
+  expiresAt         DateTime  @db.DateTime(3)
+  revokedAt         DateTime? @db.DateTime(3)
+  revokedReason     String?   @db.VarChar(30) // SIGNED_OUT, REVOKED, IDLE, TOKEN_REUSED, DEACTIVATED
 
   @@index([tenantId, userId, revokedAt])
   @@map("sys_session")
@@ -742,10 +744,10 @@ model MdmItem {
   einvoiceClassification String?       @db.VarChar(10) // LHDN classification code (SRS FR-MST-008)
   serviceIntervalMonths  Int? // a filter or part to change every so many months after installation (phase 5, F6)
   warrantyMonths         Int? // warranty from the installation, in months (phase 5); null: none
-  warrantyNotifyTo       String?  @db.VarChar(60) // ROLE:<code> or USER:<code>: told before a unit's warranty ends (2 Dec 2026)
+  warrantyNotifyTo       String?       @db.VarChar(60) // ROLE:<code> or USER:<code>: told before a unit's warranty ends (2 Dec 2026)
   warrantyNotifyDays     Int? // how many days before; null: 30
   description            String?       @db.Text // a longer description beside the name (a client, 30 Nov 2026); never on documents
-  hasTag                 Boolean  @default(true) // off: no RFID tag, so the warehouse system does not count it and it is never called short (phase 5)
+  hasTag                 Boolean       @default(true) // off: no RFID tag, so the warehouse system does not count it and it is never called short (phase 5)
   pictureId              String?       @db.Char(36) // sys_attachment: the picture shown when picking (phase 5)
   status                 MdmItemStatus @default(ACTIVE)
   createdAt              DateTime      @default(now()) @db.DateTime(3)
@@ -1942,13 +1944,13 @@ model MdmGiftEventPackage {
 
 /// The items in a package, in their order. A line's share of the package price is worked out, not stored.
 model MdmPackageItem {
-  id          String  @id @default(uuid()) @db.Char(36)
-  tenantId    String  @db.Char(36)
-  packageCode String  @db.VarChar(40)
-  itemCode    String  @db.VarChar(30)
-  qty         Decimal @db.Decimal(18, 4)
-  uomCode     String  @db.VarChar(10)
-  sortOrder   Int     @default(0)
+  id             String  @id @default(uuid()) @db.Char(36)
+  tenantId       String  @db.Char(36)
+  packageCode    String  @db.VarChar(40)
+  itemCode       String  @db.VarChar(30)
+  qty            Decimal @db.Decimal(18, 4)
+  uomCode        String  @db.VarChar(10)
+  sortOrder      Int     @default(0)
   warrantyMonths Int? // warranty in months for this item when sold in this package (30 Nov 2026); null: the item's own
 
   @@index([tenantId, packageCode])
@@ -1992,9 +1994,9 @@ model MdmPriceListItem {
 // creditTermDays), so MasterDataPort answers the same; Core lets users pick only active entries.
 
 model MdmItemGroup {
-  id        String   @id @default(uuid()) @db.Char(36)
-  tenantId  String   @db.Char(36)
-  name      String   @db.VarChar(50) // matches MdmItem.itemGroup
+  id                 String   @id @default(uuid()) @db.Char(36)
+  tenantId           String   @db.Char(36)
+  name               String   @db.VarChar(50) // matches MdmItem.itemGroup
   // What a new item of this group starts with (7 Dec 2026), on the item form and in an import; empty: no default.
   defaultType        String?  @db.VarChar(20)
   defaultCanBuy      Boolean?
@@ -2002,12 +2004,12 @@ model MdmItemGroup {
   defaultCanSell     Boolean?
   defaultSalesTax    String?  @db.VarChar(20)
   defaultHasTag      Boolean?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now()) @db.DateTime(3)
-  updatedAt DateTime @updatedAt @db.DateTime(3)
-  version   Int      @default(1)
-  createdBy String?  @db.VarChar(20) // null for rows from the seed
-  updatedBy String?  @db.VarChar(20)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  updatedAt          DateTime @updatedAt @db.DateTime(3)
+  version            Int      @default(1)
+  createdBy          String?  @db.VarChar(20) // null for rows from the seed
+  updatedBy          String?  @db.VarChar(20)
 
   @@unique([tenantId, name])
   @@map("mdm_item_group")
@@ -2320,101 +2322,101 @@ enum SalOrderStatus {
 }
 
 model SalSalesOrder {
-  id                String              @id @default(uuid()) @db.Char(36)
-  tenantId          String              @db.Char(36)
-  docNo             String              @db.VarChar(30)
-  revision          Int                 @default(0)
-  docDate           DateTime            @db.Date
-  status            SalOrderStatus      @default(DRAFT)
-  balanceCancelled  Boolean             @default(false)
-  branchCode        String              @db.VarChar(10)
-  orderTypeCode     String              @default("STD") @db.VarChar(10)
-  customerId        String              @db.Char(36)
-  customerCode      String              @db.VarChar(20)
-  customerName      String              @db.VarChar(150)
-  contactName       String?             @db.VarChar(100)
-  agentCode         String              @db.VarChar(20)
-  agentName         String              @db.VarChar(100)
-  salesGroup        String?             @db.VarChar(50) // the agent's salesman group when the order was made (3 Dec 2026)
-  warehouseCode     String              @db.VarChar(20) // deliver from
-  deliveryWantedBy  DateTime?           @db.Date
-  promisedDate      DateTime?           @db.Date
-  currency          String              @default("MYR") @db.Char(3)
-  taxMode           String              @default("EXCLUSIVE") @db.VarChar(10)
-  creditTermDays    Int                 @default(30)
-  priceListCode     String              @db.VarChar(20)
-  customerPoRef     String?             @db.VarChar(50)
-  project           String?             @db.VarChar(100)
-  deliveryAddress   String?             @db.VarChar(300)
-  deliveryPostcode  String?             @db.VarChar(10) // phase 5: kept with the installation option, for the installer's address
-  deliveryState     String?             @db.VarChar(40)
-  installOption     String?             @db.VarChar(12) // INSTALLATION, DELIVERY, COLLECT; null when the company does not ask (phase 5)
-  siteType          String?             @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: the install site, given to the job; installation only (phase 5)
-  jobCategory       String?             @db.VarChar(20) // the job category (a Service slot group code, e.g. COMBO), given to the job; installation only (phase 5)
-  technicianGroup     String?           @db.VarChar(50) // who installs (7 Dec 2026): Core's technician group, installation only; the office may change it before booking
-  technicianGroupText String?           @db.VarChar(200) // its description as it was, printed as a line on the order
-  contactPhone      String?             @db.VarChar(30) // the phone to reach the customer about this order; empty: the customer's (phase 5)
-  billingName       String?             @db.VarChar(150) // optional billing name for this order; empty: the customer's (phase 5)
-  billingAddress    String?             @db.VarChar(300) // optional billing address for this order; empty: the customer's (phase 5)
-  paymentMode       String?             @db.VarChar(10) // how the customer will pay: PAID (receipts), COD (the installer collects), LATER (phase 5)
-  paymentMethod     String?             @db.VarChar(12) // the method they intend: CASH, TRANSFER, DUITNOW, CARD, CARD_EPP, CHEQUE (phase 5)
-  installDate       DateTime?           @db.Date // the customer's preferred installation date; the office books the slot
-  installDate2      DateTime?           @db.Date // the customer's second choice of installation date (field order form, 1 Dec 2026)
-  installPeriod     String?             @db.VarChar(10) // MORNING or AFTERNOON for the preferred date: 12 noon divides them (3 Dec 2026)
-  installPeriod2    String?             @db.VarChar(10) // the same for the second choice
-  deliveryArea      String?             @db.VarChar(50) // the area the goods go to, from Core's areas (field order form, 1 Dec 2026)
-  salesTypeCode     String?             @db.VarChar(20) // Sales Type (1 Dec 2026): the company's own tag, required to release once it keeps a list
-  fairEventCode     String?             @db.VarChar(40) // the fair it was sold at (a FAIR gift event), when its sales type asks for one (7 Dec 2026)
-  fairEventName     String?             @db.VarChar(160) // as it was: "STADIUM BUKIT JALIL · 3 – 6 Dec 2026"
-  declinedEvents    String?             @db.Text // order-amount gift events the customer did not take: JSON [{code, name, reason}] (8 Dec 2026)
-  installAfterStock Boolean             @default(false) // released with items short: installation is arranged when stock arrives
+  id                  String              @id @default(uuid()) @db.Char(36)
+  tenantId            String              @db.Char(36)
+  docNo               String              @db.VarChar(30)
+  revision            Int                 @default(0)
+  docDate             DateTime            @db.Date
+  status              SalOrderStatus      @default(DRAFT)
+  balanceCancelled    Boolean             @default(false)
+  branchCode          String              @db.VarChar(10)
+  orderTypeCode       String              @default("STD") @db.VarChar(10)
+  customerId          String              @db.Char(36)
+  customerCode        String              @db.VarChar(20)
+  customerName        String              @db.VarChar(150)
+  contactName         String?             @db.VarChar(100)
+  agentCode           String              @db.VarChar(20)
+  agentName           String              @db.VarChar(100)
+  salesGroup          String?             @db.VarChar(50) // the agent's salesman group when the order was made (3 Dec 2026)
+  warehouseCode       String              @db.VarChar(20) // deliver from
+  deliveryWantedBy    DateTime?           @db.Date
+  promisedDate        DateTime?           @db.Date
+  currency            String              @default("MYR") @db.Char(3)
+  taxMode             String              @default("EXCLUSIVE") @db.VarChar(10)
+  creditTermDays      Int                 @default(30)
+  priceListCode       String              @db.VarChar(20)
+  customerPoRef       String?             @db.VarChar(50)
+  project             String?             @db.VarChar(100)
+  deliveryAddress     String?             @db.VarChar(300)
+  deliveryPostcode    String?             @db.VarChar(10) // phase 5: kept with the installation option, for the installer's address
+  deliveryState       String?             @db.VarChar(40)
+  installOption       String?             @db.VarChar(12) // INSTALLATION, DELIVERY, COLLECT; null when the company does not ask (phase 5)
+  siteType            String?             @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: the install site, given to the job; installation only (phase 5)
+  jobCategory         String?             @db.VarChar(20) // the job category (a Service slot group code, e.g. COMBO), given to the job; installation only (phase 5)
+  technicianGroup     String?             @db.VarChar(50) // who installs (7 Dec 2026): Core's technician group, installation only; the office may change it before booking
+  technicianGroupText String?             @db.VarChar(200) // its description as it was, printed as a line on the order
+  contactPhone        String?             @db.VarChar(30) // the phone to reach the customer about this order; empty: the customer's (phase 5)
+  billingName         String?             @db.VarChar(150) // optional billing name for this order; empty: the customer's (phase 5)
+  billingAddress      String?             @db.VarChar(300) // optional billing address for this order; empty: the customer's (phase 5)
+  paymentMode         String?             @db.VarChar(10) // how the customer will pay: PAID (receipts), COD (the installer collects), LATER (phase 5)
+  paymentMethod       String?             @db.VarChar(12) // the method they intend: CASH, TRANSFER, DUITNOW, CARD, CARD_EPP, CHEQUE (phase 5)
+  installDate         DateTime?           @db.Date // the customer's preferred installation date; the office books the slot
+  installDate2        DateTime?           @db.Date // the customer's second choice of installation date (field order form, 1 Dec 2026)
+  installPeriod       String?             @db.VarChar(10) // MORNING or AFTERNOON for the preferred date: 12 noon divides them (3 Dec 2026)
+  installPeriod2      String?             @db.VarChar(10) // the same for the second choice
+  deliveryArea        String?             @db.VarChar(50) // the area the goods go to, from Core's areas (field order form, 1 Dec 2026)
+  salesTypeCode       String?             @db.VarChar(20) // Sales Type (1 Dec 2026): the company's own tag, required to release once it keeps a list
+  fairEventCode       String?             @db.VarChar(40) // the fair it was sold at (a FAIR gift event), when its sales type asks for one (7 Dec 2026)
+  fairEventName       String?             @db.VarChar(160) // as it was: "STADIUM BUKIT JALIL · 3 – 6 Dec 2026"
+  declinedEvents      String?             @db.Text // order-amount gift events the customer did not take: JSON [{code, name, reason}] (8 Dec 2026)
+  installAfterStock   Boolean             @default(false) // released with items short: installation is arranged when stock arrives
   // Pre-order (phase 5): released with items short while the company makes short orders pre-orders. It stays marked;
   // the order shows "Stock arrived" once its open quantities are in stock.
-  isPreOrder        Boolean             @default(false)
+  isPreOrder          Boolean             @default(false)
   // The automatic cancel (phase 5): warned 7 days before, then cancelled by a system cancel order.
-  lapseWarnedAt     DateTime?           @db.DateTime(3)
-  lapsedAt          DateTime?           @db.DateTime(3)
-  preOrderShort     String?             @db.VarChar(300) // what was short at release
+  lapseWarnedAt       DateTime?           @db.DateTime(3)
+  lapsedAt            DateTime?           @db.DateTime(3)
+  preOrderShort       String?             @db.VarChar(300) // what was short at release
   // Revisions in place (phase 5): the order keeps its number and its links; each earlier revision is kept read-only in
   // sal_order_revision. `revision` above stays 0, the row every list reads.
-  revisionNo        Int                 @default(1)
-  revisingSince     DateTime?           @db.DateTime(3) // a released order back in draft for a revision
-  reviseReason      String?             @db.VarChar(300)
+  revisionNo          Int                 @default(1)
+  revisingSince       DateTime?           @db.DateTime(3) // a released order back in draft for a revision
+  reviseReason        String?             @db.VarChar(300)
   // The installer's booking, from Service's events: a revision after booking needs approval.
-  installBooking    String?             @db.VarChar(150) // "Thu, 1 Oct · 10 AM – 12 PM · Hafiz Rahman"
-  installBookedAt   DateTime?           @db.DateTime(3)
-  installBookedFor  DateTime?           @db.Date // the day the installer is booked for (Service's event); cleared when unbooked
-  installDoneAt     DateTime?           @db.DateTime(3) // the installation recorded complete (Service's event)
-  autoDoNote        String?             @db.VarChar(300) // why the automatic delivery order was not made; cleared once it is
-  quotationId       String?             @db.Char(36)
-  quotationNo       String?             @db.VarChar(30)
-  enquiryNo         String?             @db.VarChar(30)
-  subtotal          Decimal             @default(0) @db.Decimal(18, 2)
-  discountTotal     Decimal             @default(0) @db.Decimal(18, 2)
-  voucherTotal      Decimal             @default(0) @db.Decimal(18, 2) // vouchers off, before tax (phase 5)
-  taxTotal          Decimal             @default(0) @db.Decimal(18, 2)
-  rounding          Decimal             @default(0) @db.Decimal(18, 2)
-  total             Decimal             @default(0) @db.Decimal(18, 2)
-  creditResult      String?             @db.VarChar(20) // PASSED, OVER_LIMIT, WARNED
-  creditSnapshot    Json? // "Credit at save": limits, owed, this order, headroom, scope, checkedAt
-  approvalRequired  Boolean             @default(false)
-  approvedAt        DateTime?           @db.DateTime(3)
-  releasedAt        DateTime?           @db.DateTime(3)
-  releasedByCode    String?             @db.VarChar(20)
-  releasedByName    String?             @db.VarChar(100)
-  remarks           String?             @db.Text
-  version           Int                 @default(1)
-  isMigrated        Boolean             @default(false)
-  createdAt         DateTime            @default(now()) @db.DateTime(3)
-  createdBy         String              @db.VarChar(20)
-  updatedAt         DateTime            @updatedAt @db.DateTime(3)
-  updatedBy         String              @db.VarChar(20)
-  lines             SalSalesOrderLine[]
-  vouchers          SalOrderVoucher[]
-  revisions         SalOrderRevision[]
-  deliveries        SalDelivery[]
-  proformas         SalProforma[]
-  cancelOrders      SalCancelOrder[]
+  installBooking      String?             @db.VarChar(150) // "Thu, 1 Oct · 10 AM – 12 PM · Hafiz Rahman"
+  installBookedAt     DateTime?           @db.DateTime(3)
+  installBookedFor    DateTime?           @db.Date // the day the installer is booked for (Service's event); cleared when unbooked
+  installDoneAt       DateTime?           @db.DateTime(3) // the installation recorded complete (Service's event)
+  autoDoNote          String?             @db.VarChar(300) // why the automatic delivery order was not made; cleared once it is
+  quotationId         String?             @db.Char(36)
+  quotationNo         String?             @db.VarChar(30)
+  enquiryNo           String?             @db.VarChar(30)
+  subtotal            Decimal             @default(0) @db.Decimal(18, 2)
+  discountTotal       Decimal             @default(0) @db.Decimal(18, 2)
+  voucherTotal        Decimal             @default(0) @db.Decimal(18, 2) // vouchers off, before tax (phase 5)
+  taxTotal            Decimal             @default(0) @db.Decimal(18, 2)
+  rounding            Decimal             @default(0) @db.Decimal(18, 2)
+  total               Decimal             @default(0) @db.Decimal(18, 2)
+  creditResult        String?             @db.VarChar(20) // PASSED, OVER_LIMIT, WARNED
+  creditSnapshot      Json? // "Credit at save": limits, owed, this order, headroom, scope, checkedAt
+  approvalRequired    Boolean             @default(false)
+  approvedAt          DateTime?           @db.DateTime(3)
+  releasedAt          DateTime?           @db.DateTime(3)
+  releasedByCode      String?             @db.VarChar(20)
+  releasedByName      String?             @db.VarChar(100)
+  remarks             String?             @db.Text
+  version             Int                 @default(1)
+  isMigrated          Boolean             @default(false)
+  createdAt           DateTime            @default(now()) @db.DateTime(3)
+  createdBy           String              @db.VarChar(20)
+  updatedAt           DateTime            @updatedAt @db.DateTime(3)
+  updatedBy           String              @db.VarChar(20)
+  lines               SalSalesOrderLine[]
+  vouchers            SalOrderVoucher[]
+  revisions           SalOrderRevision[]
+  deliveries          SalDelivery[]
+  proformas           SalProforma[]
+  cancelOrders        SalCancelOrder[]
 
   @@unique([tenantId, docNo, revision])
   @@index([tenantId, status, docDate])
@@ -2523,24 +2525,24 @@ model SalOrderVoucher {
 
 /// The voucher list Sales Support keeps (S37, phase 5). Orders use one by its number (sal_order_voucher.voucherNo).
 model SalVoucher {
-  id          String    @id @default(uuid()) @db.Char(36)
-  tenantId    String    @db.Char(36)
-  voucherNo   String    @db.VarChar(30)
-  description String    @db.VarChar(100)
-  amount      Decimal   @db.Decimal(18, 2) // off, before tax
-  validFrom   DateTime  @db.Date
-  validUntil  DateTime? @db.Date // null: no end
-  maxUses     Int? // how many uses it has (a voucher on two package sets counts twice); null: no limit
+  id           String    @id @default(uuid()) @db.Char(36)
+  tenantId     String    @db.Char(36)
+  voucherNo    String    @db.VarChar(30)
+  description  String    @db.VarChar(100)
+  amount       Decimal   @db.Decimal(18, 2) // off, before tax
+  validFrom    DateTime  @db.Date
+  validUntil   DateTime? @db.Date // null: no end
+  maxUses      Int? // how many uses it has (a voucher on two package sets counts twice); null: no limit
   // 3 Dec 2026, the client's answers: a cash rebate is kept on the same list, and either may be limited.
-  kind         String   @default("VOUCHER") @db.VarChar(10) // VOUCHER or REBATE (Cash Rebates page)
-  areaCodes    String?  @db.VarChar(200) // limited to these areas' short codes (comma list); null: every area
-  branchCodes  String?  @db.VarChar(500) // limited to these branches (comma list); null: every branch
-  packageCodes String?  @db.VarChar(1000) // only with these packages, off their price (comma list); null: any order. A rebate always has some
-  version     Int       @default(1)
-  createdAt   DateTime  @default(now()) @db.DateTime(3)
-  createdBy   String    @db.VarChar(20)
-  updatedAt   DateTime  @updatedAt @db.DateTime(3)
-  updatedBy   String    @db.VarChar(20)
+  kind         String    @default("VOUCHER") @db.VarChar(10) // VOUCHER or REBATE (Cash Rebates page)
+  areaCodes    String?   @db.VarChar(200) // limited to these areas' short codes (comma list); null: every area
+  branchCodes  String?   @db.VarChar(500) // limited to these branches (comma list); null: every branch
+  packageCodes String?   @db.VarChar(1000) // only with these packages, off their price (comma list); null: any order. A rebate always has some
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @db.DateTime(3)
+  createdBy    String    @db.VarChar(20)
+  updatedAt    DateTime  @updatedAt @db.DateTime(3)
+  updatedBy    String    @db.VarChar(20)
 
   @@unique([tenantId, voucherNo])
   @@map("sal_voucher")
@@ -3174,7 +3176,7 @@ model SalSetting {
   fixedPrices            Boolean  @default(false) // on: the price on quotations and sales orders is the price list's and is never typed (phase 5)
   voucherControl         Boolean  @default(false) // on: an order's vouchers are picked from the voucher list Sales Support keeps (phase 5)
   fieldOrderForm         Boolean  @default(false) // on: the order date is the day it is keyed, delivery area instead of wanted-by date, no project, two preferred installation dates (1 Dec 2026)
-  deliveryAtBooking    Boolean  @default(false) // with autoDelivery: the DO is made at booking, not 24 hours before (2 Dec 2026)
+  deliveryAtBooking      Boolean  @default(false) // with autoDelivery: the DO is made at booking, not 24 hours before (2 Dec 2026)
   priceBelowPct          Decimal  @default(10) @db.Decimal(7, 4)
   priceAbovePct          Decimal  @default(20) @db.Decimal(7, 4)
   updatedAt              DateTime @updatedAt @db.DateTime(3)
@@ -3336,102 +3338,102 @@ enum SvcJobStage {
 }
 
 model SvcJob {
-  id             String       @id @default(uuid()) @db.Char(36)
-  tenantId       String       @db.Char(36)
-  docNo          String       @db.VarChar(30) // JB-0001
-  jobType        SvcJobType
-  stage          SvcJobStage  @default(NOT_BOOKED)
-  branchCode     String       @db.VarChar(10)
-  customerCode   String       @db.VarChar(20)
-  customerName   String       @db.VarChar(150)
-  contactName    String?      @db.VarChar(100)
-  phone          String?      @db.VarChar(40)
-  siteAddress    String?      @db.VarChar(300)
-  postcode       String?      @db.VarChar(10) // of the site address: needed before booking, warned only
-  state          String?      @db.VarChar(40)
-  area           String?      @db.VarChar(60)
-  source         String       @default("MANUAL") @db.VarChar(12) // SALES_ORDER, MANUAL
-  salesOrderId   String?      @db.Char(36) // from the event; Service never reads sal_ tables
-  salesOrderNo   String?      @db.VarChar(30)
-  preferredDate  DateTime?    @db.Date // the customer asks for this day; the office books the slot
-  preferredDate2 DateTime?    @db.Date // the customer's second choice, from the order (1 Dec 2026)
-  preferredPeriod  String?    @db.VarChar(10) // MORNING or AFTERNOON the customer asks for (3 Dec 2026)
-  preferredPeriod2 String?    @db.VarChar(10)
-  postponedOn    DateTime?    @db.Date // the day of the visit last postponed (3 Dec 2026)
-  salesOrderDate DateTime?    @db.Date // the order's date, for sorting the jobs waiting (3 Dec 2026)
-  deliveryArea   String?      @db.VarChar(50) // the area the order's goods go to (1 Dec 2026)
-  afterStock     Boolean      @default(false) // items were short at release: arranged when stock arrives
-  note           String?      @db.Text // note to the installer
+  id               String       @id @default(uuid()) @db.Char(36)
+  tenantId         String       @db.Char(36)
+  docNo            String       @db.VarChar(30) // JB-0001
+  jobType          SvcJobType
+  stage            SvcJobStage  @default(NOT_BOOKED)
+  branchCode       String       @db.VarChar(10)
+  customerCode     String       @db.VarChar(20)
+  customerName     String       @db.VarChar(150)
+  contactName      String?      @db.VarChar(100)
+  phone            String?      @db.VarChar(40)
+  siteAddress      String?      @db.VarChar(300)
+  postcode         String?      @db.VarChar(10) // of the site address: needed before booking, warned only
+  state            String?      @db.VarChar(40)
+  area             String?      @db.VarChar(60)
+  source           String       @default("MANUAL") @db.VarChar(12) // SALES_ORDER, MANUAL
+  salesOrderId     String?      @db.Char(36) // from the event; Service never reads sal_ tables
+  salesOrderNo     String?      @db.VarChar(30)
+  preferredDate    DateTime?    @db.Date // the customer asks for this day; the office books the slot
+  preferredDate2   DateTime?    @db.Date // the customer's second choice, from the order (1 Dec 2026)
+  preferredPeriod  String?      @db.VarChar(10) // MORNING or AFTERNOON the customer asks for (3 Dec 2026)
+  preferredPeriod2 String?      @db.VarChar(10)
+  postponedOn      DateTime?    @db.Date // the day of the visit last postponed (3 Dec 2026)
+  salesOrderDate   DateTime?    @db.Date // the order's date, for sorting the jobs waiting (3 Dec 2026)
+  deliveryArea     String?      @db.VarChar(50) // the area the order's goods go to (1 Dec 2026)
+  afterStock       Boolean      @default(false) // items were short at release: arranged when stock arrives
+  note             String?      @db.Text // note to the installer
   // Booking (F3 part 2): one person, one day, one slot of a slot group. Minutes from midnight.
-  personId       String?      @db.Char(36)
-  personName     String?      @db.VarChar(100)
-  jobDate        DateTime?    @db.Date
-  slotStart      Int?
-  slotEnd        Int?
-  slotGroupCode  String?      @db.VarChar(20)
-  bookedAt       DateTime?    @db.DateTime(3)
+  personId         String?      @db.Char(36)
+  personName       String?      @db.VarChar(100)
+  jobDate          DateTime?    @db.Date
+  slotStart        Int?
+  slotEnd          Int?
+  slotGroupCode    String?      @db.VarChar(20)
+  bookedAt         DateTime?    @db.DateTime(3)
   // Timing (F3 part 4): the expected completion starts at the slot end and the office can extend it, with a reason.
   // Once the expected completion has passed with the visit not recorded, the job is overdue, and it stays so until
   // the visit is recorded, however it is extended, moved or taken off the board.
-  expectedEnd    Int? // minutes from midnight on jobDate
-  extendReason   String?      @db.VarChar(300)
-  overdueSince   DateTime?    @db.DateTime(3)
+  expectedEnd      Int? // minutes from midnight on jobDate
+  extendReason     String?      @db.VarChar(300)
+  overdueSince     DateTime?    @db.DateTime(3)
   // The order's payment, from Sales' sales.receipt.verified (phase 5): UNPAID, DEPOSIT, FULLY_PAID. Null when not told.
   // From the released order (phase 5): who sold it, for alerts, and the warehouse its stock comes from.
-  agentCode      String?      @db.VarChar(20)
-  agentName      String?      @db.VarChar(100)
-  salesGroup     String?      @db.VarChar(50) // the order's salesman group (3 Dec 2026)
-  warehouseCode  String?      @db.VarChar(20)
+  agentCode        String?      @db.VarChar(20)
+  agentName        String?      @db.VarChar(100)
+  salesGroup       String?      @db.VarChar(50) // the order's salesman group (3 Dec 2026)
+  warehouseCode    String?      @db.VarChar(20)
   // The warehouse's check before the delivery order, and the delivery order Sales made (phase 5).
-  stockConfirmedAt DateTime?   @db.DateTime(3)
-  stockConfirmedBy String?     @db.VarChar(100)
-  pickSignedBy   String?      @db.VarChar(100) // who signed for the picked goods, where the warehouse picks and signs (phase 5)
-  exchange       Boolean      @default(false) // a one-to-one exchange under warranty: the unit is replaced, the faulty one comes back (phase 5)
-  deliveryId     String?      @db.Char(36) // from Sales' events; Service never reads sal_ tables
-  deliveryNo     String?      @db.VarChar(30)
-  deliveredAt    DateTime?    @db.DateTime(3) // signed, or accepted unsigned, or confirmed by the store
-  unfinishedAt   DateTime?    @db.DateTime(3) // the office was told this job is unfinished (visit or signature missing)
+  stockConfirmedAt DateTime?    @db.DateTime(3)
+  stockConfirmedBy String?      @db.VarChar(100)
+  pickSignedBy     String?      @db.VarChar(100) // who signed for the picked goods, where the warehouse picks and signs (phase 5)
+  exchange         Boolean      @default(false) // a one-to-one exchange under warranty: the unit is replaced, the faulty one comes back (phase 5)
+  deliveryId       String?      @db.Char(36) // from Sales' events; Service never reads sal_ tables
+  deliveryNo       String?      @db.VarChar(30)
+  deliveredAt      DateTime?    @db.DateTime(3) // signed, or accepted unsigned, or confirmed by the store
+  unfinishedAt     DateTime?    @db.DateTime(3) // the office was told this job is unfinished (visit or signature missing)
   // Stock not ready 24 hours before a booked installation: the office and the salesperson are alerted (phase 5).
-  atRiskSince    DateTime?    @db.DateTime(3)
-  atRiskNote     String?      @db.VarChar(300)
-  orderPayment   String?      @db.VarChar(12)
-  orderPaid      Decimal?     @db.Decimal(18, 2)
-  orderTotal     Decimal?     @db.Decimal(18, 2)
-  siteType       String?      @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: who suits the site
-  technicianGroup String?     @db.VarChar(50) // the order's technician group (7 Dec 2026): only its people are booked; changed only while not booked
-  categoryCode   String?      @db.VarChar(20) // the job category the sales order picked (a slot group code): the board books with it first (phase 5)
-  doneAt         DateTime?    @db.DateTime(3)
-  doneNote       String?      @db.VarChar(500)
+  atRiskSince      DateTime?    @db.DateTime(3)
+  atRiskNote       String?      @db.VarChar(300)
+  orderPayment     String?      @db.VarChar(12)
+  orderPaid        Decimal?     @db.Decimal(18, 2)
+  orderTotal       Decimal?     @db.Decimal(18, 2)
+  siteType         String?      @db.VarChar(12) // LANDED, CONDO, COMMERCIAL: who suits the site
+  technicianGroup  String?      @db.VarChar(50) // the order's technician group (7 Dec 2026): only its people are booked; changed only while not booked
+  categoryCode     String?      @db.VarChar(20) // the job category the sales order picked (a slot group code): the board books with it first (phase 5)
+  doneAt           DateTime?    @db.DateTime(3)
+  doneNote         String?      @db.VarChar(500)
   // What the installer recorded (F3 part 3). The office records it for them until the phone app comes.
-  result         String?      @db.VarChar(12) // COMPLETE, PARTIAL (a follow-up job is offered); POSTPONED goes back to Not booked
-  resultReason   String?      @db.VarChar(300) // why partly done or postponed
-  arrivedAt      String?      @db.Char(5) // "10:06"
-  finishedAt     String?      @db.Char(5)
-  paidStatus     String?      @db.VarChar(10) // PAID, NOT_PAID, NO_CHARGE: the installer's note, not a payment
-  paidMethod     String?      @db.VarChar(20) // CASH, TRANSFER, CARD, CHEQUE
-  notPaidReason  String?      @db.VarChar(300)
-  recordedBy     String?      @db.VarChar(100)
-  recordedAt     DateTime?    @db.DateTime(3)
-  postponedCount Int          @default(0)
-  reminderId     String?      @db.Char(36) // made from a service reminder (F6): completing it starts the next one
+  result           String?      @db.VarChar(12) // COMPLETE, PARTIAL (a follow-up job is offered); POSTPONED goes back to Not booked
+  resultReason     String?      @db.VarChar(300) // why partly done or postponed
+  arrivedAt        String?      @db.Char(5) // "10:06"
+  finishedAt       String?      @db.Char(5)
+  paidStatus       String?      @db.VarChar(10) // PAID, NOT_PAID, NO_CHARGE: the installer's note, not a payment
+  paidMethod       String?      @db.VarChar(20) // CASH, TRANSFER, CARD, CHEQUE
+  notPaidReason    String?      @db.VarChar(300)
+  recordedBy       String?      @db.VarChar(100)
+  recordedAt       DateTime?    @db.DateTime(3)
+  postponedCount   Int          @default(0)
+  reminderId       String?      @db.Char(36) // made from a service reminder (F6): completing it starts the next one
   // A warranty claim (phase 5): the unit, and what the office decided.
-  warrantyId     String?      @db.Char(36)
-  assessment     String?      @db.VarChar(12) // COVERED, CHARGEABLE, REJECTED
-  assessNote     String?      @db.VarChar(300)
-  assessedBy     String?      @db.VarChar(100)
-  assessedAt     DateTime?    @db.DateTime(3)
-  followUpOfId   String?      @db.Char(36) // this job finishes a partly done one
-  followUpOfNo   String?      @db.VarChar(30)
-  closedAt       DateTime?    @db.DateTime(3)
-  cancelReason   String?      @db.VarChar(300)
-  cancelledAt    DateTime?    @db.DateTime(3)
-  version        Int          @default(1)
-  createdAt      DateTime     @default(now()) @db.DateTime(3)
-  createdBy      String       @db.VarChar(20)
-  updatedAt      DateTime     @updatedAt @db.DateTime(3)
-  updatedBy      String       @db.VarChar(20)
-  items          SvcJobItem[]
-  parts          SvcJobPart[]
+  warrantyId       String?      @db.Char(36)
+  assessment       String?      @db.VarChar(12) // COVERED, CHARGEABLE, REJECTED
+  assessNote       String?      @db.VarChar(300)
+  assessedBy       String?      @db.VarChar(100)
+  assessedAt       DateTime?    @db.DateTime(3)
+  followUpOfId     String?      @db.Char(36) // this job finishes a partly done one
+  followUpOfNo     String?      @db.VarChar(30)
+  closedAt         DateTime?    @db.DateTime(3)
+  cancelReason     String?      @db.VarChar(300)
+  cancelledAt      DateTime?    @db.DateTime(3)
+  version          Int          @default(1)
+  createdAt        DateTime     @default(now()) @db.DateTime(3)
+  createdBy        String       @db.VarChar(20)
+  updatedAt        DateTime     @updatedAt @db.DateTime(3)
+  updatedBy        String       @db.VarChar(20)
+  items            SvcJobItem[]
+  parts            SvcJobPart[]
 
   @@unique([tenantId, docNo])
   @@unique([tenantId, salesOrderId])
@@ -3501,30 +3503,30 @@ model SvcJobPart {
 
 /// Parts an installer brings back from a job (phase 5): listed at the visit, received by the store as good or damaged.
 model SvcReturn {
-  id           String    @id @default(uuid()) @db.Char(36)
-  tenantId     String    @db.Char(36)
-  branchCode   String    @db.VarChar(10)
-  jobId        String    @db.Char(36)
-  jobNo        String    @db.VarChar(30)
-  customerName String    @db.VarChar(150)
-  personName   String?   @db.VarChar(100)
-  warehouseCode String?  @db.VarChar(20)
-  itemCode     String    @db.VarChar(30)
-  itemName     String    @db.VarChar(150)
-  uomCode      String    @db.VarChar(10)
-  qty          Decimal   @db.Decimal(18, 4) // what the installer says comes back
-  reason       String    @default("UNUSED") @db.VarChar(12) // UNUSED (listed at the visit), POSTPONED (the picked goods of a postponed job), EXCHANGE (the faulty unit)
-  visitNo      Int       @default(0) // which visit of the job: a job may be postponed more than once
-  location     String?   @db.VarChar(40) // where what is damaged or exchanged goes, like WNTY
-  grnNo        String?   @db.VarChar(30) // GRN-W-0001, numbered when an exchanged unit is received
-  goodQty      Decimal?  @db.Decimal(18, 4)
-  damagedQty   Decimal?  @db.Decimal(18, 4)
-  note         String?   @db.VarChar(300)
-  receivedAt   DateTime? @db.DateTime(3)
-  receivedBy   String?   @db.VarChar(100)
-  version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @db.DateTime(3)
-  createdBy    String    @db.VarChar(20)
+  id            String    @id @default(uuid()) @db.Char(36)
+  tenantId      String    @db.Char(36)
+  branchCode    String    @db.VarChar(10)
+  jobId         String    @db.Char(36)
+  jobNo         String    @db.VarChar(30)
+  customerName  String    @db.VarChar(150)
+  personName    String?   @db.VarChar(100)
+  warehouseCode String?   @db.VarChar(20)
+  itemCode      String    @db.VarChar(30)
+  itemName      String    @db.VarChar(150)
+  uomCode       String    @db.VarChar(10)
+  qty           Decimal   @db.Decimal(18, 4) // what the installer says comes back
+  reason        String    @default("UNUSED") @db.VarChar(12) // UNUSED (listed at the visit), POSTPONED (the picked goods of a postponed job), EXCHANGE (the faulty unit)
+  visitNo       Int       @default(0) // which visit of the job: a job may be postponed more than once
+  location      String?   @db.VarChar(40) // where what is damaged or exchanged goes, like WNTY
+  grnNo         String?   @db.VarChar(30) // GRN-W-0001, numbered when an exchanged unit is received
+  goodQty       Decimal?  @db.Decimal(18, 4)
+  damagedQty    Decimal?  @db.Decimal(18, 4)
+  note          String?   @db.VarChar(300)
+  receivedAt    DateTime? @db.DateTime(3)
+  receivedBy    String?   @db.VarChar(100)
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  createdBy     String    @db.VarChar(20)
 
   @@unique([jobId, itemCode, reason, visitNo])
   @@index([tenantId, receivedAt])
@@ -3545,18 +3547,18 @@ model SvcSetting {
 }
 
 model SvcJobItem {
-  id       String  @id @default(uuid()) @db.Char(36)
-  tenantId String  @db.Char(36)
-  jobId    String  @db.Char(36)
-  lineNo   Int
-  itemCode String  @db.VarChar(30)
-  itemName String  @db.VarChar(150)
-  qty      Decimal @db.Decimal(18, 4)
-  uomCode  String  @db.VarChar(10)
-  serialNo String? @db.VarChar(60)
-  extra    Boolean @default(false) // a part or accessory the warehouse added when picking (phase 5): never on the order or the warranty register
+  id          String  @id @default(uuid()) @db.Char(36)
+  tenantId    String  @db.Char(36)
+  jobId       String  @db.Char(36)
+  lineNo      Int
+  itemCode    String  @db.VarChar(30)
+  itemName    String  @db.VarChar(150)
+  qty         Decimal @db.Decimal(18, 4)
+  uomCode     String  @db.VarChar(10)
+  serialNo    String? @db.VarChar(60)
+  extra       Boolean @default(false) // a part or accessory the warehouse added when picking (phase 5): never on the order or the warranty register
   packageCode String? @db.VarChar(40) // the package the order sold it in, for the package's warranty months (30 Nov 2026)
-  job      SvcJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job         SvcJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@unique([jobId, lineNo])
   @@index([tenantId, itemCode])
@@ -3566,24 +3568,24 @@ model SvcJobItem {
 /// The people the office books (F3 part 2): installers, technicians and warranty staff. Kept by Service; they need no
 /// ERP sign-in until the phone app comes. Each person has their own job types and site types (F3 part 4).
 model SvcPerson {
-  id        String   @id @default(uuid()) @db.Char(36)
-  tenantId  String   @db.Char(36)
-  name      String   @db.VarChar(100)
-  role      String   @db.VarChar(12) // INSTALLER, TECHNICIAN, WARRANTY: a label; it sets the job types a new person starts with
-  technicianGroup String? @db.VarChar(50) // Core's technician group (7 Dec 2026): the office books a job only to its group's people
-  installerCode String? @db.VarChar(20) // their sign-in code on the phone app (7 Dec 2026): the ERP user code of their account; never changes once set
-  email     String?  @db.VarChar(150) // where their account's sign-in emails go (7 Dec 2026); needed with an installer code
-  jobTypes  String   @default("") @db.VarChar(60) // INSTALLATION,WARRANTY …: the jobs this person takes (F3 part 4)
-  siteTypes String   @default("LANDED,CONDO,COMMERCIAL") @db.VarChar(60) // the sites this person goes to
-  claimsFees Boolean @default(false) // claims a fee per job with their own invoice (F5): installers yes, technicians no
-  phone     String?  @db.VarChar(40)
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  version   Int      @default(1)
-  createdAt DateTime @default(now()) @db.DateTime(3)
-  createdBy String   @db.VarChar(20)
-  updatedAt DateTime @updatedAt @db.DateTime(3)
-  updatedBy String   @db.VarChar(20)
+  id              String   @id @default(uuid()) @db.Char(36)
+  tenantId        String   @db.Char(36)
+  name            String   @db.VarChar(100)
+  role            String   @db.VarChar(12) // INSTALLER, TECHNICIAN, WARRANTY: a label; it sets the job types a new person starts with
+  technicianGroup String?  @db.VarChar(50) // Core's technician group (7 Dec 2026): the office books a job only to its group's people
+  installerCode   String?  @db.VarChar(20) // their sign-in code on the phone app (7 Dec 2026): the ERP user code of their account; never changes once set
+  email           String?  @db.VarChar(150) // where their account's sign-in emails go (7 Dec 2026); needed with an installer code
+  jobTypes        String   @default("") @db.VarChar(60) // INSTALLATION,WARRANTY …: the jobs this person takes (F3 part 4)
+  siteTypes       String   @default("LANDED,CONDO,COMMERCIAL") @db.VarChar(60) // the sites this person goes to
+  claimsFees      Boolean  @default(false) // claims a fee per job with their own invoice (F5): installers yes, technicians no
+  phone           String?  @db.VarChar(40)
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  version         Int      @default(1)
+  createdAt       DateTime @default(now()) @db.DateTime(3)
+  createdBy       String   @db.VarChar(20)
+  updatedAt       DateTime @updatedAt @db.DateTime(3)
+  updatedBy       String   @db.VarChar(20)
 
   @@unique([tenantId, installerCode])
   @@index([tenantId, isActive])

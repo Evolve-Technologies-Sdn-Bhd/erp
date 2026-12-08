@@ -1,8 +1,8 @@
 import { HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { SysSession, SysUser } from '@prisma/client';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { Prisma, type SysSession, type SysUser } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
 import type { Env } from '../../config/env';
 import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { RequestContext } from '../../platform/context/request-context';
@@ -19,10 +19,13 @@ import {
   accountLockedMessage,
   addressLocked,
   addressLockedMessage,
+  afterRotation,
   afterWrongPassword,
   deviceName,
   identifierOf,
   isLocked,
+  recentTokens,
+  refreshVerdict,
   sessionProblem,
   splitRefreshToken,
   WRONG_CREDENTIALS,
@@ -57,7 +60,6 @@ interface Ticket {
   stage: 'code' | 'setup' | 'change';
 }
 
-const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const fail = (status: HttpStatus, code: string, message: string) => new HttpException({ code, message }, status);
 const LINK_GONE = 'This link has been used or has run out. Ask for a new one.';
 
@@ -224,19 +226,33 @@ export class AuthService {
     return user.code === 'ADM' && !!this.demoAdminBypassCode && typed.trim() === this.demoAdminBypassCode;
   }
 
-  /** Single use with rotation (SDD 10.2): an old token presented again ends the whole session. */
+  /**
+   * Single use with rotation (SDD 10.2): an old token presented again ends the whole session. A token replaced in the
+   * last 30 seconds is a race (a reload pressed again, two tabs), not a theft, and gets a new one (REFRESH_GRACE_MS).
+   */
   async refresh(raw: string | undefined, meta: RequestMeta): Promise<Issued> {
     const tenantId = await this.tenants.resolve();
     const token = splitRefreshToken(raw);
     if (!token) throw fail(HttpStatus.UNAUTHORIZED, 'NOT_SIGNED_IN', 'Sign in to continue.');
+    // Two refreshes at the same moment: the one that loses the swap reads the session again and is then a recent token.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const issued = await this.refreshOnce(token, tenantId, meta);
+      if (issued) return issued;
+    }
+    throw fail(HttpStatus.UNAUTHORIZED, 'SIGNED_OUT', 'You were signed out. Sign in again.');
+  }
+
+  /** One try at the swap; null when another request swapped the token first. */
+  private async refreshOnce(token: { sessionId: string; secret: string }, tenantId: string, meta: RequestMeta): Promise<Issued | null> {
     const session = await this.prisma.sysSession.findFirst({ where: { id: token.sessionId, tenantId } });
     if (!session) throw fail(HttpStatus.UNAUTHORIZED, 'NOT_SIGNED_IN', 'Sign in to continue.');
     const user = await this.prisma.sysUser.findUniqueOrThrow({ where: { id: session.userId } });
     const who = { code: user.code, name: user.name };
     const now = new Date();
     const settings = await this.settings.get(tenantId);
+    const recent = recentTokens(session.recentTokenHashes, now);
 
-    if (!session.revokedAt && !sameHash(sha256(token.secret), session.refreshTokenHash)) {
+    if (!session.revokedAt && refreshVerdict(sha256(token.secret), session.refreshTokenHash, recent) === 'REUSED') {
       await this.end(session, 'TOKEN_REUSED', now);
       await this.security.log(this.prisma, tenantId, { kind: SECURITY_EVENT.TOKEN_REUSED, user: who, message: `An old sign-in token for ${user.name} was used again, so that session was ended` }, meta);
       throw fail(HttpStatus.UNAUTHORIZED, 'SIGNED_OUT', 'You were signed out for safety. Sign in again.');
@@ -256,9 +272,14 @@ export class AuthService {
     const secret = randomBytes(32).toString('base64url');
     const rotated = await this.prisma.sysSession.updateMany({
       where: { id: session.id, refreshTokenHash: session.refreshTokenHash, revokedAt: null },
-      data: { refreshTokenHash: sha256(secret), lastActivityAt: now, activeBranchCode: branchCode },
+      data: {
+        refreshTokenHash: sha256(secret),
+        recentTokenHashes: afterRotation(session.refreshTokenHash, recent, now) as unknown as Prisma.InputJsonValue,
+        lastActivityAt: now,
+        activeBranchCode: branchCode,
+      },
     });
-    if (rotated.count !== 1) throw fail(HttpStatus.UNAUTHORIZED, 'SIGNED_OUT', 'You were signed out. Sign in again.');
+    if (rotated.count !== 1) return null;
     return { ...(await this.access(user, tenantId, session.id, branchCode, settings)), refreshToken: `${session.id}.${secret}`, refreshExpiresAt: session.expiresAt };
   }
 
@@ -268,7 +289,7 @@ export class AuthService {
     if (!token) return;
     const tenantId = await this.tenants.resolve();
     const session = await this.prisma.sysSession.findFirst({ where: { id: token.sessionId, tenantId, revokedAt: null } });
-    if (!session || !sameHash(sha256(token.secret), session.refreshTokenHash)) return;
+    if (!session || refreshVerdict(sha256(token.secret), session.refreshTokenHash, recentTokens(session.recentTokenHashes, new Date())) === 'REUSED') return;
     await this.end(session, 'SIGNED_OUT', new Date());
     const user = await this.prisma.sysUser.findUnique({ where: { id: session.userId }, select: { code: true, name: true } });
     await this.security.log(this.prisma, tenantId, { kind: SECURITY_EVENT.SIGNED_OUT, user, message: `${user?.name ?? 'A user'} signed out on ${session.device ?? 'a device'}` }, meta);

@@ -2,6 +2,7 @@
  * Sign-in (A02; CLAUDE.md → Phase 4 · Sign-in, rule 7). Pure functions for who is signing in, lockout, sessions and
  * devices. The service does the hashing and the writing. Times are real times, not the demo's business date.
  */
+import { timingSafeEqual } from 'node:crypto';
 
 /** The same answer for an unknown user, a wrong password, an inactive account and one with no password yet. */
 export const WRONG_CREDENTIALS = 'The email or user code and the password do not match.';
@@ -78,6 +79,43 @@ export function splitRefreshToken(raw: string | undefined | null): { sessionId: 
   const sessionId = raw.slice(0, dot);
   const secret = raw.slice(dot + 1);
   return UUID.test(sessionId) && secret.length >= 32 ? { sessionId, secret } : null;
+}
+
+/**
+ * How long a refresh token that was just replaced still counts (8 Dec 2026). A reload pressed again before the last
+ * answer arrived, or a weak phone signal, sends the token the browser still holds; inside this window that is a race,
+ * not a stolen token, and it is swapped for a new one. Older tokens used again still end the session (SDD 10.2).
+ */
+export const REFRESH_GRACE_MS = 30_000;
+const RECENT_MAX = 10;
+
+/** A refresh token's hash that this session gave out, and when it was replaced. */
+export interface RecentToken {
+  h: string;
+  at: string;
+}
+
+const sameText = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/** The session's replaced tokens still inside the window, from what is stored (anything unreadable counts as none). */
+export function recentTokens(stored: unknown, now: Date): RecentToken[] {
+  if (!Array.isArray(stored)) return [];
+  return stored.filter(
+    (t): t is RecentToken =>
+      !!t && typeof (t as RecentToken).h === 'string' && typeof (t as RecentToken).at === 'string' &&
+      now.getTime() - new Date((t as RecentToken).at).getTime() <= REFRESH_GRACE_MS,
+  );
+}
+
+/** CURRENT: the session's token. RECENT: one replaced in the last 30 seconds. REUSED: anything else. */
+export function refreshVerdict(presentedHash: string, currentHash: string, recent: RecentToken[]): 'CURRENT' | 'RECENT' | 'REUSED' {
+  if (sameText(presentedHash, currentHash)) return 'CURRENT';
+  return recent.some((t) => sameText(presentedHash, t.h)) ? 'RECENT' : 'REUSED';
+}
+
+/** What the session remembers after the current token is replaced: it, plus the recent ones still in the window. */
+export function afterRotation(replacedHash: string, recent: RecentToken[], now: Date): RecentToken[] {
+  return [{ h: replacedHash, at: now.toISOString() }, ...recent].slice(0, RECENT_MAX);
 }
 
 /** Why a session can no longer be used, or null when it can. */

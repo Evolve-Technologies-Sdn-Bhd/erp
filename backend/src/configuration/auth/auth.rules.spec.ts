@@ -3,8 +3,12 @@ import {
   activityWorthNoting,
   addressLocked,
   addressLockedMessage,
+  afterRotation,
   afterWrongPassword,
   deviceName,
+  recentTokens,
+  REFRESH_GRACE_MS,
+  refreshVerdict,
   identifierOf,
   idleExpired,
   isLocked,
@@ -69,5 +73,32 @@ describe('sign-in', () => {
     expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1')).toBe('Safari on iPhone');
     expect(deviceName('node')).toBe('Unknown device');
     expect(deviceName(null)).toBe('Unknown device');
+  });
+});
+
+describe('refresh token grace (a reload pressed again before the last answer arrived)', () => {
+  const now = at('2026-12-08T07:00:30Z');
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
+  it('keeps only the replaced tokens of the last 30 seconds, and ignores anything unreadable', () => {
+    const stored = [{ h: 'a', at: ago(5_000) }, { h: 'b', at: ago(REFRESH_GRACE_MS) }, { h: 'c', at: ago(REFRESH_GRACE_MS + 1) }, { h: 1 }, null];
+    expect(recentTokens(stored, now).map((t) => t.h)).toEqual(['a', 'b']);
+    expect(recentTokens(null, now)).toEqual([]);
+    expect(recentTokens('nonsense', now)).toEqual([]);
+  });
+
+  it('tells the current token, a recent one and a reused one apart', () => {
+    const recent = [{ h: 'old1', at: ago(2_000) }];
+    expect(refreshVerdict('cur', 'cur', recent)).toBe('CURRENT');
+    expect(refreshVerdict('old1', 'cur', recent)).toBe('RECENT');
+    expect(refreshVerdict('old0', 'cur', recent)).toBe('REUSED');
+    expect(refreshVerdict('old1', 'cur', recentTokens(recent, new Date(now.getTime() + REFRESH_GRACE_MS)))).toBe('REUSED');
+  });
+
+  it('remembers the replaced token first, and at most 10', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ h: `t${i}`, at: ago(1_000) }));
+    const next = afterRotation('cur', many, now);
+    expect(next).toHaveLength(10);
+    expect(next[0]).toEqual({ h: 'cur', at: now.toISOString() });
   });
 });

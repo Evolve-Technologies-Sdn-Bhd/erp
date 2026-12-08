@@ -708,7 +708,7 @@ frontend/src/modules/auth/            sign-in, two-factor, set and reset passwor
 | Who | Email or user code, and password | FR-SEC-060; choice 11 |
 | Password | argon2id; at least 10 characters; common passwords refused; no forced rotation | NFR-SEC-003; SDD 10.2 |
 | Lockout | 5 wrong passwords lock for 15 minutes, counted per account and per network address; every attempt recorded | FR-SEC-062; SDD 10.2 |
-| Tokens | Access token (JWT) for 15 minutes with user, tenant, session and active branch. Refresh token opaque, stored hashed, in an httpOnly cookie, 30 days, single use with rotation; reuse ends the whole session and logs a security event | NFR-SEC-008; SDD 10.2 |
+| Tokens | Access token (JWT) for 15 minutes with user, tenant, session and active branch. Refresh token opaque, stored hashed, in an httpOnly cookie, 30 days, single use with rotation; reuse ends the whole session and logs a security event. A token replaced less than 30 seconds ago is a race (a reload pressed again, a weak signal, two refreshes at once), not a reuse, and is swapped for a new one (8 Dec 2026, `REFRESH_GRACE_MS`) | NFR-SEC-008; SDD 10.2 |
 | Idle | A session ends after 30 minutes without activity | FR-SEC-065 |
 | Branch switch | Re-issues the access token with the new active branch; the branch cannot be set by a header in sign-in mode | FR-SEC-021; SDD 10.2 |
 | Two-factor | TOTP with 8 recovery codes; required by role (setting); the Administrator can reset it | FR-SEC-061; choices 9, 13 |
