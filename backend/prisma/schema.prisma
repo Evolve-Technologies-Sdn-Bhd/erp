@@ -1805,7 +1805,9 @@ model MdmCustomer {
   updatedBy            String?           @db.VarChar(20)
 
   @@unique([tenantId, code])
-  @@index([tenantId, status])
+  // Status first, then every column the Core home counts and the data scope read, so its counts come from the index alone
+  // (9 Dec 2026: with 45k customers each count read every row).
+  @@index([tenantId, status, isCash, toComplete, branchCode, visibleToAllBranches, pendingAgentCode, defaultAgentCode, tin, idNumber], map: "mdm_customer_home_idx")
   @@index([tenantId, pendingAgentCode])
   @@map("mdm_customer")
 }

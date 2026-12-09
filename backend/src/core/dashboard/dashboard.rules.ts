@@ -62,8 +62,9 @@ export interface AttentionInput {
   itemsWithoutClassification: number;
   /** Active suppliers, walk-in shops left out. */
   suppliers: PartyIdentity[];
-  /** Active customers, the cash customer left out. */
-  customers: PartyIdentity[];
+  /** Active customers, the cash customer left out: the list, or its gaps already counted by the database (9 Dec 2026). */
+  customers?: PartyIdentity[];
+  customerGaps?: IdentityGaps;
   purchasableWithoutSupplier: string[];
   /** Names of the active entries in each reference list. */
   itemGroups: string[];
@@ -91,21 +92,36 @@ function quoteList(names: string[]): string {
   return q.length <= 2 ? q.join(' and ') : `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}`;
 }
 
+/** How many parties miss their TIN, their ID number, or both: `gaps` miss either. */
+export interface IdentityGaps {
+  gaps: number;
+  noTin: number;
+  noId: number;
+  neither: number;
+}
+
+export function identityGaps(parties: PartyIdentity[]): IdentityGaps {
+  const noTin = parties.filter((p) => blank(p.tin)).length;
+  const noId = parties.filter((p) => blank(p.idNumber)).length;
+  const neither = parties.filter((p) => blank(p.tin) && blank(p.idNumber)).length;
+  return { gaps: noTin + noId - neither, noTin, noId, neither };
+}
+
 /** The sentence for parties that miss part of their e-Invoice identity (SRS FR-MST-042, FR-EIV-002). */
-function partyLine(key: string, noun: string, leftOut: string, parties: PartyIdentity[], to: string): AttentionLine | null {
-  const gaps = parties.filter((p) => blank(p.tin) || blank(p.idNumber));
-  if (!gaps.length) return null;
-  const both = gaps.every((p) => blank(p.tin) && blank(p.idNumber));
-  const idOnly = gaps.every((p) => blank(p.idNumber) && !blank(p.tin));
-  const tinOnly = gaps.every((p) => blank(p.tin) && !blank(p.idNumber));
-  const one = gaps.length === 1;
+function partyLine(key: string, noun: string, leftOut: string, counts: IdentityGaps, to: string): AttentionLine | null {
+  const n = counts.gaps;
+  if (!n) return null;
+  const both = counts.neither === n;
+  const idOnly = counts.noTin === 0;
+  const tinOnly = counts.noId === 0;
+  const one = n === 1;
   const have = one ? 'has' : 'have';
   let text: string;
   if (both) text = `${have} no TIN or ID number (${leftOut}). e-Invoices with ${one ? 'it' : 'them'} need both.`;
   else if (idOnly) text = `${have} no ID number yet (${leftOut}). e-Invoices need it with the TIN.`;
   else if (tinOnly) text = `${have} no TIN yet (${leftOut}). e-Invoices need it with the ID number.`;
   else text = `${one ? 'is' : 'are'} missing a TIN or an ID number (${leftOut}). e-Invoices need both.`;
-  return { key, lead: plural(gaps.length, noun), text, to };
+  return { key, lead: plural(n, noun), text, to };
 }
 
 /** What C01 lists under *Needs attention*, in the mockup's order. Nothing here blocks Purchase or Sales. */
@@ -115,7 +131,7 @@ export function buildAttention(input: AttentionInput): AttentionLine[] {
   if (n > 0) {
     lines.push({ key: 'item-classification', lead: plural(n, 'item'), text: `${n === 1 ? 'has' : 'have'} no e-Invoice classification code yet. LHDN needs it on every e-Invoice line.`, to: '/core/items' });
   }
-  lines.push(partyLine('supplier-identity', 'supplier', 'walk-in shops left out', input.suppliers, '/core/suppliers'));
+  lines.push(partyLine('supplier-identity', 'supplier', 'walk-in shops left out', identityGaps(input.suppliers), '/core/suppliers'));
   const toComplete = input.customersToComplete ?? 0;
   if (toComplete > 0) {
     lines.push({
@@ -125,7 +141,7 @@ export function buildAttention(input: AttentionInput): AttentionLine[] {
       to: '/core/customers?toComplete=1',
     });
   }
-  lines.push(partyLine('customer-identity', 'customer', 'the cash customer left out', input.customers, '/core/customers'));
+  lines.push(partyLine('customer-identity', 'customer', 'the cash customer left out', input.customerGaps ?? identityGaps(input.customers ?? []), '/core/customers'));
   const noSupplier = input.purchasableWithoutSupplier;
   if (noSupplier.length) {
     const shown = noSupplier.slice(0, 5).join(', ') + (noSupplier.length > 5 ? ' …' : '');
