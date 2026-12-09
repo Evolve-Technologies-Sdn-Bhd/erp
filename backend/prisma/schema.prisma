@@ -2426,6 +2426,8 @@ model SalSalesOrder {
   @@index([tenantId, installBookedFor])
   /// Orders made here, by date: reports and the Sales home skip the old system's orders (8 Dec 2026).
   @@index([tenantId, isMigrated, docDate])
+  /// The order list and its status tab counts, by branch, without reading whole orders (9 Dec 2026).
+  @@index([tenantId, revision, branchCode, status, docDate])
   @@map("sal_sales_order")
 }
 
