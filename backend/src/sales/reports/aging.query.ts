@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec, toMoney } from '../../platform/http/decimal';
 import { ReceivablesService } from '../shared/receivables.service';
 import { AGING_STEPS, agingByCustomer, agingColumnOf, agingColumns, agingDays, type AgingBasis, type AgingSteps } from './aging.rules';
-import { customersInGroup, iso, ReportFilters } from './report-filters';
+import { iso, ReportFilters } from './report-filters';
 
 /**
  * S05 · Customer aging (SRS RPT-023): what each customer owes today, after returns, debit notes, deposits and the
@@ -16,18 +17,20 @@ export class CustomerAgingQuery {
     private readonly clock: ClockService,
     private readonly filters: ReportFilters,
     private readonly receivables: ReceivablesService,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async report(ctx: RequestContext, filter: { branch?: string; agent?: string; group?: string; steps?: string; basis?: string }) {
     const today = this.clock.today();
     const steps = (AGING_STEPS as readonly number[]).includes(Number(filter.steps)) ? (Number(filter.steps) as AgingSteps) : 4;
     const basis: AgingBasis = filter.basis === 'invoice' ? 'invoice' : 'due';
-    const { options, customers } = await this.filters.load(ctx.tenantId);
-    const inGroup = customersInGroup(customers, filter.group);
+    const { options, inGroup } = await this.filters.load(ctx.tenantId, filter.group);
 
     const open = (await this.receivables.openInvoices(ctx.tenantId, today)).filter(
       (x) => (!filter.branch || x.invoice.branchCode === filter.branch) && (!filter.agent || x.invoice.agentCode === filter.agent) && (!inGroup || inGroup.has(x.invoice.customerCode)),
     );
+    // Credit limits of the customers shown only.
+    const customers = await this.masterData.listCustomers(ctx.tenantId, [...new Set(open.map((x) => x.invoice.customerCode))]);
     const columns = agingColumns(steps, basis);
     const invoices = open.map((x) => ({ x, docDate: iso(x.invoice.docDate)!, dueDate: iso(x.invoice.dueDate) }));
     const report = agingByCustomer(

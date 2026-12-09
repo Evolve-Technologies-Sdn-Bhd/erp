@@ -328,6 +328,15 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
     return rows.map(toCustomer);
   }
 
+  async listCustomerGroupsInUse(tenantId: string): Promise<string[]> {
+    const rows = await this.prisma.mdmCustomer.findMany({ where: { tenantId, category: { not: null } }, distinct: ['category'], select: { category: true }, orderBy: { category: 'asc' } });
+    return rows.map((r) => r.category).filter((c): c is string => Boolean(c));
+  }
+
+  async listCustomerCodesInGroup(tenantId: string, group: string): Promise<string[]> {
+    return (await this.prisma.mdmCustomer.findMany({ where: { tenantId, category: group }, select: { code: true } })).map((r) => r.code);
+  }
+
   async searchCustomers(tenantId: string, options: SearchOptions & { activeOnly?: boolean }): Promise<MdCustomer[]> {
     const q = options.q?.trim();
     const rows = await this.prisma.mdmCustomer.findMany({

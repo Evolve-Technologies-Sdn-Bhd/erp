@@ -5,7 +5,7 @@ import { dec, toMoney, toRmText } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { expiresSoon } from '../quotations/quotation.rules';
 import { conversion, daysBetween, outcomeLabel, quoteOutcome, type QuoteOutcome } from './conversion.rules';
-import { customersInGroup, day, iso, periodsOf, ReportFilters } from './report-filters';
+import { day, iso, periodsOf, ReportFilters } from './report-filters';
 import { monthRange } from './report.rules';
 import type { OrderReportFilter } from './reports.query';
 
@@ -27,8 +27,7 @@ export class QuotationConversionQuery {
     const today = this.clock.today();
     const period = filter.period ?? today.slice(0, 7);
     const { from, to } = monthRange(period);
-    const { options, customers } = await this.filters.load(tenantId);
-    const inGroup = customersInGroup(customers, filter.group);
+    const { options, inGroup } = await this.filters.load(tenantId, filter.group);
 
     const [rows, months] = await Promise.all([
       this.prisma.salQuotation.findMany({

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 import type { Prisma } from '@prisma/client';
 import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
@@ -51,6 +52,7 @@ export class EInvoiceStatusQuery {
     private readonly prisma: PrismaService,
     private readonly clock: ClockService,
     private readonly filters: ReportFilters,
+    @Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort,
   ) {}
 
   async report(ctx: RequestContext, filter: { period?: string; branch?: string; type?: string; show?: string }) {
@@ -60,7 +62,7 @@ export class EInvoiceStatusQuery {
     const range = period ? monthRange(period) : null;
     const docDate = range ? { gte: day(range.from), lte: day(range.to) } : undefined;
     const where = { tenantId, status: 'RELEASED' as const, isMigrated: false, ...(docDate && { docDate }), ...(filter.branch && { branchCode: filter.branch }) };
-    const { options, customers } = await this.filters.load(tenantId);
+    const { options } = await this.filters.load(tenantId);
 
     const [invoices, debitNotes, returns, cashSales, allCash, dates] = await Promise.all([
       this.prisma.salInvoice.findMany({ where, orderBy: { docNo: 'asc' } }),
@@ -80,7 +82,11 @@ export class EInvoiceStatusQuery {
       ...returns.map((d) => ({ ...d, type: 'CREDIT_NOTE' as const })),
       ...cashSales.map((d) => ({ ...d, customerName: d.buyerName ?? d.customerName, type: 'CASH_SALE' as const })),
     ];
-    const events = await releaseEventStatus(this.prisma, tenantId, docs.map((d) => d.id));
+    // The TINs of the customers on these documents only.
+    const [events, customers] = await Promise.all([
+      releaseEventStatus(this.prisma, tenantId, docs.map((d) => d.id)),
+      this.masterData.listCustomers(tenantId, [...new Set(docs.map((d) => d.customerCode))]),
+    ]);
 
     const all = docs
       .map((d) => {

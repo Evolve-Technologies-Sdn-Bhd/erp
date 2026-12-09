@@ -6,6 +6,7 @@ import { dec, toMoney } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { ReceivablesService } from '../shared/receivables.service';
 import { SAL_ENTITY } from '../shared/sales.constants';
+import { ordersWithSomethingToBill } from '../shared/to-bill';
 import { approvalKind, daysBetween, lineValue, toInvoice, waitingSummary } from './dashboard.rules';
 
 const SALES_TYPES: string[] = Object.values(SAL_ENTITY);
@@ -33,17 +34,7 @@ export class SalesDashboardService {
 
     // Only the orders each card needs, never every order with its lines (8 Dec 2026: tens of thousands of orders
     // brought over from an old system ran the server out of memory).
-    // Orders with something delivered and not invoiced yet: found from their lines first.
-    const toBillIds = [
-      ...new Set(
-        (
-          await this.prisma.salSalesOrderLine.findMany({
-            where: { tenantId, deliveredQty: { gt: this.prisma.salSalesOrderLine.fields.invoicedQty } },
-            select: { salesOrderId: true },
-          })
-        ).map((l) => l.salesOrderId),
-      ),
-    ];
+    const toBillIds = await ordersWithSomethingToBill(this.prisma, tenantId);
     const [openOrders, orders, deliveries, waiting, open] = await Promise.all([
       this.prisma.salSalesOrder.findMany({ where: { tenantId, revision: 0, status: { in: [...OPEN_ORDER_STATUSES] } }, select: { status: true, total: true } }),
       toBillIds.length ? this.prisma.salSalesOrder.findMany({ where: { tenantId, revision: 0, id: { in: toBillIds } }, include: { lines: true } }) : Promise.resolve([]),

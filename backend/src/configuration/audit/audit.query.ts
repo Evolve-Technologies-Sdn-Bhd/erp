@@ -92,7 +92,7 @@ export class AuditQuery {
     const where = this.where(ctx, q);
     const [total, rows, people] = await Promise.all([
       this.prisma.sysActivity.count({ where }),
-      this.prisma.sysActivity.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.prisma.sysActivity.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
       this.prisma.sysUser.findMany({ where: { tenantId: ctx.tenantId }, select: { code: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     return {
@@ -121,7 +121,7 @@ export class AuditQuery {
   }
 
   async exportCsv(ctx: RequestContext, q: AuditQueryDto): Promise<string> {
-    const rows = await this.prisma.sysActivity.findMany({ where: this.where(ctx, q), orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 50_000 });
+    const rows = await this.prisma.sysActivity.findMany({ where: this.where(ctx, q), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50_000 });
     const lines = [['When', 'Module', 'Record', 'What happened', 'Who', 'Before and after'].map(csvCell).join(',')];
     for (const a of rows) {
       const r = this.row(a);

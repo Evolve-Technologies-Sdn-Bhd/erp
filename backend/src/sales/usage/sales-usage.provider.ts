@@ -31,6 +31,15 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
     return salesUsage(rows, references);
   }
 
+  /**
+   * The sales orders with a line that matches, found from the lines (indexed on item and package code) rather than by
+   * checking every order's lines (8 Dec 2026: tens of thousands of orders brought over from an old system).
+   */
+  private async ordersWithLines(tenantId: string, line: { itemCode?: string; uomCode?: string; taxCode?: string; packageCode?: string }) {
+    const ids = [...new Set((await this.prisma.salSalesOrderLine.findMany({ where: { tenantId, ...line }, select: { salesOrderId: true } })).map((l) => l.salesOrderId))];
+    return ids.length ? this.prisma.salSalesOrder.findMany({ where: { tenantId, id: { in: ids } }, select: REVISED }) : [];
+  }
+
   private async documents(q: UsageQuery): Promise<SalesDocRow[]> {
     const tenantId = q.tenantId;
     const rows: SalesDocRow[] = [];
@@ -47,7 +56,7 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
       const [enquiries, quotations, orders, deliveries, invoices, cash, debitNotes, returns, cancels] = await Promise.all([
         itemOrUnit ? this.prisma.salEnquiry.findMany({ where: { tenantId, items: { some: itemOrUnit } }, select: DOC }) : [],
         this.prisma.salQuotation.findMany({ where: { tenantId, ...some }, select: REVISED }),
-        this.prisma.salSalesOrder.findMany({ where: { tenantId, ...some }, select: REVISED }),
+        this.ordersWithLines(tenantId, line),
         itemOrUnit ? this.prisma.salDelivery.findMany({ where: { tenantId, lines: { some: itemOrUnit } }, select: DELIVERY }) : [],
         this.prisma.salInvoice.findMany({ where: { tenantId, ...some }, select: DOC }),
         this.prisma.salCashSale.findMany({ where: { tenantId, ...some }, select: DOC }),
@@ -104,7 +113,7 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
 
     // Packages are kept on order lines (phase 5); later documents carry the package's items.
     if (q.kind === 'PACKAGE') {
-      add('SALES_ORDER', await this.prisma.salSalesOrder.findMany({ where: { tenantId, lines: { some: { packageCode: q.code } } }, select: REVISED }));
+      add('SALES_ORDER', await this.ordersWithLines(tenantId, { packageCode: q.code }));
     }
 
     if (q.kind === 'WAREHOUSE') {

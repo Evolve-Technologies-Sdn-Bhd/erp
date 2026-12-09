@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MASTER_DATA_PORT, type MasterDataPort, type MdCustomer } from '../../master-data/master-data.port';
+import { MASTER_DATA_PORT, type MasterDataPort } from '../../master-data/master-data.port';
 
 /** What the filter row of every Sales report offers (S05): branches, sales agents and customer groups. */
 export interface ReportFilterOptions {
@@ -18,28 +18,28 @@ export interface ReportFilterOptions {
 export class ReportFilters {
   constructor(@Inject(MASTER_DATA_PORT) private readonly masterData: MasterDataPort) {}
 
-  async load(tenantId: string): Promise<{ options: ReportFilterOptions; customers: MdCustomer[] }> {
-    const [customers, users, branches, salesGroups] = await Promise.all([
-      this.masterData.listCustomers(tenantId),
+  /**
+   * The filter row's options, and the customers of the group picked (null: no group, everyone). Only the groups and that
+   * group's codes are read, never every customer (8 Dec 2026: tens of thousands brought over from an old system).
+   */
+  async load(tenantId: string, group?: string): Promise<{ options: ReportFilterOptions; inGroup: Set<string> | null }> {
+    const [groups, users, branches, salesGroups, inGroup] = await Promise.all([
+      this.masterData.listCustomerGroupsInUse(tenantId),
       this.masterData.listUsers(tenantId),
       this.masterData.listBranches(tenantId),
       this.masterData.listSalesGroups(tenantId),
+      group ? this.masterData.listCustomerCodesInGroup(tenantId, group) : Promise.resolve(null),
     ]);
     return {
-      customers,
+      inGroup: inGroup ? new Set(inGroup) : null,
       options: {
         branches: branches.map((b) => ({ code: b.code, name: b.name })),
         agents: users.filter((u) => u.roles.includes('SALES_AGENT')).map((u) => ({ code: u.code, name: u.name })),
-        groups: [...new Set(customers.map((c) => c.category).filter((c): c is string => Boolean(c)))].sort(),
+        groups,
         salesGroups,
       },
     };
   }
-}
-
-/** The customer codes in a customer group, or null when no group is picked (everyone). */
-export function customersInGroup(customers: MdCustomer[], group?: string): Set<string> | null {
-  return group ? new Set(customers.filter((c) => c.category === group).map((c) => c.code)) : null;
 }
 
 /** "2026-09" for each date, newest first, without repeats: the months a Period filter offers. */

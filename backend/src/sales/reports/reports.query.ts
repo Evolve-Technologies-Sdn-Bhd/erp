@@ -5,7 +5,7 @@ import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec, toMoney, toQty, toRmText } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
-import { customersInGroup, day, periodsOf, ReportFilters } from './report-filters';
+import { day, periodsOf, ReportFilters } from './report-filters';
 import { monthRange, salesByAgent, salesByCustomer, salesByItem, salesByItemGroup } from './report.rules';
 
 export interface OrderReportFilter {
@@ -36,8 +36,7 @@ export class SalesReportsQuery {
     const tenantId = ctx.tenantId;
     const period = filter.period ?? this.clock.today().slice(0, 7);
     const { from, to } = monthRange(period);
-    const { options, customers } = await this.filters.load(tenantId);
-    const inGroup = customersInGroup(customers, filter.group);
+    const { options, inGroup } = await this.filters.load(tenantId, filter.group);
 
     const orders = (await this.prisma.salSalesOrder.findMany({
       where: {

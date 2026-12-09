@@ -9,8 +9,9 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { buyToOrderStatus, purchaseReady } from '../buy-to-order/buy-to-order.rules';
 import { deliveryValue, dueWithin, waitingState } from '../deliveries/delivery.rules';
 import { DepositsService } from '../shared/deposits.service';
+import { ordersWithSomethingToBill } from '../shared/to-bill';
 import { byReason, isLate, OPEN_SHOW, openQuantities, openReason, reasonLabel } from './open-orders.rules';
-import { customersInGroup, iso, ReportFilters } from './report-filters';
+import { iso, ReportFilters } from './report-filters';
 
 const sum = (values: Prisma.Decimal[]) => values.reduce((s, v) => s.add(v), dec(0));
 
@@ -32,12 +33,19 @@ export class OpenOrdersQuery {
   async report(ctx: RequestContext, filter: { branch?: string; agent?: string; group?: string; show?: string }) {
     const tenantId = ctx.tenantId;
     const today = this.clock.today();
-    const { options, customers } = await this.filters.load(tenantId);
-    const inGroup = customersInGroup(customers, filter.group);
+    const { options, inGroup } = await this.filters.load(tenantId, filter.group);
     const statuses = OPEN_SHOW[filter.show ?? 'all'] ?? OPEN_SHOW.all!;
 
+    // A finished (DONE) order is open only while something delivered is not invoiced yet: read just those, found from
+    // their lines, never every finished order (8 Dec 2026: tens of thousands brought over from an old system).
+    const unfinished = statuses.filter((s) => s !== 'DONE');
+    const doneToBill = statuses.includes('DONE') ? await ordersWithSomethingToBill(this.prisma, tenantId) : [];
     const orders = (await this.prisma.salSalesOrder.findMany({
-      where: { tenantId, revision: 0, status: { in: statuses }, ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }) },
+      where: {
+        tenantId, revision: 0,
+        OR: [{ status: { in: unfinished } }, ...(doneToBill.length ? [{ status: 'DONE' as const, id: { in: doneToBill } }] : [])],
+        ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }),
+      },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
       orderBy: [{ docDate: 'asc' }, { docNo: 'asc' }],
     })).filter((o) => !inGroup || inGroup.has(o.customerCode));
@@ -52,6 +60,10 @@ export class OpenOrdersQuery {
         select: { docNo: true, lines: { select: { soLineId: true, cancelQty: true } } },
       }),
     ]);
+    // On hand per item and warehouse, and items by code, looked up per line rather than searched.
+    const onHandAt = new Map<string, Prisma.Decimal>();
+    for (const s of stock) onHandAt.set(`${s.itemCode}|${s.warehouseCode}`, (onHandAt.get(`${s.itemCode}|${s.warehouseCode}`) ?? dec(0)).add(dec(s.onHand)));
+    const itemBy = new Map(items.map((i) => [i.code, i]));
     const cancelBy = new Map<string, { qty: Prisma.Decimal; docNo: string }>();
     for (const c of cancelling) for (const l of c.lines) if (l.soLineId) cancelBy.set(l.soLineId, { qty: (cancelBy.get(l.soLineId)?.qty ?? dec(0)).add(l.cancelQty), docNo: c.docNo });
 
@@ -62,10 +74,10 @@ export class OpenOrdersQuery {
           .map((l) => ({ l, ...openQuantities(l) }))
           .filter((x) => x.open.gt(0) || x.toInvoice.gt(0))
           .map(({ l, open, toInvoice }) => {
-            const onHand = sum(stock.filter((s) => s.itemCode === l.itemCode && s.warehouseCode === o.warehouseCode).map((s) => dec(s.onHand)));
+            const onHand = onHandAt.get(`${l.itemCode}|${o.warehouseCode}`) ?? dec(0);
             const cancel = cancelBy.get(l.id) ?? null;
             const waiting = waitingState({
-              isBuyToOrder: l.isBuyToOrder, isStock: isCountedStock(items.find((i) => i.code === l.itemCode)), balance: open, onHand,
+              isBuyToOrder: l.isBuyToOrder, isStock: isCountedStock(itemBy.get(l.itemCode)), balance: open, onHand,
               unpaidProformaNo: proforma?.proforma.docNo ?? null, purchaseReady: purchaseReady(l),
             });
             const reason = openReason({ orderStatus: o.status, openQty: open, cancellingQty: cancel?.qty ?? 0, waiting });

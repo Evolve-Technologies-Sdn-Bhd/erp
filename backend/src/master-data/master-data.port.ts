@@ -284,6 +284,10 @@ export interface MasterDataPort {
   findCustomer(tenantId: string, code: string): Promise<MdCustomer | null>;
   /** All customers, or only the given codes. */
   listCustomers(tenantId: string, codes?: string[]): Promise<MdCustomer[]>;
+  /** The customer groups (categories) customers have, A to Z: a report's group filter, without reading every customer. */
+  listCustomerGroupsInUse(tenantId: string): Promise<string[]>;
+  /** The codes of the customers in one group (category). */
+  listCustomerCodesInGroup(tenantId: string, group: string): Promise<string[]>;
   /** Customers matching code or name. activeOnly hides BLOCKED and PROSPECT ones. */
   searchCustomers(tenantId: string, options: SearchOptions & { activeOnly?: boolean }): Promise<MdCustomer[]>;
   listPriceLists(tenantId: string): Promise<MdPriceList[]>;

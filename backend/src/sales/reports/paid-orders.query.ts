@@ -6,7 +6,7 @@ import { dec, toMoney } from '../../platform/http/decimal';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { orderPayment } from '../receipts/receipt.rules';
 import { paidOn, perAgent, perGroup } from './paid-orders.rules';
-import { customersInGroup, iso, ReportFilters } from './report-filters';
+import { iso, ReportFilters } from './report-filters';
 import { monthRange } from './report.rules';
 import type { OrderReportFilter } from './reports.query';
 
@@ -61,15 +61,25 @@ export class PaidOrdersQuery {
     const tenantId = ctx.tenantId;
     const period = filter.period ?? this.clock.today().slice(0, 7);
     const { from, to } = monthRange(period);
-    const { options, customers } = await this.filters.load(tenantId);
-    const inGroup = customersInGroup(customers, filter.group);
-    const [orders, receipts] = await Promise.all([
-      this.prisma.salSalesOrder.findMany({
-        where: { tenantId, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }), ...(filter.salesGroup && { salesGroup: filter.salesGroup }) },
-        select: { id: true, docNo: true, docDate: true, customerCode: true, customerName: true, agentCode: true, agentName: true, salesGroup: true, branchCode: true, subtotal: true, discountTotal: true, voucherTotal: true, total: true, balanceCancelled: true },
-      }),
-      this.prisma.salReceipt.findMany({ where: { tenantId, status: 'VERIFIED' }, select: { salesOrderId: true, amount: true, verifiedAt: true } }),
-    ]);
+    const { options, inGroup } = await this.filters.load(tenantId, filter.group);
+    // Orders brought over from an old system (8 Dec 2026, tens of thousands) take no receipts here: read them only when
+    // one of their receipts was verified in the month shown, never all of them.
+    const start = new Date(new Date(`${from}T00:00:00.000Z`).getTime() - 8 * 3_600_000);
+    const end = new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 16 * 3_600_000);
+    const paidInPeriod = [...new Set((await this.prisma.salReceipt.findMany({
+      where: { tenantId, status: 'VERIFIED', verifiedAt: { gte: start, lt: end } }, select: { salesOrderId: true },
+    })).map((r) => r.salesOrderId))];
+    const orders = await this.prisma.salSalesOrder.findMany({
+      where: {
+        tenantId, status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, OR: [{ isMigrated: false }, { id: { in: paidInPeriod } }],
+        ...(filter.branch && { branchCode: filter.branch }), ...(filter.agent && { agentCode: filter.agent }), ...(filter.salesGroup && { salesGroup: filter.salesGroup }),
+      },
+      select: { id: true, docNo: true, docDate: true, customerCode: true, customerName: true, agentCode: true, agentName: true, salesGroup: true, branchCode: true, subtotal: true, discountTotal: true, voucherTotal: true, total: true, balanceCancelled: true },
+    });
+    const receipts = await this.prisma.salReceipt.findMany({
+      where: { tenantId, status: 'VERIFIED', ...(orders.length <= 5000 && { salesOrderId: { in: orders.map((o) => o.id) } }) },
+      select: { salesOrderId: true, amount: true, verifiedAt: true },
+    });
     const payable = await this.payable.of(tenantId, orders.map((o) => ({ id: o.id, total: o.total, beforeTax: o.subtotal.sub(o.discountTotal).sub(o.voucherTotal) })));
     const byOrder = new Map<string, { amount: (typeof receipts)[number]['amount']; verifiedOn: string }[]>();
     for (const r of receipts) if (r.verifiedAt) byOrder.set(r.salesOrderId, [...(byOrder.get(r.salesOrderId) ?? []), { amount: r.amount, verifiedOn: dayVerified(r.verifiedAt) }]);
