@@ -7,6 +7,7 @@ import MoneyText from '@/components/erp/MoneyText.vue'
 import NoticeBanner from '@/components/erp/NoticeBanner.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
@@ -93,32 +94,35 @@ function exportCsv() {
     />
   </div>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Documents</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr><th>Document</th><th>Date</th><th>Customer</th><th>TIN</th><th class="num">Total (RM)</th><th>e-Invoice</th><th class="num">Waiting</th><th>To fix</th></tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td colspan="8" class="text-erp-muted">Nothing is waiting for LHDN.</td></tr>
-          <tr v-for="r in report.rows" :key="r.id">
-            <td class="whitespace-nowrap">
-              <RouterLink :to="r.to" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
-              <span class="block text-xs text-erp-muted">{{ r.typeLabel }}</span>
-            </td>
-            <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
-            <td>{{ r.customerName }}</td>
-            <td class="whitespace-nowrap">{{ r.tin ?? '—' }}</td>
-            <td class="num"><MoneyText :value="r.total" /></td>
-            <td><StatusChip :status="r.state" :label="r.stateLabel" :group="STATE_GROUP[r.state]" /></td>
-            <td class="num whitespace-nowrap">{{ r.state === 'SUBMITTED' ? '—' : plural(r.days, 'day', 'days') }}</td>
-            <td :class="r.problem ? 'font-semibold text-note-error-text' : 'text-erp-muted'">{{ r.problem ?? 'Nothing' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Documents"
+    :rows="report.rows"
+    :search-text="(r) => `${r.docNo} ${r.customerName}`"
+    placeholder="Search document or customer"
+    noun="document"
+    :cols="8"
+    empty="Nothing is waiting for LHDN."
+  >
+    <template #head>
+      <tr><th>Document</th><th>Date</th><th>Customer</th><th>TIN</th><th class="num">Total (RM)</th><th>e-Invoice</th><th class="num">Waiting</th><th>To fix</th></tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="r.id">
+        <td class="whitespace-nowrap">
+          <RouterLink :to="r.to" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
+          <span class="block text-xs text-erp-muted">{{ r.typeLabel }}</span>
+        </td>
+        <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
+        <td>{{ r.customerName }}</td>
+        <td class="whitespace-nowrap">{{ r.tin ?? '—' }}</td>
+        <td class="num"><MoneyText :value="r.total" /></td>
+        <td><StatusChip :status="r.state" :label="r.stateLabel" :group="STATE_GROUP[r.state]" /></td>
+        <td class="num whitespace-nowrap">{{ r.state === 'SUBMITTED' ? '—' : plural(r.days, 'day', 'days') }}</td>
+        <td :class="r.problem ? 'font-semibold text-note-error-text' : 'text-erp-muted'">{{ r.problem ?? 'Nothing' }}</td>
+      </tr>
+    </template>
+  </ReportTable>
 
   <section v-if="report && SHOW_CASH_SALES" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
     <h2 class="m-0 text-[15px] font-bold">Consolidated e-Invoices for cash sales</h2>

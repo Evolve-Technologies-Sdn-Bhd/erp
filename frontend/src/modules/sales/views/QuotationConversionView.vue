@@ -6,6 +6,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
@@ -116,54 +117,64 @@ function exportCsv() {
       </table>
     </section>
 
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <h2 class="m-0 text-[15px] font-bold">By sales agent</h2>
-      <table class="erp-table">
-        <thead>
-          <tr><th>Agent</th><th class="num">Sent</th><th class="num">Turned into order</th><th class="num">Open</th><th class="num">Expired</th><th class="num">Lost</th><th class="num">Rate</th></tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.agents.length"><td colspan="7" class="text-erp-muted">No quotations sent in this period.</td></tr>
-          <tr v-for="a in report.agents" :key="a.agentCode">
-            <td>{{ a.agentName }}</td>
-            <td class="num">{{ a.sent }}</td>
-            <td class="num">{{ a.won }} · <MoneyText :value="a.wonAmount" /></td>
-            <td class="num">{{ a.open }}</td>
-            <td class="num">{{ a.expired }}</td>
-            <td class="num">{{ a.lost }}</td>
-            <td class="num font-bold">{{ a.pct }}%</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+    <ReportTable
+      title="By sales agent"
+      :rows="report.agents"
+      :search-text="(a) => a.agentName"
+      placeholder="Search agent"
+      noun="agent"
+      :cols="7"
+      compact
+      empty="No quotations sent in this period."
+    >
+      <template #head>
+        <tr><th>Agent</th><th class="num">Sent</th><th class="num">Turned into order</th><th class="num">Open</th><th class="num">Expired</th><th class="num">Lost</th><th class="num">Rate</th></tr>
+      </template>
+      <template #default="{ rows }">
+        <tr v-for="a in rows" :key="a.agentCode">
+          <td>{{ a.agentName }}</td>
+          <td class="num">{{ a.sent }}</td>
+          <td class="num">{{ a.won }} · <MoneyText :value="a.wonAmount" /></td>
+          <td class="num">{{ a.open }}</td>
+          <td class="num">{{ a.expired }}</td>
+          <td class="num">{{ a.lost }}</td>
+          <td class="num font-bold">{{ a.pct }}%</td>
+        </tr>
+      </template>
+    </ReportTable>
   </div>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Detail</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr><th>Quotation</th><th>Date</th><th>Customer</th><th>Agent</th><th class="num">Total (RM)</th><th>Outcome</th><th /></tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td colspan="7" class="text-erp-muted">No quotations sent in this period.</td></tr>
-          <tr v-for="r in report.rows" :key="r.id">
-            <td class="whitespace-nowrap">
-              <RouterLink v-if="!r.isMigrated" :to="`/sales/quotations/${r.id}`" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
-              <span v-else class="font-semibold">{{ r.docNo }}</span>
-              <span v-if="r.revision" class="ml-1 text-xs text-erp-muted">rev {{ r.revision }}</span>
-              <span v-if="r.isMigrated" class="ml-1 text-xs text-erp-muted">· old system</span>
-            </td>
-            <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
-            <td>{{ r.customerName }}</td>
-            <td>{{ r.agentName }}</td>
-            <td class="num"><MoneyText :value="r.total" /></td>
-            <td><StatusChip :status="r.outcome" :label="r.outcomeLabel" :group="OUTCOME_GROUP[r.outcome]" /></td>
-            <td class="text-xs" :class="r.expiresSoon ? 'font-semibold text-attention' : 'text-erp-muted'">{{ outcomeNote(r) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Detail"
+    :rows="report.rows"
+    :search-text="(r) => `${r.docNo} ${r.customerName} ${r.agentName}`"
+    placeholder="Search quotation, customer or agent"
+    noun="quotation"
+    :cols="7"
+    empty="No quotations sent in this period."
+  >
+    <template #head>
+      <tr><th>Quotation</th><th>Date</th><th>Customer</th><th>Agent</th><th class="num">Total (RM)</th><th>Outcome</th><th /></tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="r.id">
+        <td class="whitespace-nowrap">
+          <RouterLink v-if="!r.isMigrated" :to="`/sales/quotations/${r.id}`" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
+          <span v-else class="font-semibold">{{ r.docNo }}</span>
+          <span v-if="r.revision" class="ml-1 text-xs text-erp-muted">rev {{ r.revision }}</span>
+          <span v-if="r.isMigrated" class="ml-1 text-xs text-erp-muted">· old system</span>
+        </td>
+        <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
+        <td>{{ r.customerName }}</td>
+        <td>{{ r.agentName }}</td>
+        <td class="num"><MoneyText :value="r.total" /></td>
+        <td><StatusChip :status="r.outcome" :label="r.outcomeLabel" :group="OUTCOME_GROUP[r.outcome]" /></td>
+        <td class="text-xs" :class="r.expiresSoon ? 'font-semibold text-attention' : 'text-erp-muted'">{{ outcomeNote(r) }}</td>
+      </tr>
+    </template>
+    <template #note>
+      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+    </template>
+  </ReportTable>
 </template>

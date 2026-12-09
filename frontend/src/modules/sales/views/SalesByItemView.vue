@@ -6,6 +6,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
 import { formatMonthYear, formatRm, qtyWithUnit } from '@/utils/format'
@@ -101,50 +102,57 @@ function exportCsv() {
     </section>
   </div>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Detail</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Item group</th>
-            <th class="num">Ordered</th>
-            <th class="num">Delivered</th>
-            <th class="num">Invoiced</th>
-            <th class="num">Ordered (RM)</th>
-            <th class="num">Invoiced (RM)</th>
-            <th class="num">Open (RM)</th>
-            <th class="num">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td colspan="9" class="text-erp-muted">No sales orders in this period.</td></tr>
-          <tr v-for="r in report.rows" :key="`${r.itemCode}|${r.uomCode}`">
-            <td>
-              <span class="font-bold whitespace-nowrap">{{ r.itemCode }}</span>
-              <span class="block text-xs text-erp-muted">{{ r.itemName }} · {{ r.orders }} {{ r.orders === 1 ? 'order' : 'orders' }}</span>
-            </td>
-            <td>{{ r.itemGroup ?? '—' }}</td>
-            <td class="num">{{ qtyWithUnit(r.orderedQty, r.uomCode) }}</td>
-            <td class="num">{{ qtyWithUnit(r.deliveredQty, r.uomCode) }}</td>
-            <td class="num">{{ qtyWithUnit(r.invoicedQty, r.uomCode) }}</td>
-            <td class="num"><MoneyText :value="r.ordered" /></td>
-            <td class="num"><MoneyText :value="r.invoiced" /></td>
-            <td class="num"><MoneyText :value="r.open" /></td>
-            <td class="num">{{ r.sharePct }}%</td>
-          </tr>
-          <tr v-if="report.rows.length" class="bg-erp-head font-bold">
-            <td colspan="2">Total · {{ report.totals.orders }} sales orders</td>
-            <td colspan="3" />
-            <td class="num"><MoneyText :value="report.totals.ordered" /></td>
-            <td class="num"><MoneyText :value="report.totals.invoiced" /></td>
-            <td class="num"><MoneyText :value="report.totals.open" /></td>
-            <td class="num">100%</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Detail"
+    :rows="report.rows"
+    :search-text="(r) => `${r.itemCode} ${r.itemName} ${r.itemGroup ?? ''}`"
+    placeholder="Search item or group"
+    noun="item"
+    :cols="9"
+    empty="No sales orders in this period."
+  >
+    <template #head>
+      <tr>
+        <th>Item</th>
+        <th>Item group</th>
+        <th class="num">Ordered</th>
+        <th class="num">Delivered</th>
+        <th class="num">Invoiced</th>
+        <th class="num">Ordered (RM)</th>
+        <th class="num">Invoiced (RM)</th>
+        <th class="num">Open (RM)</th>
+        <th class="num">Share</th>
+      </tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="`${r.itemCode}|${r.uomCode}`">
+        <td>
+          <span class="font-bold whitespace-nowrap">{{ r.itemCode }}</span>
+          <span class="block text-xs text-erp-muted">{{ r.itemName }} · {{ r.orders }} {{ r.orders === 1 ? 'order' : 'orders' }}</span>
+        </td>
+        <td>{{ r.itemGroup ?? '—' }}</td>
+        <td class="num">{{ qtyWithUnit(r.orderedQty, r.uomCode) }}</td>
+        <td class="num">{{ qtyWithUnit(r.deliveredQty, r.uomCode) }}</td>
+        <td class="num">{{ qtyWithUnit(r.invoicedQty, r.uomCode) }}</td>
+        <td class="num"><MoneyText :value="r.ordered" /></td>
+        <td class="num"><MoneyText :value="r.invoiced" /></td>
+        <td class="num"><MoneyText :value="r.open" /></td>
+        <td class="num">{{ r.sharePct }}%</td>
+      </tr>
+    </template>
+    <template #foot>
+      <tr class="bg-erp-head font-bold">
+        <td colspan="2">Total · {{ report.totals.orders }} sales orders</td>
+        <td colspan="3" />
+        <td class="num"><MoneyText :value="report.totals.ordered" /></td>
+        <td class="num"><MoneyText :value="report.totals.invoiced" /></td>
+        <td class="num"><MoneyText :value="report.totals.open" /></td>
+        <td class="num">100%</td>
+      </tr>
+    </template>
+    <template #note>
+      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+    </template>
+  </ReportTable>
 </template>

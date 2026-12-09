@@ -7,6 +7,7 @@ import MoneyText from '@/components/erp/MoneyText.vue'
 import NoticeBanner from '@/components/erp/NoticeBanner.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
@@ -114,85 +115,97 @@ function exportCsv() {
       <h2 class="m-0 text-[15px] font-bold">Still to deliver, by what it waits for (RM)</h2>
       <ReportChart :rows="chart" measure="Still to deliver" chart-id="report-open-orders" empty="No open sales orders." />
     </section>
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <h2 class="m-0 text-[15px] font-bold">By customer</h2>
-      <table class="erp-table">
-        <thead><tr><th>Customer</th><th class="num">Orders</th><th class="num">Still to deliver (RM)</th></tr></thead>
-        <tbody>
-          <tr v-if="!report.byCustomer.length"><td colspan="3" class="text-erp-muted">No open sales orders.</td></tr>
-          <tr v-for="c in report.byCustomer" :key="c.customerCode">
-            <td>{{ c.customerName }}</td>
-            <td class="num">{{ c.orders }}</td>
-            <td class="num"><MoneyText :value="c.openValue" /></td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+    <ReportTable
+      title="By customer"
+      :rows="report.byCustomer"
+      :search-text="(c) => c.customerName"
+      placeholder="Search customer"
+      noun="customer"
+      :cols="3"
+      compact
+      empty="No open sales orders."
+    >
+      <template #head><tr><th>Customer</th><th class="num">Orders</th><th class="num">Still to deliver (RM)</th></tr></template>
+      <template #default="{ rows }">
+        <tr v-for="c in rows" :key="c.customerCode">
+          <td>{{ c.customerName }}</td>
+          <td class="num">{{ c.orders }}</td>
+          <td class="num"><MoneyText :value="c.openValue" /></td>
+        </tr>
+      </template>
+    </ReportTable>
   </div>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Detail</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>Customer</th>
-            <th>Wanted by</th>
-            <th>Item</th>
-            <th class="num">Ordered</th>
-            <th class="num">Delivered</th>
-            <th class="num">Invoiced</th>
-            <th class="num">Open</th>
-            <th class="num">Open (RM)</th>
-            <th>Waiting for</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.orders.length"><td colspan="10" class="text-erp-muted">No open sales orders.</td></tr>
-          <template v-for="o in report.orders" :key="o.id">
-            <tr v-for="(l, i) in o.lines" :key="`${o.id}-${l.lineNo}`">
-              <td v-if="i === 0" :rowspan="o.lines.length" class="align-top whitespace-nowrap">
-                <RouterLink v-if="!o.isMigrated" :to="`/sales/orders/${o.id}`" class="erp-link font-semibold">{{ o.docNo }}</RouterLink>
-                <span v-else class="font-semibold">{{ o.docNo }}</span>
-                <span class="mt-1 block"><StatusChip :status="o.status" :label="o.balanceCancelled ? 'Balance cancelled' : undefined" /></span>
-                <span class="mt-1 block text-xs text-erp-muted">{{ formatDate(o.docDate) }}</span>
-              </td>
-              <td v-if="i === 0" :rowspan="o.lines.length" class="align-top">
-                {{ o.customerName }}
-                <span class="block text-xs text-erp-muted">{{ o.agentName }}</span>
-              </td>
-              <td v-if="i === 0" :rowspan="o.lines.length" class="align-top whitespace-nowrap">
-                {{ o.wantedBy ? formatDayMonth(o.wantedBy) : '—' }}
-                <StatusChip v-if="o.late" status="LATE" label="Late" group="cancelled" />
-                <span v-if="o.promisedDate" class="block text-xs text-erp-muted">Promised {{ formatDayMonth(o.promisedDate) }}</span>
-              </td>
-              <td>
-                <span class="block font-semibold whitespace-nowrap">{{ l.itemCode }}</span>
-                <span class="block text-xs text-erp-muted">{{ l.itemName }}</span>
-              </td>
-              <td class="num">{{ qtyWithUnit(l.ordered, l.uomCode) }}</td>
-              <td class="num">{{ formatQty(l.delivered) }}</td>
-              <td class="num">{{ formatQty(l.invoiced) }}</td>
-              <td class="num font-semibold">{{ formatQty(l.open) }}</td>
-              <td class="num"><MoneyText :value="l.openValue" /></td>
-              <td>
-                <StatusChip :status="l.reason" :label="l.reasonLabel" :group="REASON_GROUP[l.reason]" />
-                <span v-if="l.detail" class="mt-0.5 block text-xs text-erp-muted">{{ l.detail }}</span>
-              </td>
-            </tr>
-          </template>
-          <tr v-if="report.orders.length" class="bg-erp-head font-bold">
-            <td colspan="8">Total · {{ report.orders.length }} orders</td>
-            <td class="num"><MoneyText :value="report.totals.openValue" /></td>
-            <td />
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="m-0 text-xs text-erp-muted">
-      Open = ordered − delivered − cancelled, valued at the order’s prices with tax. A balance a draft cancel order takes is shown as being cancelled until the
-      cancel order is released.
-    </p>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Detail"
+    :rows="report.orders"
+    :search-text="(o) => [o.docNo, o.customerName, o.agentName, ...o.lines.map((l) => `${l.itemCode} ${l.itemName} ${l.reasonLabel}`)].join(' ')"
+    placeholder="Search order, customer, item or reason"
+    noun="order"
+    :cols="10"
+    empty="No open sales orders."
+  >
+    <template #head>
+      <tr>
+        <th>Order</th>
+        <th>Customer</th>
+        <th>Wanted by</th>
+        <th>Item</th>
+        <th class="num">Ordered</th>
+        <th class="num">Delivered</th>
+        <th class="num">Invoiced</th>
+        <th class="num">Open</th>
+        <th class="num">Open (RM)</th>
+        <th>Waiting for</th>
+      </tr>
+    </template>
+    <template #default="{ rows }">
+      <template v-for="o in rows" :key="o.id">
+        <tr v-for="(l, i) in o.lines" :key="`${o.id}-${l.lineNo}`">
+          <td v-if="i === 0" :rowspan="o.lines.length" class="align-top whitespace-nowrap">
+            <RouterLink v-if="!o.isMigrated" :to="`/sales/orders/${o.id}`" class="erp-link font-semibold">{{ o.docNo }}</RouterLink>
+            <span v-else class="font-semibold">{{ o.docNo }}</span>
+            <span class="mt-1 block"><StatusChip :status="o.status" :label="o.balanceCancelled ? 'Balance cancelled' : undefined" /></span>
+            <span class="mt-1 block text-xs text-erp-muted">{{ formatDate(o.docDate) }}</span>
+          </td>
+          <td v-if="i === 0" :rowspan="o.lines.length" class="align-top">
+            {{ o.customerName }}
+            <span class="block text-xs text-erp-muted">{{ o.agentName }}</span>
+          </td>
+          <td v-if="i === 0" :rowspan="o.lines.length" class="align-top whitespace-nowrap">
+            {{ o.wantedBy ? formatDayMonth(o.wantedBy) : '—' }}
+            <StatusChip v-if="o.late" status="LATE" label="Late" group="cancelled" />
+            <span v-if="o.promisedDate" class="block text-xs text-erp-muted">Promised {{ formatDayMonth(o.promisedDate) }}</span>
+          </td>
+          <td>
+            <span class="block font-semibold whitespace-nowrap">{{ l.itemCode }}</span>
+            <span class="block text-xs text-erp-muted">{{ l.itemName }}</span>
+          </td>
+          <td class="num">{{ qtyWithUnit(l.ordered, l.uomCode) }}</td>
+          <td class="num">{{ formatQty(l.delivered) }}</td>
+          <td class="num">{{ formatQty(l.invoiced) }}</td>
+          <td class="num font-semibold">{{ formatQty(l.open) }}</td>
+          <td class="num"><MoneyText :value="l.openValue" /></td>
+          <td>
+            <StatusChip :status="l.reason" :label="l.reasonLabel" :group="REASON_GROUP[l.reason]" />
+            <span v-if="l.detail" class="mt-0.5 block text-xs text-erp-muted">{{ l.detail }}</span>
+          </td>
+        </tr>
+      </template>
+    </template>
+    <template #foot>
+      <tr class="bg-erp-head font-bold">
+        <td colspan="8">Total · {{ report.orders.length }} orders</td>
+        <td class="num"><MoneyText :value="report.totals.openValue" /></td>
+        <td />
+      </tr>
+    </template>
+    <template #note>
+  <p class="m-0 text-xs text-erp-muted">
+    Open = ordered − delivered − cancelled, valued at the order’s prices with tax. A balance a draft cancel order takes is shown as being cancelled until the
+    cancel order is released.
+  </p>
+    </template>
+  </ReportTable>
 </template>

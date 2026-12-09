@@ -6,6 +6,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
 import { formatDate, formatMonthYear, formatRm } from '@/utils/format'
@@ -72,21 +73,30 @@ function exportCsv() {
     <ReportChart :rows="bars" measure="Fully paid, before tax" chart-id="report-paid-orders" />
   </section>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Salespeople</h2>
-    <table class="erp-table">
-      <thead><tr><th>Salesperson</th><th class="num">Orders</th><th class="num">Before tax (RM)</th><th class="num">Total (RM)</th></tr></thead>
-      <tbody>
-        <tr v-if="!report.byAgent.length"><td colspan="4" class="text-erp-muted">No order became fully paid in this month.</td></tr>
-        <tr v-for="a in report.byAgent" :key="a.agentCode">
-          <td><span class="font-semibold">{{ a.agentName }}</span> <span class="text-xs text-erp-muted">{{ a.agentCode }}</span></td>
-          <td class="num">{{ a.count }}</td>
-          <td class="num font-semibold"><MoneyText :value="a.beforeTax" /></td>
-          <td class="num"><MoneyText :value="a.total" /></td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Salespeople"
+    :rows="report.byAgent"
+    :search-text="(a) => `${a.agentName} ${a.agentCode}`"
+    placeholder="Search salesperson"
+    noun="salesperson"
+    plural="salespeople"
+    :cols="4"
+    compact
+    empty="No order became fully paid in this month."
+  >
+    <template #head>
+      <tr><th>Salesperson</th><th class="num">Orders</th><th class="num">Before tax (RM)</th><th class="num">Total (RM)</th></tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="a in rows" :key="a.agentCode">
+        <td><span class="font-semibold">{{ a.agentName }}</span> <span class="text-xs text-erp-muted">{{ a.agentCode }}</span></td>
+        <td class="num">{{ a.count }}</td>
+        <td class="num font-semibold"><MoneyText :value="a.beforeTax" /></td>
+        <td class="num"><MoneyText :value="a.total" /></td>
+      </tr>
+    </template>
+  </ReportTable>
 
   <section v-if="report && showGroups" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
     <h2 class="m-0 text-[15px] font-bold">Salesman groups</h2>
@@ -104,29 +114,38 @@ function exportCsv() {
     </table>
   </section>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Orders</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead><tr><th>Fully paid on</th><th>Sales order</th><th>Customer</th><th>Salesperson</th><th class="num">Before tax</th><th class="num">Total (RM)</th></tr></thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td colspan="6" class="text-erp-muted">No order became fully paid in this month.</td></tr>
-          <tr v-for="r in report.rows" :key="r.id">
-            <td class="whitespace-nowrap">{{ formatDate(r.paidOn) }}</td>
-            <td class="whitespace-nowrap"><RouterLink :to="`/sales/orders/${r.id}`" class="erp-link font-semibold">{{ r.docNo }}</RouterLink><span class="block text-xs text-erp-muted">{{ formatDate(r.docDate) }}</span></td>
-            <td>{{ r.customerName }}</td>
-            <td>{{ r.agentName }}<span v-if="showGroups && r.salesGroup" class="block text-xs text-erp-muted">{{ r.salesGroup }}</span></td>
-            <td class="num font-semibold"><MoneyText :value="r.beforeTax" /></td>
-            <td class="num"><MoneyText :value="r.total" /></td>
-          </tr>
-          <tr v-if="report.rows.length" class="bg-erp-head font-bold">
-            <td colspan="4">Total · {{ plural(report.rows.length, 'order', 'orders') }}</td>
-            <td class="num"><MoneyText :value="report.totals.beforeTax" /></td>
-            <td class="num"><MoneyText :value="report.totals.total" /></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Orders"
+    :rows="report.rows"
+    :search-text="(r) => `${r.docNo} ${r.customerName} ${r.agentName}`"
+    placeholder="Search order, customer or salesperson"
+    noun="order"
+    :cols="6"
+    empty="No order became fully paid in this month."
+  >
+    <template #head>
+      <tr><th>Fully paid on</th><th>Sales order</th><th>Customer</th><th>Salesperson</th><th class="num">Before tax</th><th class="num">Total (RM)</th></tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="r.id">
+        <td class="whitespace-nowrap">{{ formatDate(r.paidOn) }}</td>
+        <td class="whitespace-nowrap"><RouterLink :to="`/sales/orders/${r.id}`" class="erp-link font-semibold">{{ r.docNo }}</RouterLink><span class="block text-xs text-erp-muted">{{ formatDate(r.docDate) }}</span></td>
+        <td>{{ r.customerName }}</td>
+        <td>{{ r.agentName }}<span v-if="showGroups && r.salesGroup" class="block text-xs text-erp-muted">{{ r.salesGroup }}</span></td>
+        <td class="num font-semibold"><MoneyText :value="r.beforeTax" /></td>
+        <td class="num"><MoneyText :value="r.total" /></td>
+      </tr>
+    </template>
+    <template #foot>
+      <tr class="bg-erp-head font-bold">
+        <td colspan="4">Total · {{ plural(report.rows.length, 'order', 'orders') }}</td>
+        <td class="num"><MoneyText :value="report.totals.beforeTax" /></td>
+        <td class="num"><MoneyText :value="report.totals.total" /></td>
+      </tr>
+    </template>
+    <template #note>
+      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+    </template>
+  </ReportTable>
 </template>

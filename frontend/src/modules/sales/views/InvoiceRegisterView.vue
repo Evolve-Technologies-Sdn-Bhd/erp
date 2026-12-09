@@ -5,6 +5,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import StatusChip from '@/components/erp/StatusChip.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
@@ -89,56 +90,63 @@ function exportCsv() {
     </div>
   </div>
 
-  <section v-if="report" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <h2 class="m-0 text-[15px] font-bold">Register</h2>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Document</th>
-            <th>Customer</th>
-            <th>Reference</th>
-            <th class="num">Before tax</th>
-            <th class="num">Tax</th>
-            <th class="num">Total (RM)</th>
-            <th class="num">Balance due</th>
-            <th>Payment</th>
-            <th>e-Invoice</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td colspan="10" class="text-erp-muted">Nothing released in this period.</td></tr>
-          <tr v-for="r in report.rows" :key="r.id">
-            <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
-            <td class="whitespace-nowrap">
-              <RouterLink v-if="r.to" :to="r.to" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
-              <span v-else class="font-semibold">{{ r.docNo }}</span>
-              <span class="block text-xs text-erp-muted">{{ r.typeLabel }}</span>
-            </td>
-            <td>{{ r.customerName }}</td>
-            <td class="whitespace-nowrap">{{ r.reference ?? '—' }}</td>
-            <td class="num"><MoneyText :value="r.beforeTax" /></td>
-            <td class="num"><MoneyText :value="r.tax" /></td>
-            <td class="num font-semibold"><MoneyText :value="r.total" /></td>
-            <td class="num">
-              <template v-if="r.balance !== null"><MoneyText :value="r.balance" /><span v-if="r.dueDate" class="block text-[11px] text-erp-muted">due {{ formatDayMonth(r.dueDate) }}</span></template>
-              <span v-else class="text-erp-muted">—</span>
-            </td>
-            <td><StatusChip v-if="r.payment" :status="r.payment.key" :label="r.payment.label" :group="PAYMENT_GROUP[r.payment.key]" /></td>
-            <td><StatusChip v-if="r.eInvoice" :status="r.eInvoice.state" :label="r.eInvoice.label" :group="EINVOICE_GROUP[r.eInvoice.state]" /></td>
-          </tr>
-          <tr v-if="report.rows.length" class="bg-erp-head font-bold">
-            <td colspan="4">Total · {{ plural(report.rows.length, 'document', 'documents') }}</td>
-            <td class="num"><MoneyText :value="report.totals.beforeTax" /></td>
-            <td class="num"><MoneyText :value="report.totals.tax" /></td>
-            <td class="num"><MoneyText :value="report.totals.total" /></td>
-            <td colspan="3" />
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p v-for="n in report.notes" :key="n" class="m-0 text-xs text-erp-muted">{{ n }}</p>
-    <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-  </section>
+  <ReportTable
+    v-if="report"
+    title="Register"
+    :rows="report.rows"
+    :search-text="(r) => `${r.docNo} ${r.customerName}`"
+    placeholder="Search document or customer"
+    noun="document"
+    :cols="10"
+    empty="Nothing released in this period."
+  >
+    <template #head>
+      <tr>
+        <th>Date</th>
+        <th>Document</th>
+        <th>Customer</th>
+        <th>Reference</th>
+        <th class="num">Before tax</th>
+        <th class="num">Tax</th>
+        <th class="num">Total (RM)</th>
+        <th class="num">Balance due</th>
+        <th>Payment</th>
+        <th>e-Invoice</th>
+      </tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="r.id">
+        <td class="whitespace-nowrap">{{ formatDayMonth(r.docDate) }}</td>
+        <td class="whitespace-nowrap">
+          <RouterLink v-if="r.to" :to="r.to" class="erp-link font-semibold">{{ r.docNo }}</RouterLink>
+          <span v-else class="font-semibold">{{ r.docNo }}</span>
+          <span class="block text-xs text-erp-muted">{{ r.typeLabel }}</span>
+        </td>
+        <td>{{ r.customerName }}</td>
+        <td class="whitespace-nowrap">{{ r.reference ?? '—' }}</td>
+        <td class="num"><MoneyText :value="r.beforeTax" /></td>
+        <td class="num"><MoneyText :value="r.tax" /></td>
+        <td class="num font-semibold"><MoneyText :value="r.total" /></td>
+        <td class="num">
+          <template v-if="r.balance !== null"><MoneyText :value="r.balance" /><span v-if="r.dueDate" class="block text-[11px] text-erp-muted">due {{ formatDayMonth(r.dueDate) }}</span></template>
+          <span v-else class="text-erp-muted">—</span>
+        </td>
+        <td><StatusChip v-if="r.payment" :status="r.payment.key" :label="r.payment.label" :group="PAYMENT_GROUP[r.payment.key]" /></td>
+        <td><StatusChip v-if="r.eInvoice" :status="r.eInvoice.state" :label="r.eInvoice.label" :group="EINVOICE_GROUP[r.eInvoice.state]" /></td>
+      </tr>
+    </template>
+    <template #foot>
+      <tr class="bg-erp-head font-bold">
+        <td colspan="4">Total · {{ plural(report.rows.length, 'document', 'documents') }}</td>
+        <td class="num"><MoneyText :value="report.totals.beforeTax" /></td>
+        <td class="num"><MoneyText :value="report.totals.tax" /></td>
+        <td class="num"><MoneyText :value="report.totals.total" /></td>
+        <td colspan="3" />
+      </tr>
+    </template>
+    <template #note>
+      <p v-for="n in report.notes" :key="n" class="m-0 text-xs text-erp-muted">{{ n }}</p>
+      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+    </template>
+  </ReportTable>
 </template>

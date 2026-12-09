@@ -7,6 +7,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
 import { formatDate, formatDayMonth, formatRm } from '@/utils/format'
@@ -91,75 +92,88 @@ function exportCsv() {
     <KpiCard label="Not yet due" :value="report ? formatRm(report.kpis.notDue.amount) : '—'" sub="Within their credit term" :loading="loading && !report" />
   </div>
 
-  <section v-if="report" data-tour="report:by-customer" class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-    <div class="flex items-baseline justify-between gap-3">
-      <h2 class="m-0 text-[15px] font-bold">By customer</h2>
-      <span class="text-xs text-erp-muted">{{ byDue ? 'Days overdue, from the due date' : 'Days since the invoice date' }}</span>
-    </div>
-    <div class="overflow-x-auto">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Customer</th>
-            <th class="num">Credit limit</th>
-            <th class="num">Balance</th>
-            <th v-for="c in report.columns" :key="c.key" class="num">{{ c.label }}</th>
-            <th class="num">Oldest</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="!report.rows.length"><td :colspan="report.columns.length + 4" class="text-erp-muted">Nobody owes anything.</td></tr>
-          <tr v-for="r in report.rows" :key="r.customerCode">
-            <td class="font-bold">{{ r.customerName }}<span class="block text-xs font-normal text-erp-muted">{{ r.invoices }} {{ r.invoices === 1 ? 'invoice' : 'invoices' }}</span></td>
-            <td class="num" :class="{ 'text-note-error-text': r.overLimit }"><MoneyText v-if="r.creditLimit" :value="r.creditLimit" /><span v-else class="text-erp-muted">No limit</span></td>
-            <td class="num font-bold"><MoneyText :value="r.balance" /></td>
-            <td v-for="c in report.columns" :key="c.key" class="num">
-              <span v-if="isZero(r.cells[c.key])" class="text-erp-muted">–</span>
-              <MoneyText v-else :value="r.cells[c.key]" />
-            </td>
-            <td class="num whitespace-nowrap">{{ r.oldestDays > 0 ? days(r.oldestDays) : 'Not due' }}</td>
-          </tr>
-          <tr v-if="report.rows.length" class="bg-erp-head font-bold">
-            <td>Total</td>
-            <td />
-            <td class="num"><MoneyText :value="report.totals.balance" /></td>
-            <td v-for="c in report.columns" :key="c.key" class="num">
-              <span v-if="isZero(report.totals.cells[c.key])" class="font-normal text-erp-muted">–</span>
-              <MoneyText v-else :value="report.totals.cells[c.key]" />
-            </td>
-            <td />
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <ReportTable
+    v-if="report"
+    data-tour="report:by-customer"
+    title="By customer"
+    :rows="report.rows"
+    :search-text="(r) => r.customerName"
+    placeholder="Search customer"
+    noun="customer"
+    :cols="report.columns.length + 4"
+    empty="Nobody owes anything."
+  >
+    <template #tools><span class="text-xs text-erp-muted">· {{ byDue ? 'Days overdue, from the due date' : 'Days since the invoice date' }}</span></template>
+    <template #head>
+      <tr>
+        <th>Customer</th>
+        <th class="num">Credit limit</th>
+        <th class="num">Balance</th>
+        <th v-for="c in report.columns" :key="c.key" class="num">{{ c.label }}</th>
+        <th class="num">Oldest</th>
+      </tr>
+    </template>
+    <template #default="{ rows }">
+      <tr v-for="r in rows" :key="r.customerCode">
+        <td class="font-bold">{{ r.customerName }}<span class="block text-xs font-normal text-erp-muted">{{ r.invoices }} {{ r.invoices === 1 ? 'invoice' : 'invoices' }}</span></td>
+        <td class="num" :class="{ 'text-note-error-text': r.overLimit }"><MoneyText v-if="r.creditLimit" :value="r.creditLimit" /><span v-else class="text-erp-muted">No limit</span></td>
+        <td class="num font-bold"><MoneyText :value="r.balance" /></td>
+        <td v-for="c in report.columns" :key="c.key" class="num">
+          <span v-if="isZero(r.cells[c.key])" class="text-erp-muted">–</span>
+          <MoneyText v-else :value="r.cells[c.key]" />
+        </td>
+        <td class="num whitespace-nowrap">{{ r.oldestDays > 0 ? days(r.oldestDays) : 'Not due' }}</td>
+      </tr>
+    </template>
+    <template #foot>
+      <tr class="bg-erp-head font-bold">
+        <td>Total</td>
+        <td />
+        <td class="num"><MoneyText :value="report.totals.balance" /></td>
+        <td v-for="c in report.columns" :key="c.key" class="num">
+          <span v-if="isZero(report.totals.cells[c.key])" class="font-normal text-erp-muted">–</span>
+          <MoneyText v-else :value="report.totals.cells[c.key]" />
+        </td>
+        <td />
+      </tr>
+    </template>
+  </ReportTable>
 
   <div v-if="report" class="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4 max-lg:not-print:grid-cols-1">
     <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
       <h2 class="m-0 text-[15px] font-bold">Balance by age (RM)</h2>
       <ReportChart :rows="chart" measure="Balance due" chart-id="report-aging" :views="['bar', 'hbar', 'donut', 'table']" empty="Nobody owes anything." />
     </section>
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <h2 class="m-0 text-[15px] font-bold">Unpaid invoices, oldest first</h2>
-      <table class="erp-table">
-        <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th class="num">{{ byDue ? 'Overdue' : 'Age' }}</th><th class="num">Balance (RM)</th></tr></thead>
-        <tbody>
-          <tr v-for="i in report.invoices" :key="i.id">
-            <td class="whitespace-nowrap">
-              <RouterLink v-if="!i.isMigrated" :to="`/sales/invoices/${i.id}`" class="erp-link font-semibold">{{ i.docNo }}</RouterLink>
-              <span v-else class="font-semibold">{{ i.docNo }}</span>
-            </td>
-            <td>{{ i.customerName }}</td>
-            <td class="whitespace-nowrap">{{ i.dueDate ? formatDayMonth(i.dueDate) : '—' }}</td>
-            <td class="num whitespace-nowrap" :class="{ 'font-semibold text-note-error-text': byDue && i.days > 60 }">
-              {{ byDue && i.days <= 0 ? 'Not due' : days(i.days) }}
-              <span v-if="i.column !== 'notDue'" class="block text-[11px] font-normal text-erp-muted">{{ columnLabel(i.column) }}</span>
-            </td>
-            <td class="num"><MoneyText :value="i.balance" /></td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-    </section>
+    <ReportTable
+      title="Unpaid invoices, oldest first"
+      :rows="report.invoices"
+      :search-text="(i) => `${i.docNo} ${i.customerName}`"
+      placeholder="Search invoice or customer"
+      noun="invoice"
+      :cols="5"
+      empty="Nobody owes anything."
+    >
+      <template #head>
+        <tr><th>Invoice</th><th>Customer</th><th>Due</th><th class="num">{{ byDue ? 'Overdue' : 'Age' }}</th><th class="num">Balance (RM)</th></tr>
+      </template>
+      <template #default="{ rows }">
+        <tr v-for="i in rows" :key="i.id">
+          <td class="whitespace-nowrap">
+            <RouterLink v-if="!i.isMigrated" :to="`/sales/invoices/${i.id}`" class="erp-link font-semibold">{{ i.docNo }}</RouterLink>
+            <span v-else class="font-semibold">{{ i.docNo }}</span>
+          </td>
+          <td>{{ i.customerName }}</td>
+          <td class="whitespace-nowrap">{{ i.dueDate ? formatDayMonth(i.dueDate) : '—' }}</td>
+          <td class="num whitespace-nowrap" :class="{ 'font-semibold text-note-error-text': byDue && i.days > 60 }">
+            {{ byDue && i.days <= 0 ? 'Not due' : days(i.days) }}
+            <span v-if="i.column !== 'notDue'" class="block text-[11px] font-normal text-erp-muted">{{ columnLabel(i.column) }}</span>
+          </td>
+          <td class="num"><MoneyText :value="i.balance" /></td>
+        </tr>
+      </template>
+      <template #note>
+        <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+      </template>
+    </ReportTable>
   </div>
 </template>

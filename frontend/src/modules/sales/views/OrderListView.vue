@@ -61,11 +61,12 @@ onMounted(async () => {
 })
 const showTypes = computed(() => salesTypes.value.length > 0 || rows.value.some((r) => r.salesType))
 
-const customerText = ref(list.params.value.customer ?? '')
+// One box finds an order by its number or its customer (9 Dec 2026: an SO number typed here found nothing).
+const customerText = ref(list.params.value.q ?? list.params.value.customer ?? '')
 let customerTimer: ReturnType<typeof setTimeout> | undefined
 watch(customerText, (value) => {
   clearTimeout(customerTimer)
-  customerTimer = setTimeout(() => list.setFilter('customer', value.trim()), 350)
+  customerTimer = setTimeout(() => list.setFilters({ q: value.trim() || undefined, customer: undefined }), 350)
 })
 
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -176,7 +177,7 @@ const chipOf = (o: OrderListItem) => (o.balanceCancelled ? { status: 'CANCELLED'
     <button type="button" class="erp-btn erp-btn-secondary" @click="list.reload()">Try again</button>
   </div>
 
-  <ListBox v-model:search="customerText" placeholder="Search customer" :count="showing" :active-filters="activeFilters" :selected="selection.length">
+  <ListBox v-model:search="customerText" placeholder="Search SO no or customer" :count="showing" :active-filters="activeFilters" :selected="selection.length">
     <template #filters>
       <select class="erp-input" aria-label="Filter by sales agent" :value="list.params.value.agent" @change="list.setFilter('agent', ($event.target as HTMLSelectElement).value)">
         <option value="">All sales agents</option>

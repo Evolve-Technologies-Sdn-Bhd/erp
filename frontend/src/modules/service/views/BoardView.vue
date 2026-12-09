@@ -221,6 +221,16 @@ const waiting = computed(() => {
   return { pending: searched('pending'), postponed: searched('postponed'), counts: { pending: of('pending').length, postponed: of('postponed').length } }
 })
 const shownWaiting = computed(() => waiting.value[waitTab.value])
+// Twenty at a time (9 Dec 2026: over a thousand jobs brought over from an old system made a list nobody could scroll).
+const WAIT_PAGE = 20
+const waitPage = ref(0)
+const waitPages = computed(() => Math.max(1, Math.ceil(shownWaiting.value.length / WAIT_PAGE)))
+const pagedWaiting = computed(() => shownWaiting.value.slice(waitPage.value * WAIT_PAGE, (waitPage.value + 1) * WAIT_PAGE))
+const waitRange = computed(() => {
+  const n = shownWaiting.value.length
+  return n ? `${(waitPage.value * WAIT_PAGE + 1).toLocaleString()}–${Math.min(n, (waitPage.value + 1) * WAIT_PAGE).toLocaleString()} of ${n.toLocaleString()}` : ''
+})
+watch([waitTab, sort, () => waitSearch.value[waitTab.value], () => board.value], () => (waitPage.value = 0))
 const SITE_TAG: Record<string, string> = { LANDED: 'LANDED', CONDO: 'CONDO', COMMERCIAL: 'SHOP' }
 
 // ── The time grid ────────────────────────────────────────────────────────────
@@ -488,8 +498,16 @@ const openDay = (day: string) => setQuery({ date: day, view: undefined })
           <div class="font-semibold">Moving {{ picked.docNo }} · {{ picked.typeLabel }}</div>
           <div class="text-xs text-erp-muted">{{ picked.customerName }} · now with {{ picked.bookedPerson }}</div>
         </div>
+        <div v-if="waitPages > 1" class="flex items-center justify-between text-xs text-erp-muted" aria-label="Pages of jobs waiting">
+          <span>{{ waitRange }}</span>
+          <span class="flex items-center gap-1">
+            <button type="button" class="erp-btn-secondary h-7 w-7 justify-center px-0" :disabled="waitPage === 0" aria-label="Previous jobs" @click="waitPage--">‹</button>
+            <span>{{ waitPage + 1 }} / {{ waitPages }}</span>
+            <button type="button" class="erp-btn-secondary h-7 w-7 justify-center px-0" :disabled="waitPage >= waitPages - 1" aria-label="Next jobs" @click="waitPage++">›</button>
+          </span>
+        </div>
         <button
-          v-for="j in shownWaiting"
+          v-for="j in pagedWaiting"
           :key="j.id"
           type="button"
           class="flex flex-col gap-0.5 rounded-lg border px-3 py-2 text-left text-[13px] transition-colors"

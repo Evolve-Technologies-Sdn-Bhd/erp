@@ -6,6 +6,7 @@ import KpiCard from '@/components/erp/KpiCard.vue'
 import MoneyText from '@/components/erp/MoneyText.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
 import ReportActions from '@/components/erp/ReportActions.vue'
+import ReportTable from '@/components/erp/ReportTable.vue'
 import { useReport } from '@/composables/useReport'
 import { downloadCsv } from '@/utils/csv'
 import { formatMonthYear, formatRm } from '@/utils/format'
@@ -64,46 +65,69 @@ function exportCsv() {
   </div>
 
   <div v-if="report" class="grid grow grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4 max-lg:not-print:grid-cols-1">
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="m-0 text-[15px] font-bold">Ordered by customer (RM)</h2>
-      </div>
-      <ReportChart :rows="chart" measure="Ordered" part-name="Invoiced" rest-name="Not invoiced yet" chart-id="report-by-customer" empty="No sales orders in this period." />
-      <p v-for="n in report.notes" :key="n" class="m-0 text-xs text-erp-muted">{{ n }}</p>
+    <div class="flex min-w-0 flex-col gap-4">
+      <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="m-0 text-[15px] font-bold">Ordered by customer (RM)</h2>
+        </div>
+        <ReportChart :rows="chart" measure="Ordered" part-name="Invoiced" rest-name="Not invoiced yet" chart-id="report-by-customer" empty="No sales orders in this period." />
+        <p v-for="n in report.notes" :key="n" class="m-0 text-xs text-erp-muted">{{ n }}</p>
+      </section>
 
-      <h2 class="m-0 mt-2 text-[15px] font-bold">By sales agent</h2>
-      <table class="erp-table">
-        <thead><tr><th>Agent</th><th class="num">Orders</th><th class="num">Ordered (RM)</th></tr></thead>
-        <tbody>
-          <tr v-for="a in report.agents" :key="a.agentCode"><td>{{ a.agentName }}</td><td class="num">{{ a.orders }}</td><td class="num"><MoneyText :value="a.ordered" /></td></tr>
-        </tbody>
-      </table>
-    </section>
+      <ReportTable
+        title="By sales agent"
+        :rows="report.agents"
+        :search-text="(a) => a.agentName"
+        placeholder="Search agent"
+        noun="agent"
+        :cols="3"
+        compact
+        empty="No sales orders in this period."
+      >
+        <template #head>
+          <tr><th>Agent</th><th class="num">Orders</th><th class="num">Ordered (RM)</th></tr>
+        </template>
+        <template #default="{ rows }">
+          <tr v-for="a in rows" :key="a.agentCode"><td>{{ a.agentName }}</td><td class="num">{{ a.orders }}</td><td class="num"><MoneyText :value="a.ordered" /></td></tr>
+        </template>
+      </ReportTable>
+    </div>
 
-    <section class="erp-card flex flex-col gap-3 px-5 py-[18px]">
-      <h2 class="m-0 text-[15px] font-bold">Detail</h2>
-      <table class="erp-table">
-        <thead><tr><th>Customer</th><th class="num">Orders</th><th class="num">Ordered</th><th class="num">Invoiced</th><th class="num">Open</th><th class="num">Share</th></tr></thead>
-        <tbody>
-          <tr v-for="r in report.rows" :key="r.customerCode">
-            <td class="font-bold">{{ r.customerName }}</td>
-            <td class="num">{{ r.orders }}</td>
-            <td class="num"><MoneyText :value="r.ordered" /></td>
-            <td class="num"><MoneyText :value="r.invoiced" /></td>
-            <td class="num"><MoneyText :value="r.open" /></td>
-            <td class="num">{{ r.sharePct }}%</td>
-          </tr>
-          <tr class="bg-erp-head font-bold">
-            <td>Total</td>
-            <td class="num">{{ report.totals.orders }}</td>
-            <td class="num"><MoneyText :value="report.totals.ordered" /></td>
-            <td class="num"><MoneyText :value="report.totals.invoiced" /></td>
-            <td class="num"><MoneyText :value="report.totals.open" /></td>
-            <td class="num">100%</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
-    </section>
+    <ReportTable
+      title="Detail"
+      :rows="report.rows"
+      :search-text="(r) => r.customerName"
+      placeholder="Search customer"
+      noun="customer"
+      :cols="6"
+      empty="No sales orders in this period."
+    >
+      <template #head>
+        <tr><th>Customer</th><th class="num">Orders</th><th class="num">Ordered</th><th class="num">Invoiced</th><th class="num">Open</th><th class="num">Share</th></tr>
+      </template>
+      <template #default="{ rows }">
+        <tr v-for="r in rows" :key="r.customerCode">
+          <td class="font-bold">{{ r.customerName }}</td>
+          <td class="num">{{ r.orders }}</td>
+          <td class="num"><MoneyText :value="r.ordered" /></td>
+          <td class="num"><MoneyText :value="r.invoiced" /></td>
+          <td class="num"><MoneyText :value="r.open" /></td>
+          <td class="num">{{ r.sharePct }}%</td>
+        </tr>
+      </template>
+      <template #foot>
+        <tr class="bg-erp-head font-bold">
+          <td>Total</td>
+          <td class="num">{{ report.totals.orders }}</td>
+          <td class="num"><MoneyText :value="report.totals.ordered" /></td>
+          <td class="num"><MoneyText :value="report.totals.invoiced" /></td>
+          <td class="num"><MoneyText :value="report.totals.open" /></td>
+          <td class="num">100%</td>
+        </tr>
+      </template>
+      <template #note>
+        <p class="m-0 text-xs text-erp-muted">{{ report.footnote }}</p>
+      </template>
+    </ReportTable>
   </div>
 </template>
