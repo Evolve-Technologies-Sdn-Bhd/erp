@@ -1474,13 +1474,14 @@ const viewRows = computed<ViewRow[]>(() => {
                     <tr data-tour="so:voucher" :data-filled="v.voucherNo.trim() && Number(v.amount) > 0 ? 'true' : 'false'">
                       <td class="text-erp-muted">{{ form.lines.length + i + 1 }}</td>
                       <td>
+                        <!-- The code on top, the description under it, as on the released order (client, 14 Dec 2026). -->
                         <template v-if="salesFlow.voucherControl">
-                          <div class="flex items-center gap-2"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /><span class="font-bold">{{ v.description }}</span></div>
+                          <div class="flex items-center gap-2"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /><span class="font-bold">{{ v.voucherNo }}</span></div>
                           <select v-if="!v.amount || vouchersFor(v).some((x) => x.voucherNo === v.voucherNo)" :value="v.voucherNo" class="erp-input mt-1 h-8 min-w-[220px] text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].voucherNo`])" :aria-label="`${v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'}, line ${form.lines.length + i + 1}`" @change="pickVoucher(v, ($event.target as HTMLSelectElement).value)">
                             <option value="" disabled>{{ vouchersFor(v).length ? (v.kind === 'REBATE' ? 'Pick a cash rebate' : 'Pick a voucher') : (v.kind === 'REBATE' ? 'No cash rebate is running' : 'No voucher is running') }}</option>
                             <option v-for="x in vouchersFor(v)" :key="x.voucherNo" :value="x.voucherNo" :disabled="!x.usable" :title="x.why ?? undefined">{{ x.voucherNo }} · {{ x.description }} · RM {{ formatMoney(x.amount) }}{{ x.why ? ` — ${x.why}` : '' }}</option>
                           </select>
-                          <div v-else class="text-xs text-erp-muted">no. {{ v.voucherNo }}</div>
+                          <div v-if="v.description" class="text-xs text-erp-muted">{{ v.description }}</div>
                           <select v-if="packageChoices(v).length > 1" v-model="v.packageCode" class="erp-input mt-1 h-8 min-w-[220px] text-xs" :aria-invalid="Boolean(errors[`vouchers[${i}].packageCode`])" :aria-label="`Package it comes off, line ${form.lines.length + i + 1}`">
                             <option :value="null" disabled>Pick the package it comes off</option>
                             <option v-for="p in packageChoices(v)" :key="p" :value="p">{{ p }}</option>
@@ -1488,8 +1489,8 @@ const viewRows = computed<ViewRow[]>(() => {
                           <div v-else-if="v.packageCode" class="text-xs text-erp-muted">off {{ v.packageCode }}</div>
                         </template>
                         <template v-else>
-                        <div class="flex items-center gap-2"><StatusChip status="DRAFT" label="Voucher" group="draft" /><input v-model="v.description" class="erp-cell min-w-[220px] text-left!" maxlength="100" :aria-label="`Voucher description, line ${form.lines.length + i + 1}`" /></div>
-                        <input v-model="v.voucherNo" class="erp-cell mt-1 w-full min-w-[220px] text-left!" maxlength="30" placeholder="Voucher no." :aria-invalid="Boolean(errors[`vouchers[${i}].voucherNo`])" :aria-label="`Voucher number, line ${form.lines.length + i + 1}`" />
+                        <div class="flex items-center gap-2"><StatusChip status="DRAFT" label="Voucher" group="draft" /><input v-model="v.voucherNo" class="erp-cell min-w-[220px] text-left!" maxlength="30" placeholder="Voucher no." :aria-invalid="Boolean(errors[`vouchers[${i}].voucherNo`])" :aria-label="`Voucher number, line ${form.lines.length + i + 1}`" /></div>
+                        <input v-model="v.description" class="erp-cell mt-1 w-full min-w-[220px] text-left!" maxlength="100" placeholder="Description" :aria-label="`Voucher description, line ${form.lines.length + i + 1}`" />
                         </template>
                       </td>
                       <td class="num">1</td>
@@ -1569,8 +1570,9 @@ const viewRows = computed<ViewRow[]>(() => {
                   </template>
                   <tr v-for="(v, vi) in order?.vouchers ?? []" :key="`${v.voucherNo}-${vi}`">
                     <td>
-                      <div class="flex flex-wrap items-center gap-x-2 font-bold"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /> {{ v.description }}</div>
-                      <div class="text-xs text-erp-muted">no. {{ v.voucherNo }}<template v-if="v.packageCode"> · off {{ v.packageCode }}</template><template v-if="v.invoiceNo"> · used on {{ v.invoiceNo }}</template></div>
+                      <!-- The code on top, the description under it (client, 14 Dec 2026). -->
+                      <div class="flex flex-wrap items-center gap-x-2 font-bold"><StatusChip status="DRAFT" :label="v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher'" group="draft" /> {{ v.voucherNo }}</div>
+                      <div class="text-xs text-erp-muted">{{ v.description }}<template v-if="v.packageCode"> · off {{ v.packageCode }}</template><template v-if="v.invoiceNo"> · used on {{ v.invoiceNo }}</template></div>
                     </td>
                     <td class="erp-num">1</td>
                     <td colspan="3" />
