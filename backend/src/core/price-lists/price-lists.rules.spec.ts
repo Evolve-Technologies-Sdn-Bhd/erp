@@ -42,10 +42,11 @@ describe('price list rules', () => {
     expect(pricedCount(rows)).toBe(2);
   });
 
-  it('lets a price start today or later, inside the list, above 0 and only once per item, unit and date', () => {
+  it('lets a price start today or later, inside the list, at 0 or more and only once per item, unit and date', () => {
     const ok = { itemCode: 'CH-DIN-01', uomCode: 'PCS', unitPrice: '260', validFrom: '2026-11-01' };
     expect(priceRowErrors([ok, { ...ok, validFrom: TODAY }], LIST, TODAY)).toEqual([]);
-    expect(priceRowErrors([{ ...ok, unitPrice: '0' }], LIST, TODAY)[0]!.message).toBe('A price must be more than 0.');
+    expect(priceRowErrors([{ ...ok, unitPrice: '0' }], LIST, TODAY)).toEqual([]);
+    expect(priceRowErrors([{ ...ok, unitPrice: '-1' }], LIST, TODAY)[0]!.message).toBe('A price cannot be less than 0.');
     expect(priceRowErrors([{ ...ok, validFrom: '2026-09-01' }], LIST, TODAY)[0]!.message).toBe('A price cannot start before today (29 Sep 2026). Earlier prices are history.');
     expect(priceRowErrors([{ ...ok, validFrom: '2027-01-01' }], LIST, TODAY)[0]!.message).toBe('The list ends on 31 Dec 2026, so a price cannot start after that.');
     expect(priceRowErrors([{ ...ok, validFrom: '2027-02-01' }], { validFrom: '2027-03-01', validTo: null }, TODAY)[0]!.message).toBe(
