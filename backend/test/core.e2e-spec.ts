@@ -668,7 +668,6 @@ describe('Core (end to end)', () => {
         return r.status === 400 ? (r.body as Errors).errors : r.status;
       };
       expect(await errors({ prices: [row({ validFrom: '2026-09-01' })] })).toEqual([{ field: 'prices[0]', message: 'A price cannot start before today (29 Sep 2026). Earlier prices are history.' }]);
-      expect(await errors({ prices: [row({ unitPrice: '0' })] })).toEqual([{ field: 'prices[0]', message: 'A price must be more than 0.' }]);
       expect(await errors({ prices: [row({ uomCode: 'BOX' })] })).toEqual([{ field: 'prices[0]', message: 'BOX is not a unit of CH-DIN-01. Pick PCS.' }]);
       expect(await errors({ prices: [row({ itemCode: 'TM-OAK-01' })] })).toEqual([{ field: 'prices[0]', message: 'TM-OAK-01 cannot be sold, so it cannot have a price.' }]);
       expect(await errors({ prices: [row(), row({ unitPrice: '255' })] })).toEqual([

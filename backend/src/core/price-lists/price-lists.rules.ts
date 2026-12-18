@@ -86,7 +86,7 @@ export function pricedCount(rows: Pick<PriceRow, 'itemCode' | 'uomCode'>[]): num
 
 /**
  * The prices the form saves are those from today on; history rows stay as they are. Each starts today or later and
- * inside the list's dates, is above 0, and no two share item, unit and date. Errors by field path prices[i].
+ * inside the list's dates, is 0 or more (RM 0 for free items), and no two share item, unit and date. Errors by field path prices[i].
  */
 export function priceRowErrors(rows: PriceRow[], list: ListDates, today: string): FieldError[] {
   const errors: FieldError[] = [];
@@ -94,7 +94,7 @@ export function priceRowErrors(rows: PriceRow[], list: ListDates, today: string)
   rows.forEach((r, i) => {
     const field = `prices[${i}]`;
     const key = `${keyOf(r)}|${r.validFrom}`;
-    if (!dec(r.unitPrice).gt(0)) errors.push({ field, message: 'A price must be more than 0.' });
+    if (dec(r.unitPrice).lt(0)) errors.push({ field, message: 'A price cannot be less than 0.' });
     else if (r.validFrom < today) errors.push({ field, message: `A price cannot start before today (${dayText(today)}). Earlier prices are history.` });
     else if (r.validFrom < list.validFrom) errors.push({ field, message: `The list starts on ${dayText(list.validFrom)}, so a price cannot start before that.` });
     else if (list.validTo && r.validFrom > list.validTo) errors.push({ field, message: `The list ends on ${dayText(list.validTo)}, so a price cannot start after that.` });
