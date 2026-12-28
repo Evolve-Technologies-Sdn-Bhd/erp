@@ -1,14 +1,26 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { CurrentContext, RequirePermission } from '../../platform/context/context.decorators';
 import type { RequestContext } from '../../platform/context/request-context';
+import { ListQueryDto } from '../../platform/http/list-query.dto';
 import { SALES_PERMISSIONS as P } from '../sales.permissions';
+import { SalesCustomersQuery } from './customers.query';
 import { CheckCustomerDto, NewCustomerDto, TransferRequestDto } from './dto/new-customer.dto';
 import { SalesNewCustomersService } from './new-customers.service';
 
-/** Phase 5 · a new household customer from the sales order form (S11) — /api/v1/sales/customers */
+/** Phase 5 · a new household customer from the sales order form (S11), and "My customers" — /api/v1/sales/customers */
 @Controller('sales/customers')
 export class SalesNewCustomersController {
-  constructor(private readonly customers: SalesNewCustomersService) {}
+  constructor(
+    private readonly customers: SalesNewCustomersService,
+    private readonly list: SalesCustomersQuery,
+  ) {}
+
+  /** "My customers" (28 Dec 2026): a page of the customers this person may see, with the usual status counts. Needs only Sales. */
+  @Get()
+  @RequirePermission(P.VIEW)
+  mine(@CurrentContext() ctx: RequestContext, @Query() query: ListQueryDto) {
+    return this.list.list(ctx, query);
+  }
 
   /** Whoever keys orders may add one while doing so, when Sales Flow allows it (S34). Core makes it. */
   @Post()

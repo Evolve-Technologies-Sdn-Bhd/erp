@@ -70,7 +70,7 @@ In `jwt` mode the access token lasts 15 minutes. On 401 with code `TOKEN_EXPIRED
 | Screen | Call |
 |---|---|
 | Who am I, my branches, my permissions | `GET /me` |
-| My customers | `GET /core/customers?q=` |
+| My customers | `GET /sales/customers?q=&status=&page=&pageSize=` (needs `sales.view` only; use this, not `GET /core/customers`, which needs `core.view` and fails for a salesperson whose company keeps Core hidden). Same list answer as the website: `items`, `total`, `page`, `pageSize`, `statusCounts` (`all`, `active`, `prospect`, `blocked`). Each item: `code`, `name`, `status`, `statusLabel`, `toComplete`, `phone`, `email`, `contactName`, `billingAddress`, `deliveryAddress`, `postcode`, `state`, `area`, `branchCode`, `defaultAgentCode`, `agentName`, `mine`, `priceListCode`, `creditTermDays`, `creditLimit`. A sales agent gets only their own customers (and those they asked to take over); `q` finds every word in the code, name, TIN, phone, either address or area; A to Z by name; the walk-in customer is left out |
 | Check before adding a customer | `POST /sales/customers/check { name, phone, address }` → `items[]`: code, name, whose (`agentName`, `mine`), `reasons`, `same` (never added again) or a maybe |
 | New customer on the order | `POST /sales/customers { name, phone, address, email?, idNumber?, notDuplicate? }` (`notDuplicate` after checking the maybes) |
 | Ask to take over another salesperson's customer | `POST /sales/customers/transfer-requests { customerCode, reason }`; mine: `GET` the same. The customer is visible and can be ordered for while the office decides |

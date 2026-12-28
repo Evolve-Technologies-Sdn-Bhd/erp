@@ -79,6 +79,7 @@ import { SalesUsageProvider } from './usage/sales-usage.provider';
 import { SalesProspectLinkListener } from './enquiries/prospect-link.listener';
 import { SalesNewCustomersController } from './customers/new-customers.controller';
 import { SalesNewCustomersService } from './customers/new-customers.service';
+import { SalesCustomersQuery } from './customers/customers.query';
 import { CreditService } from './shared/credit.service';
 import { SalesDocumentLines } from './shared/document-lines.service';
 import { PriceRules } from './shared/price-rules.service';
@@ -98,6 +99,7 @@ import { SalesMailService } from './shared/sales-mail.service';
     OrderPayable,
     SalesTypesService,
     SalesNewCustomersService,
+    SalesCustomersQuery,
     SalesBuyToOrderListener,
     SalesInstallBookingListener,
     InstallDeliveryListener,

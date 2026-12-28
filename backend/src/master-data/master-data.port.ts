@@ -188,6 +188,9 @@ export interface MdCustomer {
   status: 'ACTIVE' | 'BLOCKED' | 'PROSPECT';
 }
 
+/** A customer as a list shows it: the customer, and whether the office still has to complete it (a salesperson added it). */
+export type MdCustomerRow = MdCustomer & { toComplete: boolean };
+
 export interface MdPriceList {
   code: string;
   name: string;
@@ -290,6 +293,15 @@ export interface MasterDataPort {
   listCustomerCodesInGroup(tenantId: string, group: string): Promise<string[]>;
   /** Customers matching code or name. activeOnly hides BLOCKED and PROSPECT ones. */
   searchCustomers(tenantId: string, options: SearchOptions & { activeOnly?: boolean }): Promise<MdCustomer[]>;
+  /**
+   * One page of customers for a list (28 Dec 2026): every word of `q` must be found in the code, name, TIN, phone, either
+   * address or area; the walk-in customer is left out; A to Z by name. `counts` are per status, for the search without
+   * the status filter. Each person sees what their data scope allows.
+   */
+  pageCustomers(
+    tenantId: string,
+    options: { q?: string; status?: MdCustomer['status']; skip: number; take: number },
+  ): Promise<{ items: MdCustomerRow[]; total: number; counts: Record<MdCustomer['status'], number> }>;
   listPriceLists(tenantId: string): Promise<MdPriceList[]>;
   /** Prices of one price list valid on a date, for the given items or all. */
   listPrices(tenantId: string, filter: { priceListCode: string; itemCodes?: string[]; onDate: string }): Promise<MdPrice[]>;

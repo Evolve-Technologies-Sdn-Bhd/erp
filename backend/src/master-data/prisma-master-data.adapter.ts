@@ -10,6 +10,7 @@ import type {
   MdCompany,
   MdContractPrice,
   MdCustomer,
+  MdCustomerRow,
   MdItem,
   MdPrice,
   MdPriceList,
@@ -349,6 +350,34 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
       take: options.limit ?? 20,
     });
     return rows.map(toCustomer);
+  }
+
+  async pageCustomers(
+    tenantId: string,
+    options: { q?: string; status?: MdCustomer['status']; skip: number; take: number },
+  ): Promise<{ items: MdCustomerRow[]; total: number; counts: Record<MdCustomer['status'], number> }> {
+    const words = (options.q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    const base: Prisma.MdmCustomerWhereInput = {
+      tenantId,
+      isCash: false,
+      ...(words.length > 0 && {
+        AND: words.map((w) => ({
+          OR: [
+            { code: { contains: w } }, { name: { contains: w } }, { tin: { contains: w } }, { phone: { contains: w } },
+            { billingAddress: { contains: w } }, { deliveryAddress: { contains: w } }, { area: { contains: w } },
+          ],
+        })),
+      }),
+    };
+    const where: Prisma.MdmCustomerWhereInput = { ...base, ...(options.status && { status: options.status }) };
+    const [rows, total, grouped] = await Promise.all([
+      this.prisma.mdmCustomer.findMany({ where, orderBy: [{ name: 'asc' }, { code: 'asc' }], skip: options.skip, take: options.take }),
+      this.prisma.mdmCustomer.count({ where }),
+      this.prisma.mdmCustomer.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+    ]);
+    const counts: Record<MdCustomer['status'], number> = { ACTIVE: 0, PROSPECT: 0, BLOCKED: 0 };
+    for (const g of grouped) counts[g.status] = g._count._all;
+    return { items: rows.map((r) => ({ ...toCustomer(r), toComplete: r.toComplete })), total, counts };
   }
 
   async listPriceLists(tenantId: string): Promise<MdPriceList[]> {
