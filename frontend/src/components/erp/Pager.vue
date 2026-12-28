@@ -6,7 +6,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight } from '@lucide/vue'
  * Under a list: "21–40 of 52", then the pages as quiet squares with the current one outlined (the Zora MES pager).
  * Shows at most 7 page buttons around the current page.
  */
-const props = defineProps<{ page: number; pageSize: number; total: number; sizes?: number[] }>()
+const props = defineProps<{ page: number; pageSize: number; total: number; sizes?: number[]; rowsLabel?: string }>()
 const emit = defineEmits<{ change: [page: number]; size: [size: number] }>()
 
 const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
@@ -39,9 +39,9 @@ function go(page: number) {
 <template>
   <nav data-tour="pager" class="flex items-center gap-1" :class="{ 'w-full': sizes }" aria-label="Pages">
     <template v-if="sizes">
-      <span class="mr-2 text-xs whitespace-nowrap text-erp-muted">Rows per page</span>
+      <span class="mr-2 text-xs whitespace-nowrap text-erp-muted">{{ rowsLabel ?? 'Rows per page' }}</span>
       <div ref="sizeRoot" class="relative mr-2">
-        <button type="button" class="erp-size" aria-label="Rows per page" aria-haspopup="menu" :aria-expanded="sizeOpen" @click="sizeOpen = !sizeOpen">
+        <button type="button" class="erp-size" :aria-label="rowsLabel ?? 'Rows per page'" aria-haspopup="menu" :aria-expanded="sizeOpen" @click="sizeOpen = !sizeOpen">
           {{ pageSize }}<ChevronDown :size="13" class="text-erp-muted" aria-hidden="true" />
         </button>
         <div v-if="sizeOpen" role="menu" class="erp-size-menu absolute bottom-full left-0 z-40 mb-1.5 w-28">

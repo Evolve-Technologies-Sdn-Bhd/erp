@@ -87,9 +87,12 @@ const kpis = computed(() => overview.value?.kpis)
 // ── Waiting to be delivered: search, state and pages (2 Dec 2026) ─────────────
 // The whole list comes with the overview, so it is filtered and paged here; an order's lines stay on one page.
 // Kept in the address beside the delivery order list's own filters (wq, wstate, wpage).
-const WAIT_PAGE = 10
-const waitQuery = (k: 'wq' | 'wstate' | 'wpage') => String(route.query[k] ?? '')
-function setWait(patch: Record<'wq' | 'wstate' | 'wpage', string | undefined>) {
+// A page holds whole orders; "Orders per page" is picked like the rows per page of every list (wsize, 10 unless chosen).
+const WAIT_SIZES = [5, 10, 25, 50]
+const WAIT_SIZE_DEFAULT = 10
+type WaitKey = 'wq' | 'wstate' | 'wpage' | 'wsize'
+const waitQuery = (k: WaitKey) => String(route.query[k] ?? '')
+function setWait(patch: Partial<Record<WaitKey, string | undefined>>) {
   void router.replace({ query: { ...route.query, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v || undefined])) } })
 }
 const waitText = ref(waitQuery('wq'))
@@ -116,9 +119,13 @@ const waitMatches = computed(() => {
 })
 /** The orders that match, in the list's order; a page holds whole orders. */
 const waitOrderIds = computed(() => [...new Set(waitMatches.value.map((r) => r.orderId))])
-const waitPage = computed(() => Math.min(Math.max(1, Number(waitQuery('wpage')) || 1), Math.max(1, Math.ceil(waitOrderIds.value.length / WAIT_PAGE))))
+const waitSize = computed(() => {
+  const n = Number(waitQuery('wsize'))
+  return WAIT_SIZES.includes(n) ? n : WAIT_SIZE_DEFAULT
+})
+const waitPage = computed(() => Math.min(Math.max(1, Number(waitQuery('wpage')) || 1), Math.max(1, Math.ceil(waitOrderIds.value.length / waitSize.value))))
 const waitShown = computed(() => {
-  const ids = new Set(waitOrderIds.value.slice((waitPage.value - 1) * WAIT_PAGE, waitPage.value * WAIT_PAGE))
+  const ids = new Set(waitOrderIds.value.slice((waitPage.value - 1) * waitSize.value, waitPage.value * waitSize.value))
   return waitMatches.value.filter((r) => ids.has(r.orderId))
 })
 /** The shared table wants an id on each row: an order line is its order and line number. */
@@ -309,10 +316,16 @@ async function exportCsv() {
           </Column>
         </DataList>
         <template #footer>
-          <div class="flex items-center justify-between">
-            <span class="text-xs text-erp-muted">{{ waitCount }}</span>
-            <Pager v-if="waitOrderIds.length > WAIT_PAGE" :page="waitPage" :page-size="WAIT_PAGE" :total="waitOrderIds.length" @change="(n: number) => setWait({ wq: waitQuery('wq'), wstate: waitQuery('wstate'), wpage: n > 1 ? String(n) : undefined })" />
-          </div>
+          <Pager
+            v-if="overview"
+            rows-label="Orders per page"
+            :sizes="WAIT_SIZES"
+            :page="waitPage"
+            :page-size="waitSize"
+            :total="waitOrderIds.length"
+            @change="(n: number) => setWait({ wpage: n > 1 ? String(n) : undefined })"
+            @size="(n: number) => setWait({ wsize: n === WAIT_SIZE_DEFAULT ? undefined : String(n), wpage: undefined })"
+          />
         </template>
       </ListBox>
     </section>
@@ -380,10 +393,7 @@ async function exportCsv() {
           </Column>
         </DataList>
         <template #footer>
-          <div class="flex items-center justify-between">
-            <span class="text-xs text-erp-muted">{{ showing }}</span>
-            <Pager v-if="list.data.value" :sizes="[5, 10, 25, 50]" :page="list.data.value.page" :page-size="list.data.value.pageSize" :total="list.data.value.total" @change="list.setPage" @size="(n: number) => list.setFilters({ pageSize: String(n), page: undefined })" />
-          </div>
+          <Pager v-if="list.data.value" :sizes="[5, 10, 25, 50]" :page="list.data.value.page" :page-size="list.data.value.pageSize" :total="list.data.value.total" @change="list.setPage" @size="(n: number) => list.setFilters({ pageSize: String(n), page: undefined })" />
         </template>
       </ListBox>
     </section>
