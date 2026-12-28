@@ -408,6 +408,8 @@ export interface AppContentView {
   duitNowUrl: string | null
   contacts: { label: string; phone: string }[]
   officeHours: string | null
+  /** 28 Dec 2026: sent with an order's PDF on WhatsApp */
+  whatsappGreeting?: string | null
   version: number
   allowedActions: 'edit'[]
 }

@@ -44,6 +44,12 @@ export class SaveAppContentDto {
   @MaxLength(100)
   officeHours?: string | null;
 
+  /** The WhatsApp greeting sent with an order's PDF (28 Dec 2026); {customer}, {order}, {total}, {salesperson}. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  whatsappGreeting?: string | null;
+
   /** 0 before anything was saved. */
   @Type(() => Number)
   @IsInt()
@@ -79,6 +85,7 @@ export class AppContentService {
       duitNow: shown.duitNowUrl ? { imageUrl: shown.duitNowUrl, merchant: content.duitNowName ?? '' } : null,
       contacts: content.contacts,
       officeHours: content.officeHours,
+      whatsappGreeting: content.whatsappGreeting ?? null,
     };
   }
 
@@ -94,7 +101,7 @@ export class AppContentService {
     const row = await this.row(tenantId);
     if ((row?.version ?? 0) !== dto.version) throw new StaleVersionError();
     const before = readAppContent(row?.value);
-    const after: AppContent = readAppContent({ duitNowFileId: dto.duitNowFileId, duitNowName: dto.duitNowName, contacts: dto.contacts, officeHours: dto.officeHours });
+    const after: AppContent = readAppContent({ duitNowFileId: dto.duitNowFileId, duitNowName: dto.duitNowName, contacts: dto.contacts, officeHours: dto.officeHours, whatsappGreeting: dto.whatsappGreeting });
     const errors = appContentErrors({ ...after, contacts: dto.contacts.map((c) => ({ label: c.label, phone: c.phone })) });
     if (after.duitNowFileId) {
       const file = await this.prisma.sysAttachment.findFirst({ where: { tenantId, id: after.duitNowFileId }, select: { mimeType: true } });

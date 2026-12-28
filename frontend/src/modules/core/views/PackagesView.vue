@@ -4,6 +4,7 @@ import Column from 'primevue/column'
 import { Plus } from '@lucide/vue'
 import AuthImage from '@/components/erp/AuthImage.vue'
 import DataList from '@/components/erp/DataList.vue'
+import FilterSelect from '@/components/erp/FilterSelect.vue'
 import ListBox from '@/components/erp/ListBox.vue'
 import RowMenu from '@/components/erp/RowMenu.vue'
 import PageHeader from '@/components/erp/PageHeader.vue'
@@ -23,7 +24,11 @@ void loadCoreMenu()
 
 /** C15 · List of Packages (CorePackages.html) */
 const { can } = useSession()
-const list = useListPage({ filterKeys: [], fetch: corePackagesApi.list })
+const list = useListPage({ filterKeys: ['category'], fetch: corePackagesApi.list })
+/** The category filter (28 Dec 2026): the active categories and any a package still has, and the packages with none. */
+const categoryOptions = computed(() => [...(list.data.value?.categories ?? []).map((c) => ({ value: c, label: c })), { value: '-', label: 'No category' }])
+const category = computed(() => String(list.params.value.category ?? ''))
+const setCategory = (v: string) => list.setFilters({ category: v || undefined, page: undefined })
 const rows = computed(() => list.data.value?.items ?? [])
 const paged = computed(() => (list.data.value?.total ?? 0) > (list.data.value?.pageSize ?? Infinity))
 const TABS = [
@@ -41,6 +46,8 @@ const runs = (p: PackageListItem) => `${formatDate(p.runsFrom)} – ${p.endedOn 
     <StatusTabs :tabs="TABS" :counts="list.data.value?.statusCounts" :active="list.params.value.status" @select="list.setStatus" />
     <div class="flex items-center justify-between gap-3">
       <RouterLink v-if="can('core.price_list.edit')" to="/core/packages/new" data-tour="core:new" class="erp-btn erp-btn-add"><Plus :size="14" :stroke-width="2.5" aria-hidden="true" />Add new package</RouterLink>
+      <span v-else />
+      <FilterSelect class="w-[260px]" label="Category" all="all" :model-value="category" :options="categoryOptions" @update:model-value="setCategory" />
     </div>
     <ListBox>
       <DataList :rows="rows" :loading="list.loading.value" empty-text="No packages yet.">

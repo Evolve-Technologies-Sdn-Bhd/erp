@@ -62,7 +62,7 @@ export const configSettingsApi = {
   saveSignIn: (input: Partial<SignInSettings> & { version: number }) => api<SignInSettingsView>('/config/settings/sign-in', { method: 'PATCH', body: input }),
   /** A15 · Phone App (phase 5): what the phones show. */
   appContent: () => api<AppContentView>('/config/settings/app-content'),
-  saveAppContent: (input: { duitNowFileId: string | null; duitNowName: string | null; contacts: { label: string; phone: string }[]; officeHours: string | null; version: number }) =>
+  saveAppContent: (input: { duitNowFileId: string | null; duitNowName: string | null; contacts: { label: string; phone: string }[]; officeHours: string | null; whatsappGreeting?: string | null; version: number }) =>
     api<AppContentView>('/config/settings/app-content', { method: 'PUT', body: input }),
   /** A16 · Email Sending (3 Dec 2026): the company's sender addresses. */
   emailSenders: () => api<EmailSendersView>('/config/settings/email-senders'),

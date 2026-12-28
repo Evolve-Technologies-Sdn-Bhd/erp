@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { MdmPackage } from '@prisma/client';
+import { AttachmentsService } from '../../platform/attachments/attachments.service';
 import { ClockService } from '../../platform/clock/clock.service';
 import type { RequestContext } from '../../platform/context/request-context';
 import { dec } from '../../platform/http/decimal';
@@ -32,6 +33,7 @@ export class PackagesService {
     private readonly clock: ClockService,
     private readonly query: PackagesQuery,
     private readonly pictures: CorePictures,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   async create(ctx: RequestContext, dto: CreatePackageDto) {
@@ -45,10 +47,17 @@ export class PackagesService {
     const items = this.lines(dto.items, true);
     const gifts = this.lines(dto.gifts, false);
     const extras = this.extras(dto, null);
-    const picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, null, null, dto.pictureId ?? null);
+    // Duplicate (28 Dec 2026): the form shows the old package's picture; kept, it becomes the copy's own file only here,
+    // once everything else is right, so a form left unsaved leaves no file behind.
+    const source = dto.copiedFrom ? await this.prisma.mdmPackage.findUnique({ where: { tenantId_code: { tenantId, code: dto.copiedFrom } }, select: { pictureId: true } }) : null;
+    if (dto.copiedFrom && !source) throw ValidationFailedError.field('copiedFrom', `${dto.copiedFrom} is not a package.`);
+    const copyPicture = !!source?.pictureId && dto.pictureId === source.pictureId;
+    let picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, null, null, copyPicture ? null : (dto.pictureId ?? null));
     const errors = await this.check(ctx, dto, items, gifts, extras.category, null, extras.giftChoose);
     if (picture.error) errors.push(picture.error);
     if (errors.length) throw new ValidationFailedError(errors);
+    const copied = copyPicture ? await this.attachments.copy(ctx, source!.pictureId!).catch(() => null) : null;
+    if (copied) picture = await this.pictures.change(tenantId, CORE_ENTITY.PACKAGE, null, null, copied.id);
     const id = await this.prisma.$transaction(async (tx) => {
       const row = await tx.mdmPackage.create({
         data: { tenantId, code: dto.code, ...this.data(dto), ...extras, pictureId: picture.pictureId, createdBy: ctx.user.code, updatedBy: ctx.user.code },
@@ -61,13 +70,16 @@ export class PackagesService {
         entityId: row.id,
         code: row.code,
         action: 'created',
-        message: `Package ${row.code} created`,
+        message: dto.copiedFrom ? `Package ${row.code} created, a copy of ${dto.copiedFrom}` : `Package ${row.code} created`,
         changes: [...diffRecord(null, after, LABELS), ...(picture.change ? [picture.change] : [])],
         event: CORE_EVENT.PACKAGE_UPDATED,
         snapshot: { ...after, code: row.code, pictureId: picture.pictureId },
-        extra: { created: true },
+        extra: { created: true, ...(dto.copiedFrom && { copiedFrom: dto.copiedFrom }) },
       });
       return row.id;
+    }).catch(async (err: unknown) => {
+      if (copied) await this.attachments.discard(ctx, copied.id);
+      throw err;
     });
     return this.query.detail(ctx, id);
   }

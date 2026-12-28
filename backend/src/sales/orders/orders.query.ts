@@ -222,7 +222,7 @@ export class OrdersQuery {
     // The salesperson's home (phase 5): where the installation stands, and how much is paid.
     const extra: Prisma.SalSalesOrderWhereInput[] = [];
     if (query.install) extra.push(installWhere(query.install, new Date(`${this.clock.today()}T00:00:00.000Z`)));
-    const paymentKind = query.payment ?? (query.install === 'donePaymentPending' ? 'notPaid' : undefined);
+    const paymentKind = query.payment ?? (query.install === 'donePaymentPending' ? 'notPaid' : query.install === 'notDoneUnpaid' ? 'unpaid' : undefined);
     if (paymentKind) extra.push(paymentWhere(paymentKind, await this.paymentSets(ctx.tenantId)));
     const base: Prisma.SalSalesOrderWhereInput = {
       tenantId: ctx.tenantId,

@@ -31,6 +31,7 @@ import { GiftEventsQuery } from './gift-events/gift-events.query';
 import { GiftEventsService } from './gift-events/gift-events.service';
 import { PackagesQuery } from './packages/packages.query';
 import { PackagesService } from './packages/packages.service';
+import { PackageCopyService } from './packages/package-copy.service';
 import { CorePriceListsController } from './price-lists/price-lists.controller';
 import { PriceListsQuery } from './price-lists/price-lists.query';
 import { PriceListsService } from './price-lists/price-lists.service';
@@ -62,7 +63,7 @@ import { CustomerTransfersService } from './customers/transfers.service';
  */
 @Module({
   controllers: [CoreDashboardController, CoreUsageController, CoreLookupsController, CoreItemsController, CoreUomsController, CoreCustomersController, CoreCustomerTransfersController, CoreSuppliersController, CorePriceListsController, CorePackagesController, CoreGiftEventsController, CoreTaxCodesController, CoreReferenceController, CoreWarehousesController, CoreImportsController, CoreCustomerSettingsController, CorePostcodesController],
-  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, GiftEventsQuery, GiftEventsService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter, GiftEventImporter, ImportTemplatesService, PostcodesService],
+  providers: [CoreDashboardQuery, CoreRecordsService, CorePictures, CoreUsageQuery, ItemsQuery, ItemsService, UomsQuery, UomsService, CustomersQuery, CustomersService, CustomerTransfersService, SuppliersQuery, SuppliersService, PriceListsQuery, PriceListsService, PackagesQuery, PackagesService, PackageCopyService, GiftEventsQuery, GiftEventsService, TaxCodesQuery, TaxCodesService, ReferenceQuery, ReferenceService, WarehousesQuery, WarehousesService, ImportsService, CustomerSettingsService, CustomerImporter, SupplierImporter, ItemImporter, PriceImporter, PackageImporter, GiftEventImporter, ImportTemplatesService, PostcodesService],
 })
 export class CoreModule implements OnModuleInit {
   constructor(

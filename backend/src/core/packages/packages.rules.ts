@@ -28,7 +28,7 @@ export type PackageStatus = 'SCHEDULED' | 'RUNNING' | 'ENDED';
 export const PACKAGE_STATUSES: readonly PackageStatus[] = ['RUNNING', 'SCHEDULED', 'ENDED'];
 export const STATUS_LABEL: Record<PackageStatus, string> = { SCHEDULED: 'Scheduled', RUNNING: 'Running', ENDED: 'Ended' };
 
-export type PackageAction = 'edit' | 'end' | 'delete';
+export type PackageAction = 'edit' | 'end' | 'delete' | 'duplicate';
 
 /** Scheduled before its first day, ended after its last day (or once ended early), running in between. */
 export function packageStatus(p: { runsFrom: string; runsUntil: string | null; endedOn: string | null }, today: string): PackageStatus {
@@ -113,4 +113,25 @@ export function priceWarning(spread: SpreadResult): string | null {
 /** Lines as text for the audit trail and the event: "1 × TB-DIN-06 PCS, 6 × CH-DIN-01 PCS". */
 export function linesText(lines: PackageLine[]): string {
   return lines.map((l) => `${l.qty.toString()} × ${l.itemCode} ${l.uomCode}${l.warrantyMonths ? ` (${l.warrantyMonths} months warranty)` : ''}`).join(', ') || '—';
+}
+
+/**
+ * After a duplicate (28 Dec 2026): a gift event is offered the copy when it lists the package copied from by code, does
+ * not list the copy yet and has not ended. An event for all packages already takes the copy.
+ */
+export function offersCopy(e: { allPackages: boolean; status: PackageStatus; packageCodes: string[] }, from: string, to: string): boolean {
+  return !e.allPackages && e.status !== 'ENDED' && e.packageCodes.includes(from) && !e.packageCodes.includes(to);
+}
+
+/**
+ * The code a copy starts with: the old code with -2, or -3 and on when that is taken (PK-DIN-06 → PK-DIN-06-2). The
+ * whole code is kept, since codes may end in their own numbers. Empty when none fits in 40 characters.
+ */
+export function copyCode(code: string, taken: (c: string) => boolean): string {
+  for (let n = 2; n < 1000; n++) {
+    const next = `${code}-${n}`;
+    if (next.length > 40) return '';
+    if (!taken(next)) return next;
+  }
+  return '';
 }

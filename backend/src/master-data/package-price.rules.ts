@@ -23,9 +23,10 @@ export interface SpreadResult {
 
 /**
  * The package price spread over its items by their list value (FIELD_SALES_SEED_DATA.md choice 4): each line's
- * amount is round(price × its value ÷ total value, 2), the last line takes what is left so the lines add up to the
- * package price exactly, and its unit price is round(amount ÷ qty, 4). Each item then has a real price for delivery,
- * invoice and returns.
+ * amount is round(price × its value ÷ total value, 2), the line with the largest list value (the first of equals)
+ * takes what is left so the lines add up to the package price exactly, and its unit price is round(amount ÷ qty, 4).
+ * A line with no list value (a warranty card, a free item) is always 0.00: the rounding left over from many lines
+ * never makes it negative. Each item then has a real price for delivery, invoice and returns.
  */
 export function spreadPrice(packagePrice: Prisma.Decimal, lines: SpreadLine[]): SpreadResult {
   const missing = lines.filter((l) => !l.listPrice).map((l) => l.itemCode);
@@ -34,13 +35,11 @@ export function spreadPrice(packagePrice: Prisma.Decimal, lines: SpreadLine[]): 
   if (missing.length || normalValue.lte(0)) {
     return { normalValue, saves: new Prisma.Decimal(0), lines: lines.map((l, i) => ({ itemCode: l.itemCode, listValue: values[i]!, amount: new Prisma.Decimal(0), unitPrice: new Prisma.Decimal(0) })), missing };
   }
-  let given = new Prisma.Decimal(0);
-  const out = lines.map((l, i) => {
-    const last = i === lines.length - 1;
-    const amount = last ? packagePrice.sub(given) : packagePrice.mul(values[i]!).div(normalValue).toDecimalPlaces(2);
-    given = given.add(amount);
-    return { itemCode: l.itemCode, listValue: values[i]!, amount, unitPrice: amount.div(l.qty).toDecimalPlaces(4) };
-  });
+  const taker = values.reduce((best, v, i) => (v.gt(values[best]!) ? i : best), 0);
+  const amounts = values.map((v) => packagePrice.mul(v).div(normalValue).toDecimalPlaces(2));
+  const others = amounts.reduce((a, v, i) => (i === taker ? a : a.add(v)), new Prisma.Decimal(0));
+  amounts[taker] = packagePrice.sub(others);
+  const out = lines.map((l, i) => ({ itemCode: l.itemCode, listValue: values[i]!, amount: amounts[i]!, unitPrice: amounts[i]!.div(l.qty).toDecimalPlaces(4) }));
   return { normalValue, saves: normalValue.sub(packagePrice), lines: out, missing };
 }
 

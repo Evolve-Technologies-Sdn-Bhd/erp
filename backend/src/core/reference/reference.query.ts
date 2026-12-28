@@ -14,10 +14,12 @@ import {
   lookAlikeWarning,
   referenceDeleteRefusal,
   renameError,
+  TECHNICIAN_GROUP_KIND_LABEL,
   usedByText,
   type ItemGroupDefaults,
   type ReferenceList,
   type ReferenceUse,
+  type TechnicianGroupKind,
 } from './reference.rules';
 
 /** The columns every reference table has; credit terms add days. */
@@ -27,6 +29,8 @@ export interface ReferenceRow {
   days?: number;
   code?: string | null;
   description?: string | null;
+  kind?: string;
+  sortOrder?: number;
   isActive: boolean;
   version: number;
   defaultType?: string | null;
@@ -81,7 +85,7 @@ export class ReferenceQuery {
       // Which entries customers use is a fact about the shared lists, not limited by the reader's data scope.
       asSystem(() => this.prisma.mdmCustomer.findMany({ where, select: { category: true, area: true, creditTermDays: true } })),
       this.prisma.mdmSupplier.findMany({ where, select: { paymentTermDays: true } }),
-      this.prisma.mdmPackageCategory.findMany({ where, orderBy: { name: 'asc' } }),
+      this.prisma.mdmPackageCategory.findMany({ where, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.mdmPackage.findMany({ where, select: { category: true } }),
       this.prisma.mdmSalesGroup.findMany({ where, orderBy: { name: 'asc' } }),
       this.masterData.listUsers(tenantId),
@@ -112,7 +116,8 @@ export class ReferenceQuery {
           name: row.name,
           ...(list === 'credit-terms' && { days: row.days }),
           ...(list === 'areas' && { code: row.code ?? null }),
-          ...(list === 'technician-groups' && { description: row.description ?? null }),
+          ...(list === 'package-categories' && { sortOrder: row.sortOrder ?? 0 }),
+          ...(list === 'technician-groups' && { description: row.description ?? null, kind: row.kind ?? 'INSTALLATION', kindLabel: TECHNICIAN_GROUP_KIND_LABEL[(row.kind ?? 'INSTALLATION') as TechnicianGroupKind] ?? row.kind }),
           ...(list === 'item-groups' && { defaults: groupDefaults(row), defaultsText: defaultsText(groupDefaults(row)) }),
           isActive: row.isActive,
           version: row.version,

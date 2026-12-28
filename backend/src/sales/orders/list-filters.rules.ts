@@ -7,7 +7,7 @@ import { dec, type DecimalInput } from '../../platform/http/decimal';
  * Pure functions, tested in list-filters.rules.spec.ts.
  */
 
-export const INSTALL_FILTERS = ['today', 'toBook', 'dateTbc', 'donePaymentPending'] as const;
+export const INSTALL_FILTERS = ['today', 'toBook', 'dateTbc', 'donePaymentPending', 'notDoneUnpaid'] as const;
 export type InstallFilter = (typeof INSTALL_FILTERS)[number];
 
 /** unpaid: nothing verified; partial: some; notPaid: either; paid: verified receipts reach the total. */
@@ -20,7 +20,8 @@ const LIVE: Prisma.SalSalesOrderWhereInput = { status: { in: ['RELEASED', 'PARTI
 /**
  * today: the installer is booked for today. toBook: an installation the office has not booked yet. dateTbc: of those,
  * the ones without the customer's preferred day. donePaymentPending: installed (complete), the order not fully paid
- * (the payment part is added with paymentWhere('notPaid')).
+ * (the payment part is added with paymentWhere('notPaid')). notDoneUnpaid (28 Dec 2026, the client's UNPAID): the
+ * installation is not completed and nothing is paid (with paymentWhere('unpaid')).
  */
 export function installWhere(kind: InstallFilter, today: Date): Prisma.SalSalesOrderWhereInput {
   const notBooked: Prisma.SalSalesOrderWhereInput = { ...LIVE, installOption: 'INSTALLATION', installBooking: null, installDoneAt: null };
@@ -33,6 +34,8 @@ export function installWhere(kind: InstallFilter, today: Date): Prisma.SalSalesO
       return { ...notBooked, installDate: null };
     case 'donePaymentPending':
       return { ...LIVE, installDoneAt: { not: null } };
+    case 'notDoneUnpaid':
+      return { ...LIVE, installDoneAt: null };
   }
 }
 

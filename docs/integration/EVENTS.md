@@ -164,6 +164,7 @@ Stored in `sys_event_handled.handler`. The seed marks its own history as handled
 | `sales.buy-to-order-received` | `purchase.goods.received` |
 | `sales.buy-to-order-cancelled` | `purchase.order.balance_cancelled` |
 | `sales.prospect-link` | `mdm.customer.created` |
+| `sales.package-copy` | `mdm.package.duplicated` (28 Dec 2026: `{ code, from, giftEvents, vouchers, byName }`; adds the copy's code to the vouchers and cash rebates picked in Core, next to `from`) |
 | `sales.install-booked` | `service.job.booked` |
 | `sales.install-unbooked` | `service.job.unbooked` |
 | `sales.install-delivery` | `service.job.delivery_due` |

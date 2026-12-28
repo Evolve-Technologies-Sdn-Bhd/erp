@@ -29,12 +29,14 @@ export function summarizeDocuments(module: string, found: FoundDocument[], typeO
 /** All modules together, in module-name order so the answer does not depend on start-up order. */
 export function mergeUsage(query: UsageQuery, answers: ModuleUsage[]): RecordUsage {
   const sorted = [...answers].sort((a, b) => a.module.localeCompare(b.module));
+  const related = sorted.flatMap((a) => a.related ?? []);
   return {
     kind: query.kind,
     code: query.code,
     documents: sorted.reduce((sum, a) => sum + a.documents, 0),
     open: sorted.flatMap((a) => a.open),
     references: sorted.flatMap((a) => a.references),
+    ...(related.length && { related }),
     modules: sorted.map((a) => ({ module: a.module, documents: a.documents, open: a.open.length })),
   };
 }

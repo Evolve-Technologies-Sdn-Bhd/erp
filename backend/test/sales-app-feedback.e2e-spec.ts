@@ -171,15 +171,32 @@ describe('Sales App feedback: postcodes, fairs, technician groups, installer cod
       expect(renamed.status).toBe(400);
     });
 
-    it('needs the group to release an installation, prints it as a line, and gives it to the job', async () => {
-      const o = await api.call<Order>('POST', 'sales/orders', 'AR', { customerCode: 'C-0102', lines: [{ itemCode: 'TB-DIN-06', qty: '1', unitPrice: '1450' }], installOption: 'INSTALLATION', installDate: '2026-10-01' });
+    it('asks no group on an order of items alone, and only a group of the option on one with a package (28 Dec 2026)', async () => {
+      // Items alone (à la carte): no group asked, none kept, released without one.
+      const items = await api.call<Order>('POST', 'sales/orders', 'AR', { customerCode: 'C-0102', lines: [{ itemCode: 'TB-DIN-06', qty: '1', unitPrice: '1450' }], installOption: 'INSTALLATION', installDate: '2026-10-01', technicianGroup: 'SUB-INSTALL-COMBO' });
+      expect(items.status).toBe(201);
+      expect(items.body.technicianGroup).toBeNull();
+      // A Delivery group, once Core keeps one, is the only kind a delivery order with a package takes.
+      expect((await api.call('POST', 'core/reference/technician-groups', 'ADM', { name: 'DEL-KL', description: 'DELIVERY ONLY KLANG VALLEY', kind: 'DELIVERY' })).status).toBe(201);
+      const del = await api.call<Order>('POST', 'sales/orders', 'AR', { customerCode: 'C-0102', lines: [{ packageCode: 'PK-DIN-06', qty: '1' }], installOption: 'DELIVERY' });
+      expect(await api.call('POST', `sales/orders/${del.body.id}/release`, 'AR', { version: del.body.version })).toMatchObject({ status: 409, body: { code: 'TECHNICIAN_GROUP_REQUIRED' } });
+      expect(await api.call('PATCH', `sales/orders/${del.body.id}`, 'AR', { version: del.body.version, technicianGroup: 'SUB-INSTALL-COMBO' })).toMatchObject({ status: 400, body: { errors: [{ field: 'technicianGroup' }] } });
+      const picked = await api.call<Order>('PATCH', `sales/orders/${del.body.id}`, 'AR', { version: del.body.version, technicianGroup: 'del-kl' });
+      expect(picked.body.technicianGroup).toEqual({ code: 'DEL-KL', text: 'DELIVERY ONLY KLANG VALLEY' });
+      // Back to Installation: the delivery group is dropped, to be picked again.
+      const back = await api.call<Order>('PATCH', `sales/orders/${del.body.id}`, 'AR', { version: picked.body.version, installOption: 'INSTALLATION', installDate: '2026-10-01' });
+      expect(back.body.technicianGroup).toBeNull();
+    });
+
+    it('needs the group to release an installation with a package, prints it as a line, and gives it to the job', async () => {
+      const o = await api.call<Order>('POST', 'sales/orders', 'AR', { customerCode: 'C-0102', lines: [{ packageCode: 'PK-DIN-06', qty: '1' }], installOption: 'INSTALLATION', installDate: '2026-10-01' });
       expect(o.status).toBe(201);
       expect(await api.call('POST', `sales/orders/${o.body.id}/release`, 'AR', { version: o.body.version })).toMatchObject({ status: 409, body: { code: 'TECHNICIAN_GROUP_REQUIRED' } });
       expect(await api.call('PATCH', `sales/orders/${o.body.id}`, 'AR', { version: o.body.version, technicianGroup: 'NOPE' })).toMatchObject({ status: 400, body: { errors: [{ field: 'technicianGroup' }] } });
       const saved = await api.call<Order>('PATCH', `sales/orders/${o.body.id}`, 'AR', { version: o.body.version, technicianGroup: 'sub-install-combo' });
       expect(saved.body.technicianGroup).toEqual({ code: 'SUB-INSTALL-COMBO', text: 'DELIVERY & INSTALLATION INDOOR 3M TUBING & OUTDOOR 3 WAY VALVE + POLY PIPE (10 FEET)' });
       // Not an order line: the total stays the item's.
-      expect(saved.body.lines.map((l) => l.itemCode)).toEqual(['TB-DIN-06']);
+      expect(saved.body.lines.map((l) => l.itemCode)).not.toContain('SUB-INSTALL-COMBO');
       const released = await api.call<Order>('POST', `sales/orders/${o.body.id}/release`, 'AR', { version: saved.body.version });
       expect(released.body.status).toBe('RELEASED');
       orderId = o.body.id;

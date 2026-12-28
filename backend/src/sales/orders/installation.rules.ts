@@ -59,6 +59,18 @@ export const PAYMENT_MODE_LABEL: Record<(typeof PAYMENT_MODES)[number], string> 
 export const PAYMENT_METHODS = ['CASH', 'TRANSFER', 'DUITNOW', 'CARD', 'CARD_EPP', 'CHEQUE'] as const;
 export const PAYMENT_METHOD_LABEL: Record<(typeof PAYMENT_METHODS)[number], string> = { CASH: 'Cash', TRANSFER: 'Bank transfer', DUITNOW: 'DuitNow', CARD: 'Card', CARD_EPP: 'Card EPP', CHEQUE: 'Cheque' };
 
+/** The payment modes where money is paid or collected, so how it is paid is kept. */
+export const PAYS_SOMETHING = ['PAID', 'DEPOSIT', 'COD'] as const;
+export const PAYMENT_METHOD_REQUIRED = 'Pick how the customer pays.';
+
+/**
+ * How the customer pays is needed to release once the order says something is paid or collected (28 Dec 2026, a
+ * client: no "Not said"). A draft may be saved without it.
+ */
+export function paymentMethodRefusal(paymentMode: string | null, paymentMethod: string | null): string | null {
+  return (PAYS_SOMETHING as readonly string[]).includes(paymentMode ?? '') && !paymentMethod ? PAYMENT_METHOD_REQUIRED : null;
+}
+
 /**
  * What the order keeps. With the switch off nothing is asked and nothing is kept. With it on, the option defaults to
  * Installation, and only an installation keeps a date.

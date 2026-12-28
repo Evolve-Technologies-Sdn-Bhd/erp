@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { Lock, Plus, X } from '@lucide/vue'
@@ -18,7 +19,7 @@ import { usePageCrumb } from '@/composables/usePageCrumb'
 import { useSession } from '@/composables/useSession'
 import { formatDate, formatMoney, formatPrice, formatQty } from '@/utils/format'
 import { coreLookupsApi, corePackagesApi, corePriceListsApi } from '../api/core'
-import type { GiftRule, ItemFormOptions, PackageAction, PackageDetail, PackageInput, SellableItemOption } from '../types'
+import type { GiftRule, ItemFormOptions, PackageAction, PackageCarryOver, PackageDetail, PackageInput, SellableItemOption } from '../types'
 import { coreInventoryMenu } from '../inventoryMenu'
 import { PACKAGE_STATUS_GROUP } from './packages'
 
@@ -32,6 +33,9 @@ const session = useSession()
 
 const id = computed(() => String(route.params.id))
 const isNew = computed(() => id.value === 'new')
+/** Duplicate (28 Dec 2026): a new package filled from this one (?copy=<id>). */
+const copyOf = computed(() => (isNew.value && typeof route.query.copy === 'string' ? route.query.copy : null))
+const copiedFrom = ref<{ code: string; name: string } | null>(null)
 
 const pkg = ref<PackageDetail | null>(null)
 const options = ref<ItemFormOptions | null>(null)
@@ -128,13 +132,24 @@ onMounted(async () => {
     const [opts, lists, detail] = await Promise.all([
       coreLookupsApi.itemForm(),
       corePriceListsApi.list({ page: 1, pageSize: 100, status: 'active' }),
-      isNew.value ? Promise.resolve(null) : corePackagesApi.get(id.value),
+      isNew.value ? (copyOf.value ? corePackagesApi.get(copyOf.value) : Promise.resolve(null)) : corePackagesApi.get(id.value),
     ])
     options.value = opts
     priceLists.value = lists.items.map((l) => ({ code: l.code, name: l.name }))
-    pkg.value = detail
-    fill(detail)
-    setCrumb(detail?.code ?? 'New package')
+    if (isNew.value && detail) {
+      // A copy: everything as the old package, with a new code and running from today. The picture shown is the old one;
+      // kept, the server copies it for the new package only when it is saved, so leaving the form leaves no file behind.
+      const start = await corePackagesApi.duplicate(detail.id)
+      fill(detail)
+      Object.assign(form, { code: start.code, runsFrom: session.today.value, runsUntil: '' })
+      saved.value = snapshot()
+      copiedFrom.value = { code: detail.code, name: detail.name }
+      setCrumb('New package')
+    } else {
+      pkg.value = detail
+      fill(detail)
+      setCrumb(detail?.code ?? 'New package')
+    }
   } finally {
     loading.value = false
   }
@@ -182,15 +197,63 @@ async function save() {
   errors.value = {}
   try {
     const result = isNew.value
-      ? await corePackagesApi.create({ code: form.code.trim().toUpperCase(), ...body() })
+      ? await corePackagesApi.create({ code: form.code.trim().toUpperCase(), ...body(), ...(copiedFrom.value && { copiedFrom: copiedFrom.value.code }) })
       : await corePackagesApi.update(id.value, { ...body(), version: pkg.value!.version })
     toast.add({ severity: 'success', summary: isNew.value ? `Package ${result.code} created` : 'Package saved', life: 3000 })
+    // A copy: first offer to put it where the old package is listed, then open it (the page reloads on a new address).
+    if (isNew.value && copiedFrom.value && (await offerCarryOver(result.id, copiedFrom.value.code))) return
     if (isNew.value) await router.replace(`/core/packages/${result.id}`)
     show(result)
   } catch (error) {
     if (error instanceof ApiError) errors.value = error.fieldErrors
   } finally {
     saving.value = false
+  }
+}
+
+// ── Duplicate (28 Dec 2026) ──
+function duplicate() {
+  void router.push({ path: '/core/packages/new', query: { copy: pkg.value!.id } })
+}
+
+const carry = ref<PackageCarryOver | null>(null)
+const carryOpen = ref(false)
+const carryBusy = ref(false)
+const pickedEvents = ref<string[]>([])
+const pickedVouchers = ref<string[]>([])
+const endOld = ref(false)
+
+/** After saving a copy: true when there is something to ask, and the dialog is open. */
+async function offerCarryOver(newId: string, from: string): Promise<boolean> {
+  const c = await corePackagesApi.carryOverChoices(newId, from).catch(() => null)
+  if (!c || (!c.giftEvents.length && !c.vouchers.length && !c.from.canEnd)) return false
+  carry.value = c
+  pickedEvents.value = c.giftEvents.map((e) => e.code)
+  pickedVouchers.value = c.vouchers.map((v) => v.code)
+  endOld.value = false
+  carryOpen.value = true
+  return true
+}
+
+async function finishCarryOver(apply: boolean) {
+  const c = carry.value!
+  carryBusy.value = true
+  try {
+    if (apply && (pickedEvents.value.length || pickedVouchers.value.length)) {
+      const done = await corePackagesApi.carryOver(c.copy.id, { from: c.from.code, giftEvents: pickedEvents.value, vouchers: pickedVouchers.value })
+      const words = [done.giftEvents.length ? `${done.giftEvents.length} gift event${done.giftEvents.length === 1 ? '' : 's'}` : null, done.vouchers.length ? `${done.vouchers.length} voucher${done.vouchers.length === 1 ? '' : 's'} or cash rebate${done.vouchers.length === 1 ? '' : 's'} (Sales adds it in a moment)` : null].filter(Boolean)
+      toast.add({ severity: 'success', summary: `${c.copy.code} added to ${words.join(' and ')}`, life: 4500 })
+    }
+    if (apply && endOld.value && c.from.canEnd) {
+      await corePackagesApi.end(c.from.id, c.from.version)
+      toast.add({ severity: 'success', summary: `${c.from.code} ends today`, life: 3000 })
+    }
+    carryOpen.value = false
+    await router.replace(`/core/packages/${c.copy.id}`)
+  } catch {
+    // The message is already shown; the dialog stays so the person can try again or skip.
+  } finally {
+    carryBusy.value = false
   }
 }
 
@@ -251,12 +314,15 @@ const savedLine = (i: number, l: Line) => {
           <template v-else-if="pkg">
             <button v-if="can('delete')" type="button" class="erp-btn erp-btn-delete" :disabled="saving || dirty" @click="remove">Delete</button>
             <button v-if="can('end')" type="button" class="erp-btn erp-btn-secondary" :disabled="saving || dirty" :title="dirty ? 'Save or undo your changes first.' : undefined" @click="endNow">End now</button>
+            <button v-if="can('duplicate')" type="button" class="erp-btn erp-btn-secondary" :disabled="saving || dirty" :title="dirty ? 'Save or undo your changes first.' : 'A new package with a new code, filled from this one. This package and its orders stay as they are.'" @click="duplicate">Duplicate</button>
             <button v-if="editable" type="button" class="erp-btn erp-btn-primary" :disabled="saving || !dirty" @click="save">Save package</button>
             <RouterLink v-else to="/core/packages" class="erp-btn erp-btn-secondary">Back</RouterLink>
           </template>
         </template>
       </PageHeader>
     </section>
+
+    <NoticeBanner v-if="copiedFrom" kind="info">A copy of {{ copiedFrom.code }} · {{ copiedFrom.name }}. Change what you need, such as the items, and save: it runs from the date below. {{ copiedFrom.code }} and its orders stay as they are.</NoticeBanner>
 
     <div class="grid grow items-start gap-4 grid-cols-[minmax(0,1fr)_320px]">
       <div class="flex min-w-0 flex-col gap-4">
@@ -496,6 +562,36 @@ const savedLine = (i: number, l: Line) => {
         </SideCard>
       </div>
     </div>
+    <!-- After saving a copy (28 Dec 2026): put it where the old package is listed. -->
+    <Dialog v-model:visible="carryOpen" modal :closable="false" :header="carry ? `${carry.copy.code} saved` : ''" :style="{ width: '520px' }">
+      <div v-if="carry" class="flex flex-col gap-3.5 text-[13px]">
+        <p class="m-0">Add {{ carry.copy.code }} where {{ carry.from.code }} is listed, so nothing is missed:</p>
+        <div v-if="carry.giftEvents.length" class="flex flex-col gap-1.5">
+          <div class="font-semibold">Gift events</div>
+          <label v-for="e in carry.giftEvents" :key="e.code" class="flex items-center gap-2">
+            <input v-model="pickedEvents" type="checkbox" :value="e.code" :disabled="carryBusy" />
+            <span><b>{{ e.code }}</b> · {{ e.name }} <span class="text-erp-muted">({{ e.statusLabel }})</span></span>
+          </label>
+        </div>
+        <div v-if="carry.vouchers.length" class="flex flex-col gap-1.5">
+          <div class="font-semibold">Vouchers and cash rebates</div>
+          <label v-for="v in carry.vouchers" :key="v.code" class="flex items-center gap-2">
+            <input v-model="pickedVouchers" type="checkbox" :value="v.code" :disabled="carryBusy" />
+            <span><b>{{ v.code }}</b> · {{ v.name }} <span class="text-erp-muted">({{ v.typeLabel }}, {{ v.statusLabel }})</span></span>
+          </label>
+          <p class="m-0 text-xs text-erp-muted">Sales adds the code to these in a moment; each one's activity says so.</p>
+        </div>
+        <p v-if="!carry.giftEvents.length && !carry.vouchers.length" class="m-0 text-erp-muted">No running or scheduled gift event, voucher or cash rebate lists {{ carry.from.code }}.</p>
+        <label v-if="carry.from.canEnd" class="flex items-center gap-2 border-t border-erp-border pt-3">
+          <input v-model="endOld" type="checkbox" :disabled="carryBusy" />
+          <span>End {{ carry.from.code }} now ({{ carry.from.statusLabel }}): today is its last day. Orders that have it keep it.</span>
+        </label>
+      </div>
+      <template #footer>
+        <button type="button" class="erp-btn erp-btn-secondary" :disabled="carryBusy" @click="finishCarryOver(false)">Skip</button>
+        <button type="button" class="erp-btn erp-btn-primary" :disabled="carryBusy || (!pickedEvents.length && !pickedVouchers.length && !endOld)" @click="finishCarryOver(true)">Done</button>
+      </template>
+    </Dialog>
   </template>
 </template>
 

@@ -2,7 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ITEM_TYPES } from '../../items/items.rules';
 
-import { AREA_CODE } from '../reference.rules';
+import { AREA_CODE, TECHNICIAN_GROUP_KINDS, type TechnicianGroupKind } from '../reference.rules';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
 
@@ -34,6 +34,19 @@ export class ReferenceEntryDto {
   @IsString()
   @MaxLength(200)
   description?: string | null;
+
+  /** Package categories only (28 Dec 2026): the order of the tabs when picking a package, lowest first. Not sent: kept. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The order must be a whole number.' })
+  @Min(0, { message: 'The order cannot be below 0.' })
+  @Max(999, { message: 'The order can be at most 999.' })
+  sortOrder?: number;
+
+  /** Technician groups only (28 Dec 2026): the order's option it is for. Not sent: kept (a new group: Installation). */
+  @IsOptional()
+  @IsIn([...TECHNICIAN_GROUP_KINDS], { message: 'Pick Installation, Delivery or Cash and Carry.' })
+  kind?: TechnicianGroupKind;
 
   /** Item groups only (7 Dec 2026): what a new item of the group starts with. Not sent: kept; null: no default. */
   @IsOptional()

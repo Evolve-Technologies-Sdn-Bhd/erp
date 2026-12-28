@@ -16,14 +16,14 @@ import type { AppContentView } from '../types'
  */
 const toast = useToast()
 const data = ref<AppContentView | null>(null)
-const form = reactive({ duitNowFileId: null as string | null, duitNowName: '', officeHours: '', contacts: [] as { label: string; phone: string }[] })
+const form = reactive({ duitNowFileId: null as string | null, duitNowName: '', officeHours: '', whatsappGreeting: '', contacts: [] as { label: string; phone: string }[] })
 const errors = ref<Record<string, string>>({})
 const saving = ref(false)
 const editable = computed(() => Boolean(data.value?.allowedActions.includes('edit')))
 
 function fill(v: AppContentView) {
   data.value = v
-  Object.assign(form, { duitNowFileId: v.duitNowFileId, duitNowName: v.duitNowName ?? '', officeHours: v.officeHours ?? '', contacts: v.contacts.map((c) => ({ ...c })) })
+  Object.assign(form, { duitNowFileId: v.duitNowFileId, duitNowName: v.duitNowName ?? '', officeHours: v.officeHours ?? '', whatsappGreeting: v.whatsappGreeting ?? '', contacts: v.contacts.map((c) => ({ ...c })) })
   errors.value = {}
 }
 onMounted(async () => fill(await configSettingsApi.appContent()))
@@ -38,6 +38,7 @@ async function save() {
         duitNowFileId: form.duitNowFileId,
         duitNowName: form.duitNowName.trim() || null,
         officeHours: form.officeHours.trim() || null,
+        whatsappGreeting: form.whatsappGreeting.trim() || null,
         contacts: form.contacts.filter((c) => c.label.trim() || c.phone.trim()),
         version: data.value.version,
       }),
@@ -92,6 +93,12 @@ async function save() {
       <FormField label="Office hours" :error="errors.officeHours" for="pa-hours" class="max-w-[360px]">
         <input id="pa-hours" v-model="form.officeHours" class="erp-input" maxlength="100" placeholder="e.g. Mon–Sat, 9:00 AM – 6:00 PM" :disabled="!editable" />
       </FormField>
+
+      <!-- 28 Dec 2026: the greeting a salesperson sends with the order's PDF on WhatsApp. -->
+      <FormField label="WhatsApp greeting" :error="errors.whatsappGreeting" for="pa-greeting">
+        <textarea id="pa-greeting" v-model="form.whatsappGreeting" class="erp-input h-auto py-2" rows="4" maxlength="1000" placeholder="e.g. Hi {customer}, thank you for your order {order} ({total}). Please find it attached. {salesperson}" :disabled="!editable" />
+      </FormField>
+      <p class="-mt-2 m-0 text-xs text-erp-muted">Sent with the sales order's PDF: the phone copies it, and the salesperson pastes it in WhatsApp under the PDF. {customer}, {order}, {total} and {salesperson} become the order's own words. Empty: the phone's short greeting.</p>
     </section>
 
     <SideCard title="How it works">

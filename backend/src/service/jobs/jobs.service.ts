@@ -179,7 +179,8 @@ export class JobsService {
     const job = await this.query.load(ctx.tenantId, id);
     if (job.stage !== 'NOT_BOOKED') throw new BusinessRuleError('JOB_BOOKED', `${job.docNo} is ${JOB_STAGE_LABEL[job.stage as JobStage].toLowerCase()}: take it off the board first, then change its technician group.`);
     const wanted = dto.technicianGroup.trim().toUpperCase();
-    const group = (await this.masterData.listTechnicianGroups(ctx.tenantId)).find((g) => g.name.toUpperCase() === wanted && g.isActive);
+    // A job is an installation: only an Installation group's people install (28 Dec 2026, groups by the order's option).
+    const group = (await this.masterData.listTechnicianGroups(ctx.tenantId)).find((g) => g.name.toUpperCase() === wanted && g.isActive && (g.kind || 'INSTALLATION') === 'INSTALLATION');
     if (!group) throw ValidationFailedError.field('technicianGroup', 'Pick the technician group from the list (Core › Reference Lists).');
     if (group.name === job.technicianGroup) return this.query.detail(ctx, id);
     const reason = dto.reason?.trim() || null;

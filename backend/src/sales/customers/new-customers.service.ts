@@ -42,7 +42,7 @@ export class SalesNewCustomersService {
     const c = await this.masterData.findCustomer(ctx.tenantId, code);
     if (!c) throw new NotFoundError('Customer');
     return {
-      code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
+      code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, phone: c.phone, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
       creditTermDays: c.creditTermDays, priceListCode: c.priceListCode, creditLimit: c.creditLimit, defaultAgentCode: c.defaultAgentCode,
     };
   }

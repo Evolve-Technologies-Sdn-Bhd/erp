@@ -9,6 +9,12 @@ import type { FieldError } from '../../platform/http/errors';
 
 export const APP_CONTENT_KEY = 'app.content';
 export const MAX_CONTACTS = 10;
+export const GREETING_MAX = 1000;
+
+/** The greeting with the order's own words in place of {customer}, {order}, {total} and {salesperson}. */
+export function fillGreeting(greeting: string, words: { customer: string; order: string; total: string; salesperson: string }): string {
+  return greeting.replace(/\{(customer|order|total|salesperson)\}/gi, (_, k: string) => words[k.toLowerCase() as keyof typeof words]);
+}
 
 export interface AppContent {
   /** The QR picture, an attachment (kind APP_DUITNOW_QR). Null: no QR is shown on the phones. */
@@ -17,6 +23,11 @@ export interface AppContent {
   duitNowName: string | null;
   contacts: { label: string; phone: string }[];
   officeHours: string | null;
+  /**
+   * The greeting a salesperson sends with the order's PDF on WhatsApp (28 Dec 2026), written by the company. It may use
+   * {customer}, {order}, {total} and {salesperson}. Null: the phone's own short greeting.
+   */
+  whatsappGreeting?: string | null;
 }
 
 export const EMPTY_APP_CONTENT: AppContent = { duitNowFileId: null, duitNowName: null, contacts: [], officeHours: null };
@@ -34,7 +45,7 @@ export function readAppContent(value: unknown): AppContent {
         return label && phone ? [{ label, phone }] : [];
       })
     : [];
-  return { duitNowFileId: text(v.duitNowFileId, 36), duitNowName: text(v.duitNowName, 100), contacts: contacts.slice(0, MAX_CONTACTS), officeHours: text(v.officeHours, 100) };
+  return { duitNowFileId: text(v.duitNowFileId, 36), duitNowName: text(v.duitNowName, 100), contacts: contacts.slice(0, MAX_CONTACTS), officeHours: text(v.officeHours, 100), ...(text(v.whatsappGreeting, GREETING_MAX) && { whatsappGreeting: text(v.whatsappGreeting, GREETING_MAX) }) };
 }
 
 /** A QR needs the name customers will see; each contact a label and a phone number. */
@@ -56,6 +67,7 @@ export function appContentChanges(before: AppContent, after: AppContent): string
   if (before.duitNowName !== after.duitNowName) out.push(`DuitNow name: ${before.duitNowName ?? 'none'} → ${after.duitNowName ?? 'none'}`);
   const list = (c: AppContent) => c.contacts.map((x) => `${x.label} ${x.phone}`).join(', ') || 'none';
   if (list(before) !== list(after)) out.push(`Contacts: ${list(before)} → ${list(after)}`);
+  if ((before.whatsappGreeting ?? null) !== (after.whatsappGreeting ?? null)) out.push(after.whatsappGreeting ? (before.whatsappGreeting ? 'WhatsApp greeting changed' : 'WhatsApp greeting added') : 'WhatsApp greeting removed');
   if (before.officeHours !== after.officeHours) out.push(`Office hours: ${before.officeHours ?? 'none'} → ${after.officeHours ?? 'none'}`);
   return out;
 }

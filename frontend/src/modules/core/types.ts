@@ -492,6 +492,9 @@ export interface ItemGroupDefaults {
   defaultHasTag: boolean | null
 }
 
+/** What a technician group is for (28 Dec 2026): the sales order's option; COLLECT is Cash and Carry. */
+export type TechnicianGroupKind = 'INSTALLATION' | 'DELIVERY' | 'COLLECT'
+
 export interface ReferenceEntry {
   id: string
   name: string
@@ -500,6 +503,11 @@ export interface ReferenceEntry {
   code?: string | null
   /** Technician groups only (7 Dec 2026): printed on the sales order */
   description?: string | null
+  /** Technician groups only (28 Dec 2026): the order's option it is for */
+  kind?: TechnicianGroupKind
+  kindLabel?: string
+  /** Package categories only (28 Dec 2026): the order of the tabs when picking a package */
+  sortOrder?: number
   /** Item groups only (7 Dec 2026) */
   defaults?: ItemGroupDefaults
   defaultsText?: string
@@ -574,7 +582,7 @@ export interface ImportAnswer {
 
 export type PackageStatus = 'SCHEDULED' | 'RUNNING' | 'ENDED'
 export type GiftRule = 'NONE' | 'ALWAYS' | 'CHOOSE_ONE'
-export type PackageAction = 'edit' | 'end' | 'delete'
+export type PackageAction = 'edit' | 'end' | 'delete' | 'duplicate'
 
 interface PackageFields {
   id: string
@@ -795,4 +803,12 @@ export interface GiftEventDetail extends GiftEventFields {
   activity: CoreActivity[]
   allowedActions: GiftEventAction[]
   refusals: Partial<Record<GiftEventAction, string>>
+}
+
+/** After a package is duplicated (28 Dec 2026): where the package it was copied from is listed, to add the copy too. */
+export interface PackageCarryOver {
+  copy: { id: string; code: string }
+  from: { id: string; code: string; name: string; version: number; status: PackageStatus; statusLabel: string; canEnd: boolean }
+  giftEvents: { code: string; name: string; statusLabel: string }[]
+  vouchers: { code: string; name: string; typeLabel: string; statusLabel: string }[]
 }

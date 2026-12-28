@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CurrentContext, RequirePermission } from '../../platform/context/context.decorators';
 import type { RequestContext } from '../../platform/context/request-context';
-import { ListQueryDto } from '../../platform/http/list-query.dto';
 import { CORE_PERMISSIONS as P } from '../core.permissions';
-import { CreatePackageDto, PackageVersionDto, UpdatePackageDto } from './dto/package.dto';
+import { CarryOverDto, CarryOverQueryDto, CreatePackageDto, PackageListQueryDto, PackageVersionDto, UpdatePackageDto } from './dto/package.dto';
+import { PackageCopyService } from './package-copy.service';
 import { PackagesQuery } from './packages.query';
 import { PackagesService } from './packages.service';
 
@@ -16,11 +16,12 @@ export class CorePackagesController {
   constructor(
     private readonly query: PackagesQuery,
     private readonly packages: PackagesService,
+    private readonly copies: PackageCopyService,
   ) {}
 
   @Get()
   @RequirePermission(P.VIEW)
-  list(@CurrentContext() ctx: RequestContext, @Query() query: ListQueryDto) {
+  list(@CurrentContext() ctx: RequestContext, @Query() query: PackageListQueryDto) {
     return this.query.list(ctx, query);
   }
 
@@ -46,6 +47,26 @@ export class CorePackagesController {
   @RequirePermission(P.PRICE_LIST_EDIT)
   end(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PackageVersionDto) {
     return this.packages.end(ctx, id, dto.version);
+  }
+
+  /** Duplicate (28 Dec 2026): the code the new form starts with. Nothing is saved; the picture is copied when the copy is. */
+  @Post(':id/duplicate')
+  @RequirePermission(P.PRICE_LIST_EDIT)
+  duplicate(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.copies.start(ctx, id);
+  }
+
+  /** After saving a copy: the gift events, vouchers and cash rebates that list the package it came from. */
+  @Get(':id/carry-over')
+  @RequirePermission(P.PRICE_LIST_EDIT)
+  carryOverChoices(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Query() q: CarryOverQueryDto) {
+    return this.copies.choices(ctx, id, q.from);
+  }
+
+  @Post(':id/carry-over')
+  @RequirePermission(P.PRICE_LIST_EDIT)
+  carryOver(@CurrentContext() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CarryOverDto) {
+    return this.copies.carryOver(ctx, id, dto);
   }
 
   @Delete(':id')

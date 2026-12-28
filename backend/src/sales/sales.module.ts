@@ -77,6 +77,7 @@ import { QuotationsService } from './quotations/quotations.service';
 import { SALES_PERMISSION_CATALOGUE } from './sales.permissions';
 import { SalesUsageProvider } from './usage/sales-usage.provider';
 import { SalesProspectLinkListener } from './enquiries/prospect-link.listener';
+import { SalesPackageCopyListener } from './vouchers/package-copy.listener';
 import { SalesNewCustomersController } from './customers/new-customers.controller';
 import { SalesNewCustomersService } from './customers/new-customers.service';
 import { SalesCustomersQuery } from './customers/customers.query';
@@ -159,6 +160,7 @@ import { SalesMailService } from './shared/sales-mail.service';
     SalesMailKindsProvider,
     // Links an enquiry's prospect to the customer Core creates from it (mdm.customer.created).
     SalesProspectLinkListener,
+    SalesPackageCopyListener,
   ],
 })
 export class SalesModule implements OnModuleInit {

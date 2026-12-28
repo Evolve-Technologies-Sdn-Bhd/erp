@@ -172,8 +172,12 @@ export class PrismaMasterDataAdapter implements MasterDataPort {
     return Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).postcodeRequired === true);
   }
 
-  async listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; isActive: boolean }[]> {
-    return this.prisma.mdmTechnicianGroup.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { name: true, description: true, isActive: true } });
+  async listPackageCategoryOrder(tenantId: string): Promise<string[]> {
+    return (await this.prisma.mdmPackageCategory.findMany({ where: { tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } })).map((c) => c.name);
+  }
+
+  async listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; kind: string; isActive: boolean }[]> {
+    return this.prisma.mdmTechnicianGroup.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { name: true, description: true, kind: true, isActive: true } });
   }
 
   async listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]> {

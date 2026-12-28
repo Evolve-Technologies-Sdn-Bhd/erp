@@ -19,6 +19,14 @@ export const LIST_WORDS: Record<ReferenceList, { one: string; title: string }> =
   'technician-groups': { one: 'technician group', title: 'Technician groups' },
 };
 
+/**
+ * What a technician group is for (28 Dec 2026, a client): the sales order's option it is picked for. One kind per group;
+ * COLLECT is the order's Collect, called Cash and Carry on the client's sales order.
+ */
+export const TECHNICIAN_GROUP_KINDS = ['INSTALLATION', 'DELIVERY', 'COLLECT'] as const;
+export type TechnicianGroupKind = (typeof TECHNICIAN_GROUP_KINDS)[number];
+export const TECHNICIAN_GROUP_KIND_LABEL: Record<TechnicianGroupKind, string> = { INSTALLATION: 'Installation', DELIVERY: 'Delivery', COLLECT: 'Cash and Carry' };
+
 /** An area's short code (3 Dec 2026): KL, JH, EM. Document numbers carry it, so it stays short. */
 export const AREA_CODE = /^[A-Z0-9]{1,6}$/;
 
@@ -90,6 +98,8 @@ export const REFERENCE_LABELS: Record<string, string> = {
   name: 'Name',
   code: 'Short code',
   description: 'Description',
+  kind: 'For',
+  sortOrder: 'Order',
   days: 'Days',
   isActive: 'Status',
   defaultType: 'New items: type',

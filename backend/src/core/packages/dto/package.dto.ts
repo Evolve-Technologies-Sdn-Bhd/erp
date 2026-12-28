@@ -1,4 +1,5 @@
 import { Transform, Type } from 'class-transformer';
+import { ListQueryDto } from '../../../platform/http/list-query.dto';
 import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { GIFT_RULES, MAX_GIFT_CHOOSE, PACKAGE_CODE, type GiftRule } from '../packages.rules';
 
@@ -114,6 +115,12 @@ export class CreatePackageDto extends PackageFieldsDto {
   @Transform(upper)
   @Matches(PACKAGE_CODE, { message: 'The code is 1 to 40 characters, with no space at the start or end.' })
   code!: string;
+
+  /** Duplicate (28 Dec 2026): the package this one was copied from, named in its activity. */
+  @IsOptional()
+  @Transform(upper)
+  @Matches(PACKAGE_CODE, { message: 'Pick the package it was copied from.' })
+  copiedFrom?: string;
 }
 
 export class UpdatePackageDto extends PackageFieldsDto {
@@ -128,4 +135,36 @@ export class PackageVersionDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+/** C15's list: the usual filters, and the package category (28 Dec 2026); "-" is the packages with no category. */
+export class PackageListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(50)
+  category?: string;
+}
+
+/** After a duplicate (28 Dec 2026): the package it was copied from, and the gift events and vouchers to add the copy to. */
+export class CarryOverDto {
+  @Transform(upper)
+  @Matches(PACKAGE_CODE, { message: 'Pick the package it was copied from.' })
+  from!: string;
+
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  giftEvents!: string[];
+
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  vouchers!: string[];
+}
+
+export class CarryOverQueryDto {
+  @Transform(upper)
+  @Matches(PACKAGE_CODE, { message: 'Pick the package it was copied from.' })
+  from!: string;
 }
