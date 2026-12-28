@@ -5,7 +5,6 @@ import { ClockService } from '../../platform/clock/clock.service';
 import { PermissionRegistry } from '../../platform/context/permission.registry';
 import type { RequestContext } from '../../platform/context/request-context';
 import { NotFoundError } from '../../platform/http/errors';
-import { ListQueryDto } from '../../platform/http/list-query.dto';
 import { pageArgs, statusFromKey, statusKey, toListResponse, type StatusCounts } from '../../platform/http/list';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { RecordUsageRegistry } from '../../platform/usage/record-usage.registry';
@@ -13,6 +12,7 @@ import { deleteRefusal } from '../usage/usage.rules';
 import { pictureUrl } from '../shared/picture.rules';
 import { CORE_ENTITY } from '../core.constants';
 import { CORE_PERMISSIONS as P } from '../core.permissions';
+import type { PackageListQueryDto } from './dto/package.dto';
 import {
   endRefusal,
   giftRuleLabel,
@@ -50,11 +50,13 @@ export class PackagesQuery {
     return { runsFrom: { lte: t }, AND: [{ OR: [{ runsUntil: null }, { runsUntil: { gte: t } }] }, { OR: [{ endedOn: null }, { endedOn: { gte: t } }] }] };
   }
 
-  async list(ctx: RequestContext, query: ListQueryDto) {
+  async list(ctx: RequestContext, query: PackageListQueryDto) {
     const tenantId = ctx.tenantId;
     const today = this.clock.today();
     const q = query.q?.trim();
-    const base: Prisma.MdmPackageWhereInput = { tenantId, ...(q && { OR: [{ code: { contains: q } }, { name: { contains: q } }] }) };
+    // The category filter (28 Dec 2026): one category, or "-" for the packages with none.
+    const category = query.category === '-' ? { category: null } : query.category ? { category: query.category } : {};
+    const base: Prisma.MdmPackageWhereInput = { tenantId, ...category, ...(q && { OR: [{ code: { contains: q } }, { name: { contains: q } }] }) };
     const status = statusFromKey(query.status, PACKAGE_STATUSES);
     const where = status ? { AND: [base, this.statusWhere(status, today)] } : base;
     const [rows, total, ...perStatus] = await Promise.all([
@@ -82,7 +84,15 @@ export class PackagesQuery {
     );
     const statusCounts: StatusCounts = { all: perStatus.reduce((a, n) => a + n, 0) };
     PACKAGE_STATUSES.forEach((s, i) => (statusCounts[statusKey(s)] = perStatus[i]!));
-    return toListResponse(items, total, query, statusCounts);
+    // The filter's choices: the active categories and any a package still has.
+    const [active, used] = await Promise.all([
+      this.prisma.mdmPackageCategory.findMany({ where: { tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } }),
+      this.prisma.mdmPackage.findMany({ where: { tenantId, category: { not: null } }, select: { category: true }, distinct: ['category'] }),
+    ]);
+    // In the company's order (28 Dec 2026), then any inactive one a package still has, by name.
+    const named = active.map((c) => c.name);
+    const categories = [...named, ...[...new Set(used.map((p) => p.category!))].filter((c) => !named.includes(c)).sort((a, b) => a.localeCompare(b))];
+    return { ...toListResponse(items, total, query, statusCounts), categories };
   }
 
   async detail(ctx: RequestContext, id: string) {
@@ -108,6 +118,8 @@ export class PackagesQuery {
       const remove = await this.deleteRefusal(tenantId, p.code);
       if (remove) refusals.delete = remove;
       else allowedActions.push('delete');
+      // Duplicate (28 Dec 2026): any package, ended ones too; the copy is a new package.
+      allowedActions.push('duplicate');
     }
     return {
       ...this.fields(p, today),

@@ -140,7 +140,7 @@ async function openGroup() {
   groupForm.reason = ''
   groupError.value = ''
   groupOpen.value = true
-  if (!groupChoices.value.length) groupChoices.value = (await serviceApi.settings()).technicianGroups ?? []
+  if (!groupChoices.value.length) groupChoices.value = (await serviceApi.settings()).installationGroups ?? []
 }
 async function saveGroup() {
   groupError.value = groupForm.group ? '' : 'Pick the technician group.'

@@ -40,6 +40,8 @@ export interface CustomerOption {
   name: string
   branchCode: string
   contactName: string | null
+  /** The customer's phone in Core (28 Dec 2026): the order's contact phone starts as it. */
+  phone?: string | null
   deliveryAddress: string | null
   /** The customer's postcode, state and area (7 Dec 2026), for the order's delivery address. */
   postcode?: string | null

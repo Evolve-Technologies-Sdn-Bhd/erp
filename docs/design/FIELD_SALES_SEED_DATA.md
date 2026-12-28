@@ -34,7 +34,7 @@ This data shows the profile turned on. The standard demo seed keeps the profile 
 
 Normal values use the Standard 2026 prices: TB-DIN-06 1,450.00, CH-DIN-01 250.00, BD-KNG-01 1,400.00.
 
-**Price spread for PK-DIN-06** (by list value, the last item takes the remainder so the lines add up to the package price):
+**Price spread for PK-DIN-06** (by list value, the item with the largest list value takes the remainder so the lines add up to the package price; changed 23 Dec 2026 from "the last item", which could leave a 0.00 item at −0.01):
 - TB-DIN-06: 2,700.00 × 1,450 ÷ 2,950 = 1,327.12
 - CH-DIN-01: 2,700.00 − 1,327.12 = 1,372.88 for 6, unit price 228.8133
 

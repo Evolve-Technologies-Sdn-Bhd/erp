@@ -31,6 +31,8 @@ const ALL = 'All'
 const OTHER = 'Other'
 const MAX_SETS = 999
 const packages = ref<PackageOption[]>([])
+/** The category tabs in Core's order (28 Dec 2026). */
+const categoryOrder = ref<string[]>([])
 const loading = ref(false)
 /** The package whose details show under the cards. */
 const chosen = ref<string | null>(null)
@@ -58,7 +60,9 @@ watch(visible, async (open) => {
   query.value = ''
   loading.value = true
   try {
-    packages.value = (await salesLookupsApi.packages(props.docDate || undefined)).items
+    const found = await salesLookupsApi.packages(props.docDate || undefined)
+    packages.value = found.items
+    categoryOrder.value = found.categories ?? []
   } finally {
     loading.value = false
   }
@@ -66,7 +70,8 @@ watch(visible, async (open) => {
 
 /** The categories the running packages are in (Core › Reference lists); packages without one go under Other. */
 const categories = computed(() => {
-  const named = [...new Set(packages.value.map((p) => p.category).filter((c): c is string => Boolean(c)))].sort()
+  const used = [...new Set(packages.value.map((p) => p.category).filter((c): c is string => Boolean(c)))]
+  const named = [...categoryOrder.value.filter((c) => used.includes(c)), ...used.filter((c) => !categoryOrder.value.includes(c)).sort()]
   return named.length && packages.value.some((p) => !p.category) ? [...named, OTHER] : named
 })
 /** Every word typed must be found in the package's code, name, category, items or gifts. */

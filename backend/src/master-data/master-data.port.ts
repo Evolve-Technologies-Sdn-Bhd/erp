@@ -258,7 +258,9 @@ export interface MasterDataPort {
   findPostcode(tenantId: string, postcode: string): Promise<{ postcode: string; state: string; area: string; locations: string[] } | null>;
   customerPostcodeRequired(tenantId: string): Promise<boolean>;
   /** Core's technician groups (7 Dec 2026), inactive ones too: an order or a person may still have one. */
-  listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; isActive: boolean }[]>;
+  listTechnicianGroups(tenantId: string): Promise<{ name: string; description: string | null; kind: string; isActive: boolean }[]>;
+  /** Core's package categories in the company's order (28 Dec 2026): the tabs when picking a package. Inactive ones too. */
+  listPackageCategoryOrder(tenantId: string): Promise<string[]>;
   /** Every area with its short code (3 Dec 2026), inactive ones too: a customer may still have one. */
   listAreaCodes(tenantId: string): Promise<{ name: string; code: string | null }[]>;
   /** The active salesman groups (Core's reference list), by name (3 Dec 2026). */

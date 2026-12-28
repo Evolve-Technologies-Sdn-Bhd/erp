@@ -40,3 +40,9 @@ describe('order list filters for the salesperson home (phase 5)', () => {
     expect(paymentWhere('notPaid', sets)).toEqual({ ...LIVE, id: { notIn: ['a'] } });
   });
 });
+
+describe('UNPAID on the phone home (28 Dec 2026)', () => {
+  it('is an order out whose installation is not completed', () => {
+    expect(installWhere('notDoneUnpaid', new Date('2026-12-28T00:00:00.000Z'))).toEqual({ status: { in: ['RELEASED', 'PARTIAL', 'DONE'] }, installDoneAt: null });
+  });
+});

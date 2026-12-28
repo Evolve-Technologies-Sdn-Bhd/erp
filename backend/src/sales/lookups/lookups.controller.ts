@@ -111,7 +111,8 @@ export class SalesLookupsController {
     const rows = await this.masterData.searchCustomers(ctx.tenantId, { q: query.q, activeOnly: true, limit: 20 });
     return {
       items: rows.filter((c) => !c.isCash).map((c) => ({
-        code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
+        // The phone (28 Dec 2026): the order form fills its contact phone with it, as the phone app does.
+        code: c.code, name: c.name, branchCode: c.branchCode, contactName: c.contactName, phone: c.phone, deliveryAddress: c.deliveryAddress, postcode: c.postcode, state: c.state, area: c.area,
         creditTermDays: c.creditTermDays, priceListCode: c.priceListCode, creditLimit: c.creditLimit, defaultAgentCode: c.defaultAgentCode,
       })),
     };
@@ -200,10 +201,15 @@ export class SalesLookupsController {
     // Which orders each event is for (8 Dec 2026): with a Fair sales type, a Fair event gives only on a Fair order sold
     // at it; an event for other orders only on the others; one for all orders on every order. Without one, every order.
     const fairTypes = (await this.prisma.salSalesType.count({ where: { tenantId: ctx.tenantId, asksFair: true } })) > 0;
+    // The category tabs in Core's order (28 Dec 2026), only those a running package has.
+    const order = await this.masterData.listPackageCategoryOrder(ctx.tenantId);
+    const used = new Set(packages.map((p) => p.category).filter((c): c is string => !!c));
+    const categories = [...order.filter((c) => used.has(c)), ...[...used].filter((c) => !order.includes(c)).sort((a, b) => a.localeCompare(b))];
     return {
       date,
       fairTypes,
       eventsFairOnly: fairTypes,
+      categories,
       items: packages.map((p) => {
         const rows = prices.find((x) => x.priceListCode === p.priceListCode)?.rows ?? [];
         const spread = spreadPrice(dec(p.packagePrice), p.items.map((i) => {
@@ -300,7 +306,7 @@ export class SalesLookupsController {
   /** Core's active technician groups (7 Dec 2026), for an installation order's "who installs". Empty: none asked. */
   @Get('technician-groups')
   async technicianGroups(@CurrentContext() ctx: RequestContext) {
-    return { items: (await this.masterData.listTechnicianGroups(ctx.tenantId)).filter((g) => g.isActive).map((g) => ({ code: g.name, description: g.description })) };
+    return { items: (await this.masterData.listTechnicianGroups(ctx.tenantId)).filter((g) => g.isActive).map((g) => ({ code: g.name, description: g.description, kind: g.kind || 'INSTALLATION' })) };
   }
 
   /**

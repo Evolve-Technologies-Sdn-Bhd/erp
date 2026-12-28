@@ -32,7 +32,7 @@ export class CoreLookupsController {
       this.prisma.mdmItemGroup.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' } }),
       this.prisma.mdmUom.findMany({ where: { tenantId, isActive: true }, orderBy: { code: 'asc' }, select: { code: true, name: true, decimals: true } }),
       this.prisma.mdmTaxCode.findMany({ where: { tenantId, isActive: true, validFrom: { lte: today } }, orderBy: [{ code: 'asc' }, { validFrom: 'asc' }] }),
-      this.prisma.mdmPackageCategory.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' }, select: { name: true } }),
+      this.prisma.mdmPackageCategory.findMany({ where: { tenantId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } }),
     ]);
     return {
       itemGroups: groups.map((g) => g.name),

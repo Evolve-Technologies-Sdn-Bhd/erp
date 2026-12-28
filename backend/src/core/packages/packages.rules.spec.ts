@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { endRefusal, headerErrors, lineErrors, linesText, PACKAGE_CODE, packageStatus, priceWarning, spreadPrice, type LineItem } from './packages.rules';
+import { copyCode, endRefusal, headerErrors, offersCopy, lineErrors, linesText, PACKAGE_CODE, packageStatus, priceWarning, spreadPrice, type LineItem } from './packages.rules';
 
 const d = (v: string | number) => new Prisma.Decimal(v);
 
@@ -23,7 +23,24 @@ describe('package rules (C15, C16)', () => {
     expect(endRefusal('PK-1', 'RUNNING', '2026-09-29')).toBe('PK-1 was ended already. Today is its last day.');
   });
 
-  it('spreads the package price by list value, the last line taking the remainder (seed PK-DIN-06)', () => {
+  it('gives the rounding left over to the largest line, never a negative price to a line with no list value', () => {
+    // Each 1.00 line gets 10.00 × 1 ÷ 6 = 1.666… → 1.67, rounded up, so A + B + C + BIG come to 10.01. Had the last
+    // line taken the rest, WNTY (list value 0) would be −0.01 and the order refused "Unit price cannot be negative".
+    const s = spreadPrice(d('10.00'), [
+      { itemCode: 'A', qty: d(1), uomCode: 'UNIT', listPrice: d('1.00') },
+      { itemCode: 'B', qty: d(1), uomCode: 'UNIT', listPrice: d('1.00') },
+      { itemCode: 'C', qty: d(1), uomCode: 'UNIT', listPrice: d('1.00') },
+      { itemCode: 'BIG', qty: d(1), uomCode: 'UNIT', listPrice: d('3.00') },
+      { itemCode: 'WNTY', qty: d(1), uomCode: 'UNIT', listPrice: d('0.00') },
+    ]);
+    expect(s.lines.map((l) => [l.itemCode, l.amount.toFixed(2)])).toEqual([
+      ['A', '1.67'], ['B', '1.67'], ['C', '1.67'], ['BIG', '4.99'], ['WNTY', '0.00'],
+    ]);
+    expect(s.lines.reduce((a, l) => a.add(l.amount), d(0)).toFixed(2)).toBe('10.00');
+    expect(s.lines.every((l) => l.unitPrice.gte(0))).toBe(true);
+  });
+
+  it('spreads the package price by list value, the largest line taking the remainder (seed PK-DIN-06)', () => {
     const s = spreadPrice(d('2700.00'), [
       { itemCode: 'TB-DIN-06', qty: d(1), uomCode: 'PCS', listPrice: d('1450.00') },
       { itemCode: 'CH-DIN-01', qty: d(6), uomCode: 'PCS', listPrice: d('250.00') },
@@ -92,5 +109,24 @@ describe('package codes', () => {
   it('takes any characters up to 30, as the client’s codes have them, with no space at the start or end', () => {
     for (const ok of ['PK-DIN-06', 'SET@2Y@FG', 'M3399', 'A', 'CLEAN+@2Y@ALL-IN', 'OC-BK+CLEAN+-COMBO', 'PK DIN', 'A'.repeat(40)]) expect(PACKAGE_CODE.test(ok)).toBe(true);
     for (const bad of ['', ' PK', 'PK ', 'PK\nDIN', 'A'.repeat(41)]) expect(PACKAGE_CODE.test(bad)).toBe(false);
+  });
+});
+
+describe('duplicating a package (28 Dec 2026)', () => {
+  it('starts the copy with the whole code and -2, or the next number free', () => {
+    expect(copyCode('PK-DIN-06', () => false)).toBe('PK-DIN-06-2');
+    const taken = new Set(['AC-BALL-VALVE-2', 'AC-BALL-VALVE-3']);
+    expect(copyCode('AC-BALL-VALVE', (c) => taken.has(c))).toBe('AC-BALL-VALVE-4');
+    expect(copyCode('X'.repeat(39), () => false)).toBe('');
+  });
+
+  it('offers the copy to an event that lists the old package by code and has not ended', () => {
+    const e = { allPackages: false, status: 'RUNNING' as const, packageCodes: ['PK-1', 'PK-9'] };
+    expect(offersCopy(e, 'PK-1', 'PK-1-2')).toBe(true);
+    expect(offersCopy({ ...e, status: 'SCHEDULED' }, 'PK-1', 'PK-1-2')).toBe(true);
+    expect(offersCopy({ ...e, status: 'ENDED' }, 'PK-1', 'PK-1-2')).toBe(false);
+    expect(offersCopy({ ...e, allPackages: true }, 'PK-1', 'PK-1-2')).toBe(false);
+    expect(offersCopy({ ...e, packageCodes: ['PK-1', 'PK-1-2'] }, 'PK-1', 'PK-1-2')).toBe(false);
+    expect(offersCopy(e, 'PK-2', 'PK-2-2')).toBe(false);
   });
 });

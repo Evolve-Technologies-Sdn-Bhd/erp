@@ -1,4 +1,4 @@
-import { appContentChanges, appContentErrors, EMPTY_APP_CONTENT, readAppContent } from './app-content.rules';
+import { appContentChanges, appContentErrors, EMPTY_APP_CONTENT, fillGreeting, readAppContent } from './app-content.rules';
 
 describe('what the phone app shows (phase 5)', () => {
   it('shows nothing that admin did not set, and leaves out what is malformed', () => {
@@ -23,5 +23,18 @@ describe('what the phone app shows (phase 5)', () => {
       'Office hours: none → Mon–Sat, 9 AM – 6 PM',
     ]);
     expect(appContentChanges(after, { ...after, duitNowFileId: null })).toEqual(['DuitNow QR removed']);
+  });
+});
+
+describe('the WhatsApp greeting (28 Dec 2026)', () => {
+  it('puts the order in place of its words, any case', () => {
+    const words = { customer: 'ONG MAY HUAN', order: 'SO-JH26120023', total: 'RM 80.00', salesperson: 'Aina' };
+    expect(fillGreeting('Hi {customer}, your order {ORDER} ({total}). {salesperson}', words)).toBe('Hi ONG MAY HUAN, your order SO-JH26120023 (RM 80.00). Aina');
+    expect(fillGreeting('Thank you! {other}', words)).toBe('Thank you! {other}');
+  });
+
+  it('keeps it only when written', () => {
+    expect(readAppContent({ whatsappGreeting: '  Hi {customer}  ' }).whatsappGreeting).toBe('Hi {customer}');
+    expect(readAppContent({ whatsappGreeting: '  ' })).not.toHaveProperty('whatsappGreeting');
   });
 });

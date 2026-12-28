@@ -46,6 +46,8 @@ export const CORE_EVENT = {
   PRICE_LIST_DELETED: 'mdm.price_list.deleted',
   PACKAGE_UPDATED: 'mdm.package.updated',
   PACKAGE_DELETED: 'mdm.package.deleted',
+  /** A package's copy added to gift events and Sales' vouchers (28 Dec 2026); Sales listens. */
+  PACKAGE_DUPLICATED: 'mdm.package.duplicated',
   GIFT_EVENT_UPDATED: 'mdm.gift_event.updated',
   GIFT_EVENT_DELETED: 'mdm.gift_event.deleted',
   TAX_CODE_UPDATED: 'mdm.tax_code.updated',

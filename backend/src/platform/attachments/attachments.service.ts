@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, type ReadStream } from 'node:fs';
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { SysAttachment } from '@prisma/client';
 import type { Env } from '../../config/env';
@@ -114,6 +114,39 @@ export class AttachmentsService {
       await unlink(absolute).catch(() => undefined); // do not leave an orphan file behind; the DB error still surfaces
       throw err;
     }
+  }
+
+  /**
+   * A copy of a stored file, on no document yet and the person's own until they save it, as if they had uploaded it
+   * (28 Dec 2026: a duplicated package takes its own copy of the picture, since a file belongs to one record).
+   */
+  async copy(ctx: RequestContext, id: string): Promise<AttachmentView> {
+    const from = await this.findVisible(ctx, id);
+    const newId = randomUUID();
+    const now = new Date();
+    const storageKey = [ctx.tenantId, String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, '0'), `${newId}${storageExtension(from.mimeType)}`].join('/');
+    const absolute = this.absolutePath(storageKey);
+    await mkdir(path.dirname(absolute), { recursive: true });
+    await copyFile(this.absolutePath(from.storageKey), absolute).catch(() => {
+      throw new NotFoundError('File');
+    });
+    try {
+      const row = await this.prisma.sysAttachment.create({
+        data: { id: newId, tenantId: ctx.tenantId, entityType: null, entityId: null, kind: from.kind, fileName: from.fileName, mimeType: from.mimeType, sizeBytes: from.sizeBytes, storageKey, uploadedByCode: ctx.user.code },
+      });
+      return toView(row);
+    } catch (err) {
+      await unlink(absolute).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  /** Throws away a file of the person's that is on no document yet (a copy whose save failed). Quiet when it is gone. */
+  async discard(ctx: RequestContext, id: string): Promise<void> {
+    const row = await this.prisma.sysAttachment.findFirst({ where: { id, tenantId: ctx.tenantId, entityId: null, uploadedByCode: ctx.user.code } });
+    if (!row) return;
+    await this.prisma.sysAttachment.delete({ where: { id: row.id } }).catch(() => undefined);
+    await unlink(this.absolutePath(row.storageKey)).catch(() => undefined);
   }
 
   /** Links uploaded files to a document, in the document's save transaction. */

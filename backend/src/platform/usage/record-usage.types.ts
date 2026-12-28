@@ -38,6 +38,21 @@ export interface UsageReference {
   count: number;
 }
 
+/**
+ * A record of another module that names this one and may be told about a copy of it, e.g. Sales' vouchers that list a
+ * package (28 Dec 2026). Shown only: it never stops a delete or a block, unlike references.
+ */
+export interface RelatedRecord {
+  module: string;
+  /** VOUCHER, REBATE */
+  type: string;
+  /** "Voucher", "Cash rebate" */
+  typeLabel: string;
+  code: string;
+  name: string;
+  statusLabel: string;
+}
+
 /** One module's answer. */
 export interface ModuleUsage {
   module: string;
@@ -45,6 +60,8 @@ export interface ModuleUsage {
   documents: number;
   open: OpenDocument[];
   references: UsageReference[];
+  /** Records that name this one and are still running; left out when there are none. */
+  related?: RelatedRecord[];
 }
 
 /** A module that keeps documents and can say where a record is used. Read only. */
@@ -60,5 +77,7 @@ export interface RecordUsage {
   documents: number;
   open: OpenDocument[];
   references: UsageReference[];
+  /** Every module's related records; left out when there are none. */
+  related?: RelatedRecord[];
   modules: { module: string; documents: number; open: number }[];
 }

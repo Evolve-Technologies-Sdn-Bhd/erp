@@ -357,6 +357,8 @@ export interface ServiceSettings {
   stages: string[]
   /** Core's active technician groups (7 Dec 2026) */
   technicianGroups?: string[]
+  /** The Installation groups only (28 Dec 2026): what a job can be given. */
+  installationGroups?: string[]
 }
 
 export interface BoardJob extends JobTimingView {

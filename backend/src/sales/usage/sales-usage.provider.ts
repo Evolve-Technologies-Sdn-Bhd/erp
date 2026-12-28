@@ -1,7 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { RecordUsageRegistry } from '../../platform/usage/record-usage.registry';
-import type { ModuleUsage, RecordUsageProvider, UsageQuery, UsageReference } from '../../platform/usage/record-usage.types';
+import { ClockService } from '../../platform/clock/clock.service';
+import type { ModuleUsage, RecordUsageProvider, RelatedRecord, UsageQuery, UsageReference } from '../../platform/usage/record-usage.types';
+import { namesPackage } from '../vouchers/vouchers.rules';
 import { salesUsage, type SalesDocRow, type SalesDocType } from './sales-usage.rules';
 
 const DOC = { docNo: true, status: true } as const;
@@ -20,6 +22,7 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly registry: RecordUsageRegistry,
+    private readonly clock: ClockService,
   ) {}
 
   onModuleInit(): void {
@@ -27,8 +30,8 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
   }
 
   async usage(q: UsageQuery): Promise<ModuleUsage> {
-    const [rows, references] = await Promise.all([this.documents(q), this.references(q)]);
-    return salesUsage(rows, references);
+    const [rows, references, related] = await Promise.all([this.documents(q), this.references(q), this.related(q)]);
+    return { ...salesUsage(rows, references), ...(related.length && { related }) };
   }
 
   private async documents(q: UsageQuery): Promise<SalesDocRow[]> {
@@ -147,6 +150,25 @@ export class SalesUsageProvider implements RecordUsageProvider, OnModuleInit {
       add('CANCEL_ORDER', cancels);
     }
     return rows;
+  }
+
+  /**
+   * Vouchers and cash rebates that list a package and have not ended (28 Dec 2026), so Core can offer to add a copy of
+   * the package to them. Shown only; they never stop a delete.
+   */
+  private async related(q: UsageQuery): Promise<RelatedRecord[]> {
+    if (q.kind !== 'PACKAGE') return [];
+    const today = new Date(`${this.clock.today()}T00:00:00.000Z`);
+    const rows = await this.prisma.salVoucher.findMany({
+      where: { tenantId: q.tenantId, packageCodes: { contains: q.code }, OR: [{ validUntil: null }, { validUntil: { gte: today } }] },
+      orderBy: [{ kind: 'desc' }, { voucherNo: 'asc' }],
+    });
+    return rows
+      .filter((v) => namesPackage(v.packageCodes, q.code))
+      .map((v) => ({
+        module: 'sales', type: v.kind, typeLabel: v.kind === 'REBATE' ? 'Cash rebate' : 'Voucher', code: v.voucherNo, name: v.description,
+        statusLabel: v.validFrom > today ? 'Scheduled' : 'Running',
+      }));
   }
 
   /** Settings that point to the record without being documents: the excluded-items list (S32), by item or branch. */

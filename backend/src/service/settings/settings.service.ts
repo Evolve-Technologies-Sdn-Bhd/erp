@@ -61,6 +61,8 @@ export class ServiceSettingsService {
       stages: ['Not booked', 'Booked', 'Done', 'Closed'],
       /** Core's technician groups (7 Dec 2026), to put each person in one. */
       technicianGroups: technicianGroups.filter((g) => g.isActive).map((g) => g.name),
+      /** The groups a job can be given (28 Dec 2026): Installation ones; Delivery and Cash and Carry groups are only printed on orders. */
+      installationGroups: technicianGroups.filter((g) => g.isActive && (g.kind || 'INSTALLATION') === 'INSTALLATION').map((g) => g.name),
     };
   }
 

@@ -1,5 +1,5 @@
 import { dec } from '../../platform/http/decimal';
-import { cannotUse, fromList, joinList, limitRefusal, listOf, usesText, voucherErrors, voucherStatus, type ListedVoucher, type OrderFacts, type VoucherFields } from './vouchers.rules';
+import { addCopiedPackage, cannotUse, fromList, namesPackage, joinList, limitRefusal, listOf, usesText, voucherErrors, voucherStatus, type ListedVoucher, type OrderFacts, type VoucherFields } from './vouchers.rules';
 
 const fields = (over: Partial<VoucherFields> = {}): VoucherFields => ({
   voucherNo: 'CV-50', description: 'Cash voucher RM 50', amount: '50.00', validFrom: '2026-10-01', validUntil: '2026-10-31', maxUses: 2,
@@ -103,5 +103,21 @@ describe('voucher limits and cash rebates (3 Dec 2026)', () => {
     expect(fromList([{ voucherNo: 'CR-100', amount: '0', kind: 'REBATE' }], [rebate], [], '2026-10-05', order).vouchers).toEqual([
       { voucherNo: 'CR-100', kind: 'REBATE', amount: dec('100'), description: 'Cash voucher RM 50', packageCode: 'OC4@2Y@ALL-IN' },
     ]);
+  });
+});
+
+describe('a duplicated package on a voucher (28 Dec 2026)', () => {
+  const today = '2026-12-28';
+  it('adds the copy next to the package it came from', () => {
+    expect(addCopiedPackage({ packageCodes: 'PK-1,PK-9', validUntil: null }, 'PK-1', 'PK-1-2', today)).toEqual({ packageCodes: 'PK-1,PK-9,PK-1-2', note: null });
+    expect(namesPackage('PK-10,PK-1', 'PK-1')).toBe(true);
+    expect(namesPackage('PK-10', 'PK-1')).toBe(false);
+  });
+
+  it('changes nothing, and says why, when the voucher ended, no longer lists the package or already has the copy', () => {
+    expect(addCopiedPackage({ packageCodes: 'PK-1', validUntil: '2026-12-27' }, 'PK-1', 'PK-1-2', today).note).toBe('it has ended');
+    expect(addCopiedPackage({ packageCodes: 'PK-10', validUntil: null }, 'PK-1', 'PK-1-2', today).note).toBe('it no longer lists PK-1');
+    expect(addCopiedPackage({ packageCodes: 'PK-1,PK-1-2', validUntil: null }, 'PK-1', 'PK-1-2', today).note).toBe('it already lists PK-1-2');
+    expect(addCopiedPackage({ packageCodes: `PK-1,${'X'.repeat(990)}`, validUntil: null }, 'PK-1', 'PK-1-2', today).note).toBe('its package list is full');
   });
 });

@@ -1,4 +1,4 @@
-import { deliveryAreaFields, INSTALL_DATE_REQUIRED, installationErrors, installationFields, installationText, jobCategoryField, releaseInstallation, siteTypeField } from './installation.rules';
+import { deliveryAreaFields, INSTALL_DATE_REQUIRED, installationErrors, installationFields, installationText, jobCategoryField, PAYMENT_METHOD_REQUIRED, paymentMethodRefusal, releaseInstallation, siteTypeField } from './installation.rules';
 
 describe('installationFields', () => {
   it('keeps nothing while the company does not ask', () => {
@@ -102,5 +102,18 @@ describe('jobCategoryField (the job category, for the job)', () => {
   it('keeps the category already there when a save leaves it out, and clears it when sent empty', () => {
     expect(jobCategoryField(true, 'INSTALLATION', {}, { jobCategory: 'LONG' })).toEqual({ jobCategory: 'LONG' });
     expect(jobCategoryField(true, 'INSTALLATION', { jobCategory: '' }, { jobCategory: 'LONG' })).toEqual({ jobCategory: null });
+  });
+});
+
+describe('paymentMethodRefusal (28 Dec 2026: no "Not said")', () => {
+  it('needs how the customer pays to release once something is paid or collected', () => {
+    for (const mode of ['PAID', 'DEPOSIT', 'COD']) expect(paymentMethodRefusal(mode, null)).toBe(PAYMENT_METHOD_REQUIRED);
+    expect(paymentMethodRefusal('PAID', 'TRANSFER')).toBeNull();
+    expect(paymentMethodRefusal('DEPOSIT', 'CASH')).toBeNull(); // an older order kept with Cash
+  });
+
+  it('asks nothing when the customer pays later or the payment is not said', () => {
+    expect(paymentMethodRefusal('LATER', null)).toBeNull();
+    expect(paymentMethodRefusal(null, null)).toBeNull();
   });
 });

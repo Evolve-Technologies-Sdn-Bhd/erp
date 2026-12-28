@@ -1,7 +1,7 @@
 import { reseed, startApi, type Api } from './e2e-helpers';
 
 interface Note { kind: string; title: string; body: string; link: string | null }
-interface Content { duitNow: { imageUrl: string; merchant: string } | null; contacts: { label: string; phone: string }[]; officeHours: string | null }
+interface Content { duitNow: { imageUrl: string; merchant: string } | null; contacts: { label: string; phone: string }[]; officeHours: string | null; whatsappGreeting: string | null }
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -39,7 +39,7 @@ describe('The website and the phone app, connected (end to end)', () => {
   }, 300_000);
 
   it('shows the phones nothing until admin sets it, then what admin set', async () => {
-    expect(await api.get<Content>('me/app-content', 'AR')).toEqual({ duitNow: null, contacts: [], officeHours: null });
+    expect(await api.get<Content>('me/app-content', 'AR')).toEqual({ duitNow: null, contacts: [], officeHours: null, whatsappGreeting: null });
     const view = await api.get<{ version: number; allowedActions: string[] }>('config/settings/app-content');
     expect(view).toMatchObject({ version: 0, allowedActions: ['edit'] });
     const qr = await upload('ADM', 'APP_DUITNOW_QR');
@@ -48,7 +48,7 @@ describe('The website and the phone app, connected (end to end)', () => {
     expect(await api.call('PUT', 'config/settings/app-content', 'ADM', body)).toMatchObject({ status: 400, body: { errors: [{ field: 'duitNowName' }] } });
     expect((await api.call('PUT', 'config/settings/app-content', 'ADM', { ...body, duitNowName: 'CLB Groups Sdn Bhd' })).status).toBe(200);
     const shown = await api.get<Content>('me/app-content', 'AR');
-    expect(shown).toEqual({ duitNow: { imageUrl: `/attachments/${qr}/download`, merchant: 'CLB Groups Sdn Bhd' }, contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: 'Mon–Sat, 9 AM – 6 PM' });
+    expect(shown).toEqual({ duitNow: { imageUrl: `/attachments/${qr}/download`, merchant: 'CLB Groups Sdn Bhd' }, contacts: [{ label: 'Sales Admin', phone: '03-5524 1180' }], officeHours: 'Mon–Sat, 9 AM – 6 PM', whatsappGreeting: null });
     const base = `${(await api.app.getUrl()).replace('[::1]', '127.0.0.1')}/api/v1`;
     expect((await fetch(`${base}${shown.duitNow!.imageUrl}`, { headers: { 'x-dev-user': 'AR' } })).status).toBe(200);
     expect(await api.call('PUT', 'config/settings/app-content', 'ADM', { ...body, duitNowName: 'X', version: 0 })).toMatchObject({ status: 409, body: { code: 'STALE_VERSION' } });

@@ -1,6 +1,6 @@
 import { api } from '@/api/http'
 import type { ListQuery, ListResponse } from '@/api/list'
-import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageDetail, PackageInput, PackageListItem, GiftEventDetail, GiftEventInput, GiftEventListItem, CustomerSettings, CustomerSettingsView, PostcodesData, PostcodeImportAnswer, PostcodeLookup } from '../types'
+import type { CoreDashboard, CustomerDetail, CustomerLookalike, CustomerTransfer, CustomerFormOptions, CustomerInput, CustomerListItem, ItemDetail, ItemFormOptions, ItemGroupDefaults, ItemInput, ImportAnswer, ImportKind, ImportKindInfo, ItemListItem, PriceListDetail, PriceListInput, PriceListListItem, PurchasableItemOption, ReferenceData, ReferenceListKey, SellableItemOption, TaxCodeDetail, TaxCodesData, TaxType, WarehouseDetail, WarehousesData, SupplierDetail, SupplierFormOptions, SupplierInput, SupplierListItem, SupplierOption, UomDetail, UomsData, PackageCarryOver, PackageDetail, PackageInput, PackageListItem, GiftEventDetail, GiftEventInput, GiftEventListItem, CustomerSettings, CustomerSettingsView, PostcodesData, PostcodeImportAnswer, PostcodeLookup } from '../types'
 
 /** Core API (/api/v1/core). Each build step adds its resources here. */
 export const coreApi = {
@@ -88,9 +88,13 @@ export const coreGiftEventsApi = {
 }
 
 export const corePackagesApi = {
-  list: (query: ListQuery) => api<ListResponse<PackageListItem>>('/core/packages', { query }),
+  list: (query: ListQuery) => api<ListResponse<PackageListItem> & { categories: string[] }>('/core/packages', { query }),
   get: (id: string) => api<PackageDetail>(`/core/packages/${id}`),
-  create: (input: PackageInput & { code: string }) => api<PackageDetail>('/core/packages', { method: 'POST', body: input }),
+  create: (input: PackageInput & { code: string; copiedFrom?: string }) => api<PackageDetail>('/core/packages', { method: 'POST', body: input }),
+  /** Duplicate (28 Dec 2026): the code a new form starts with (the picture is copied when the copy is saved). */
+  duplicate: (id: string) => api<{ code: string }>(`/core/packages/${id}/duplicate`, { method: 'POST' }),
+  carryOverChoices: (id: string, from: string) => api<PackageCarryOver>(`/core/packages/${id}/carry-over`, { query: { from } }),
+  carryOver: (id: string, body: { from: string; giftEvents: string[]; vouchers: string[] }) => api<{ giftEvents: string[]; vouchers: string[] }>(`/core/packages/${id}/carry-over`, { method: 'POST', body }),
   update: (id: string, input: PackageInput & { version: number }) => api<PackageDetail>(`/core/packages/${id}`, { method: 'PATCH', body: input }),
   end: (id: string, version: number) => api<PackageDetail>(`/core/packages/${id}/end`, { method: 'POST', body: { version } }),
   remove: (id: string, version: number) => api<{ deleted: boolean; code: string }>(`/core/packages/${id}`, { method: 'DELETE', query: { version } }),
@@ -108,8 +112,8 @@ export const coreTaxCodesApi = {
 
 export const coreReferenceApi = {
   list: () => api<ReferenceData>('/core/reference'),
-  create: (list: ReferenceListKey, input: { name: string; days?: number; code?: string | null; description?: string | null } & Partial<ItemGroupDefaults>) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
-  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; code?: string | null; description?: string | null; isActive: boolean; version: number } & Partial<ItemGroupDefaults>) =>
+  create: (list: ReferenceListKey, input: { name: string; days?: number; code?: string | null; description?: string | null; kind?: string; sortOrder?: number } & Partial<ItemGroupDefaults>) => api<ReferenceData>(`/core/reference/${list}`, { method: 'POST', body: input }),
+  update: (list: ReferenceListKey, id: string, input: { name: string; days?: number; code?: string | null; description?: string | null; kind?: string; sortOrder?: number; isActive: boolean; version: number } & Partial<ItemGroupDefaults>) =>
     api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'PATCH', body: input }),
   remove: (list: ReferenceListKey, id: string, version: number) => api<ReferenceData>(`/core/reference/${list}/${id}`, { method: 'DELETE', query: { version } }),
 }

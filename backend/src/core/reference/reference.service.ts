@@ -7,11 +7,15 @@ import { changeMessage, diffRecord } from '../shared/audit.rules';
 import { CoreRecordsService } from '../shared/core-records.service';
 import type { ReferenceEntryDto, UpdateReferenceEntryDto } from './dto/reference.dto';
 import { ReferenceQuery, referenceTable, type ReferenceRow } from './reference.query';
-import { daysChangeError, DEFAULT_FIELDS, defaultsAudit, LIST_WORDS, REFERENCE_LABELS, referenceDeleteRefusal, renameError, type ReferenceList } from './reference.rules';
+import { daysChangeError, DEFAULT_FIELDS, defaultsAudit, LIST_WORDS, REFERENCE_LABELS, referenceDeleteRefusal, renameError, TECHNICIAN_GROUP_KIND_LABEL, type ReferenceList, type TechnicianGroupKind } from './reference.rules';
 
-const audit = (row: ReferenceRow) => ({ name: row.name, code: row.code ?? undefined, description: row.description ?? undefined, days: row.days, ...defaultsAudit(row), isActive: row.isActive ? 'Active' : 'Inactive' });
+const audit = (row: ReferenceRow) => ({ name: row.name, code: row.code ?? undefined, description: row.description ?? undefined, sortOrder: row.sortOrder === undefined ? undefined : String(row.sortOrder), kind: row.kind ? TECHNICIAN_GROUP_KIND_LABEL[row.kind as TechnicianGroupKind] ?? row.kind : undefined, days: row.days, ...defaultsAudit(row), isActive: row.isActive ? 'Active' : 'Inactive' });
 /** Technician groups only (7 Dec 2026): the description printed on the order. Not sent: kept. */
 const descriptionOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'technician-groups' && dto.description !== undefined ? { description: dto.description ?? null } : {});
+/** Package categories only (28 Dec 2026): the order of the tabs when picking a package. Not sent: kept. */
+const sortOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'package-categories' && dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {});
+/** Technician groups only (28 Dec 2026): the order's option the group is for. Not sent: kept. */
+const kindOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'technician-groups' && dto.kind ? { kind: dto.kind } : {});
 /** Areas only: the short code. Not sent: kept. */
 const codeOf = (list: ReferenceList, dto: ReferenceEntryDto) => (list === 'areas' && dto.code !== undefined ? { code: dto.code ?? null } : {});
 /** Item groups only (7 Dec 2026): the defaults sent; one not sent is kept. A tax default needs the item bought or sold. */
@@ -35,7 +39,7 @@ export class ReferenceService {
     await this.taxDefaults(ctx, list, dto);
     await this.prisma.$transaction(async (tx) => {
       const row = await referenceTable(tx, list).create({
-        data: { tenantId, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...defaultsOf(list, dto), createdBy: ctx.user.code, updatedBy: ctx.user.code },
+        data: { tenantId, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...kindOf(list, dto), ...sortOf(list, dto), ...defaultsOf(list, dto), createdBy: ctx.user.code, updatedBy: ctx.user.code },
       });
       await this.records.record(tx, ctx, {
         entityType: CORE_ENTITY.REFERENCE,
@@ -58,7 +62,7 @@ export class ReferenceService {
     const before = await this.query.load(ctx, list, id);
     if (before.version !== dto.version) throw new StaleVersionError();
     const days = list === 'credit-terms' ? this.days(list, dto) : undefined;
-    const after: ReferenceRow = { ...before, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...defaultsOf(list, dto), isActive: dto.isActive };
+    const after: ReferenceRow = { ...before, name: dto.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...kindOf(list, dto), ...sortOf(list, dto), ...defaultsOf(list, dto), isActive: dto.isActive };
     const changes = diffRecord(audit(before), audit(after), REFERENCE_LABELS);
     if (!changes.length) return this.query.lists(ctx);
     await this.areaCode(ctx, list, after.code ?? null, id);
@@ -74,7 +78,7 @@ export class ReferenceService {
     await this.prisma.$transaction(async (tx) => {
       const saved = await referenceTable(tx, list).updateMany({
         where: { id, tenantId, version: dto.version },
-        data: { name: after.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...defaultsOf(list, dto), isActive: after.isActive, version: { increment: 1 }, updatedBy: ctx.user.code },
+        data: { name: after.name, ...(days !== undefined && { days }), ...codeOf(list, dto), ...descriptionOf(list, dto), ...kindOf(list, dto), ...sortOf(list, dto), ...defaultsOf(list, dto), isActive: after.isActive, version: { increment: 1 }, updatedBy: ctx.user.code },
       });
       if (saved.count === 0) throw new StaleVersionError();
       await this.records.record(tx, ctx, {

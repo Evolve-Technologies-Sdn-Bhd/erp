@@ -334,13 +334,13 @@ export const salesLookupsApi = {
   /** Vouchers or cash rebates the order may take; with the order's branch, customer, delivery area and packages, those it cannot take come back greyed out (3 Dec 2026). */
   vouchers: (date?: string, orderId?: string, kind: 'VOUCHER' | 'REBATE' = 'VOUCHER', facts?: { branch: string; customer?: string; deliveryArea?: string; packages: string[] }) =>
     api<{ items: VoucherOption[] }>('/sales/lookups/vouchers', { query: { date, orderId, kind, ...(facts && { branch: facts.branch, customer: facts.customer, deliveryArea: facts.deliveryArea, packages: facts.packages.join(',') }) } }),
-  packages: (date?: string) => api<{ date: string; items: PackageOption[] }>('/sales/lookups/packages', { query: { date } }),
+  packages: (date?: string) => api<{ date: string; items: PackageOption[]; categories?: string[] }>('/sales/lookups/packages', { query: { date } }),
   /** Job categories from Service (phase 5); none when the Service module is off. */
   /** Core's areas, for an order's delivery area (1 Dec 2026). */
   /** customerRequired: a new customer must have an area (Core's Customer Settings, 4 Dec 2026). */
   areas: () => api<{ items: string[]; customerRequired: boolean }>('/sales/lookups/areas'),
   /** Core's active technician groups (7 Dec 2026): who installs an installation order. Empty: none asked. */
-  technicianGroups: () => api<{ items: { code: string; description: string | null }[] }>('/sales/lookups/technician-groups'),
+  technicianGroups: () => api<{ items: { code: string; description: string | null; kind?: string }[] }>('/sales/lookups/technician-groups'),
   /** The fairs an order of that date can pick (7 Dec 2026). */
   fairs: (date?: string) => api<{ items: FairOption[] }>('/sales/lookups/fairs', { query: { date } }),
   areaCodes: () => api<{ items: { name: string; code: string }[] }>('/sales/lookups/area-codes'),

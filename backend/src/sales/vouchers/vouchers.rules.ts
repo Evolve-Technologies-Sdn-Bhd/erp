@@ -54,6 +54,30 @@ export const joinList = (v: readonly string[] | null | undefined): string | null
 
 export const cleanVoucherNo = (v: string) => v.trim().toUpperCase();
 
+/** Whether a voucher's package list names a package. */
+export const namesPackage = (packageCodes: string | null | undefined, code: string) => (listOf(packageCodes) ?? []).includes(code);
+
+/** The column's width (sal_voucher.packageCodes). */
+export const PACKAGE_LIST_MAX = 1000;
+
+/**
+ * A duplicated package added to a voucher that lists the package it was copied from (28 Dec 2026). Nothing changes
+ * when the voucher no longer lists that package, already lists the copy, or has ended; a list too long to keep is said.
+ */
+export function addCopiedPackage(
+  v: { packageCodes: string | null; validUntil: string | null },
+  from: string,
+  to: string,
+  today: string,
+): { packageCodes: string; note: null } | { packageCodes: null; note: string } {
+  if (v.validUntil && v.validUntil < today) return { packageCodes: null, note: 'it has ended' };
+  if (!namesPackage(v.packageCodes, from)) return { packageCodes: null, note: `it no longer lists ${from}` };
+  if (namesPackage(v.packageCodes, to)) return { packageCodes: null, note: `it already lists ${to}` };
+  const next = joinList([...(listOf(v.packageCodes) ?? []), to])!;
+  if (next.length > PACKAGE_LIST_MAX) return { packageCodes: null, note: 'its package list is full' };
+  return { packageCodes: next, note: null };
+}
+
 /** What a voucher needs. `used`: orders use it, so its number and amount stay and its uses cannot go below them. */
 export function voucherErrors(v: VoucherFields, used: { uses: number; voucherNo: string; amount: DecimalInput } | null = null): FieldError[] {
   const errors: FieldError[] = [];

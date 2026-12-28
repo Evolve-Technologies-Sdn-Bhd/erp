@@ -372,8 +372,22 @@ function takeAmountGift(code: string) {
 }
 const fairs = ref<FairOption[]>([])
 /** Who installs (7 Dec 2026): Core's technician groups; once the company keeps any, an installation needs one. */
-const technicianGroups = ref<{ code: string; description: string | null }[]>([])
+const technicianGroups = ref<{ code: string; description: string | null; kind?: string }[]>([])
 onMounted(async () => (technicianGroups.value = (await salesLookupsApi.technicianGroups().catch(() => ({ items: [] }))).items))
+/**
+ * Technician groups by option (28 Dec 2026, the flow agreed with the client): only an order with a package asks, and it
+ * lists the groups for its option (Installation, Delivery only or Collect / Cash and Carry). Items alone ask none.
+ */
+const hasPackage = computed(() => form.lines.some((l) => l.kind === 'package'))
+const groupChoices = computed(() => technicianGroups.value.filter((g) => (g.kind || 'INSTALLATION') === form.installOption))
+/** The order's own group when Core no longer lists it as active (made inactive since): it may stay, as the server allows. */
+const keptGroup = computed(() => (order.value?.technicianGroup && order.value.technicianGroup.code === form.technicianGroup && !technicianGroups.value.some((g) => g.code === form.technicianGroup) ? order.value.technicianGroup.code : null))
+const asksGroup = computed(() => hasPackage.value && !!form.installOption && (groupChoices.value.length > 0 || !!keptGroup.value))
+// Another option, no package left, or the groups just loaded: a group that does not fit is taken off, to be picked again.
+watch([() => form.installOption, hasPackage, technicianGroups], () => {
+  if (!form.technicianGroup || keptGroup.value) return
+  if (!hasPackage.value || (technicianGroups.value.length && !groupChoices.value.some((g) => g.code === form.technicianGroup))) form.technicianGroup = ''
+})
 watch(
   () => [asksFair.value, form.docDate] as const,
   async ([asks, date]) => {
@@ -401,14 +415,21 @@ const FIELD_PAYMENT_MODES = [
 ]
 const PAYMENT_MODES = computed(() => (fieldForm.value ? FIELD_PAYMENT_MODES : STANDARD_PAYMENT_MODES))
 const paidSomething = computed(() => ['PAID', 'DEPOSIT', 'COD'].includes(form.paymentMode))
-const PAYMENT_METHODS = [
-  { value: 'CASH', label: 'Cash' },
+// Cash is not offered when ordering (the client, 28 Dec 2026, as the phone app since 14 Dec); an order kept with it shows it.
+const PAYMENT_METHODS = computed(() => [
+  ...(form.paymentMethod === 'CASH' || order.value?.paymentMethod === 'CASH' ? [{ value: 'CASH', label: 'Cash' }] : []),
   { value: 'TRANSFER', label: 'Bank transfer' },
   { value: 'DUITNOW', label: 'DuitNow' },
   { value: 'CARD', label: 'Card' },
   { value: 'CARD_EPP', label: 'Card EPP' },
   { value: 'CHEQUE', label: 'Cheque' },
-]
+])
+watch(() => [form.paymentMode, form.paymentMethod], () => {
+  if (errors.value.paymentMethod) errors.value = Object.fromEntries(Object.entries(errors.value).filter(([k]) => k !== 'paymentMethod'))
+})
+watch(() => [form.installOption, form.technicianGroup], () => {
+  if (errors.value.technicianGroup) errors.value = Object.fromEntries(Object.entries(errors.value).filter(([k]) => k !== 'technicianGroup'))
+})
 
 // ── Official receipts (phase 5): record a payment with its proof; Account verifies it ──
 const receiptOpen = ref(false)
@@ -430,16 +451,24 @@ function show(o: OrderDetail) {
 }
 
 const searchCustomers = async (q: string) => (await salesLookupsApi.customers(q)).items
+/**
+ * The customer's details fill the order, shown so they can be changed (28 Dec 2026, the client): the contact is Core's
+ * contact person, else the customer's name; the phone is the customer's. Another customer brings their own details;
+ * picking the same customer again keeps what was typed.
+ */
+function fillFromCustomer(c: CustomerOption) {
+  form.contactName = c.contactName || c.name
+  form.contactPhone = c.phone ?? ''
+  form.deliveryAddress = c.deliveryAddress ?? ''
+  // With the customer's address come its postcode and state (7 Dec 2026), and area on the field order form.
+  form.deliveryPostcode = c.postcode ?? ''
+  form.deliveryState = c.state ?? ''
+  if (fieldForm.value) form.deliveryArea = c.area ?? ''
+}
 function onCustomerPicked(c: CustomerOption) {
+  const before = form.customer?.code
   form.customer = c
-  if (!form.contactName) form.contactName = c.contactName ?? ''
-  if (!form.deliveryAddress) {
-    form.deliveryAddress = c.deliveryAddress ?? ''
-    // With the customer's address come its postcode and state (7 Dec 2026), and area on the field order form.
-    if (!form.deliveryPostcode) form.deliveryPostcode = c.postcode ?? ''
-    if (!form.deliveryState) form.deliveryState = c.state ?? ''
-    if (fieldForm.value && !form.deliveryArea && c.area) form.deliveryArea = c.area
-  }
+  if (before !== c.code) fillFromCustomer(c)
 }
 
 /** Core's postcode list (7 Dec 2026): the delivery postcode fills in the state and the area; the server does the same on save. */
@@ -457,12 +486,7 @@ const newCustomerOpen = ref(false)
 const canAddCustomer = computed(() => editable.value && salesFlow.value.agentsAddCustomers && canDo('sales.order.edit'))
 function onCustomerAdded(c: CustomerOption) {
   form.customer = c
-  form.contactName = c.contactName ?? ''
-  form.deliveryAddress = c.deliveryAddress ?? ''
-  // The customer's own postcode and state (7 Dec 2026), and area on the field order form.
-  form.deliveryPostcode = c.postcode ?? ''
-  form.deliveryState = c.state ?? ''
-  if (fieldForm.value && c.area) form.deliveryArea = c.area
+  fillFromCustomer(c)
   errors.value = { ...errors.value, customerCode: '' }
 }
 
@@ -739,7 +763,7 @@ async function save(): Promise<OrderDetail | null> {
         ...(fieldForm.value && { installPeriod2: form.installOption === 'INSTALLATION' && form.installDate2 ? form.installPeriod2 || null : null }),
         siteType: form.installOption === 'INSTALLATION' ? form.siteType : '',
         jobCategory: form.installOption === 'INSTALLATION' ? form.jobCategory : '',
-        ...((technicianGroups.value.length || order.value?.technicianGroup) && { technicianGroup: form.installOption === 'INSTALLATION' ? form.technicianGroup : '' }),
+        ...((technicianGroups.value.length || order.value?.technicianGroup) && { technicianGroup: hasPackage.value ? form.technicianGroup : '' }),
         deliveryPostcode: form.deliveryPostcode.trim(),
         deliveryState: form.deliveryState,
       }),
@@ -776,6 +800,18 @@ async function release() {
   if (o.installation.dateNeeded && !o.installation.preferredDate) {
     errors.value = { ...errors.value, installDate: "Pick the customer's preferred installation date. It is needed when every item is in stock." }
     document.getElementById('so-install-date')?.focus()
+    return
+  }
+  // The technician group of the order's option, on an order with a package (28 Dec 2026); the server checks too.
+  if (asksGroup.value && !form.technicianGroup) {
+    errors.value = { ...errors.value, technicianGroup: 'Pick the technician group.' }
+    document.getElementById('so-technician-group')?.focus()
+    return
+  }
+  // How the customer pays is needed once something is paid or collected (28 Dec 2026, no "Not said"); the server checks too.
+  if (paidSomething.value && !form.paymentMethod) {
+    errors.value = { ...errors.value, paymentMethod: 'Pick how the customer pays.' }
+    document.getElementById('so-pay-method')?.focus()
     return
   }
   confirm.require({
@@ -1203,9 +1239,9 @@ const viewRows = computed<ViewRow[]>(() => {
             </select>
             <div v-else class="erp-input-ro">{{ order?.paymentModeLabel ?? '—' }}</div>
           </FormField>
-          <FormField :label="fieldForm ? 'Payment method' : 'Paid by'" for="so-pay-method">
+          <FormField :label="(fieldForm ? 'Payment method' : 'Paid by') + (paidSomething ? ' *' : '')" :error="errors.paymentMethod" for="so-pay-method">
             <select v-if="editable" id="so-pay-method" v-model="form.paymentMethod" class="erp-input" :disabled="!paidSomething">
-              <option value="">Not said</option>
+              <option value="" disabled>{{ paidSomething ? 'Pick one' : '—' }}</option>
               <option v-for="m in PAYMENT_METHODS" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
             <div v-else class="erp-input-ro">{{ order?.paymentMethodLabel ?? '—' }}</div>
@@ -1232,11 +1268,11 @@ const viewRows = computed<ViewRow[]>(() => {
               </select>
               <div v-else class="erp-input-ro">{{ order?.installation.siteTypeLabel ?? '—' }}</div>
             </FormField>
-            <FormField v-if="technicianGroups.length || order?.technicianGroup" label="Technician group *" :error="errors.technicianGroup" for="so-technician-group">
-              <select v-if="editable" id="so-technician-group" v-model="form.technicianGroup" class="erp-input" :disabled="form.installOption !== 'INSTALLATION'">
+            <FormField v-if="editable ? asksGroup : order?.technicianGroup" label="Technician group *" :error="errors.technicianGroup" for="so-technician-group">
+              <select v-if="editable" id="so-technician-group" v-model="form.technicianGroup" class="erp-input">
                 <option value="">Please select</option>
-                <option v-if="order?.technicianGroup && !technicianGroups.some((g) => g.code === order?.technicianGroup?.code)" :value="order.technicianGroup.code">{{ order.technicianGroup.code }}</option>
-                <option v-for="g in technicianGroups" :key="g.code" :value="g.code">{{ g.code }}</option>
+                <option v-if="keptGroup" :value="keptGroup">{{ keptGroup }}</option>
+                <option v-for="g in groupChoices" :key="g.code" :value="g.code">{{ g.code }}</option>
               </select>
               <div v-else class="erp-input-ro">{{ order?.technicianGroup?.code ?? '—' }}</div>
             </FormField>

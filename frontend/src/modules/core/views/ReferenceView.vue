@@ -14,7 +14,7 @@ import StatusTabs from '@/components/erp/StatusTabs.vue'
 import SwitchToggle from '@/components/erp/SwitchToggle.vue'
 import { coreInventoryMenu } from '../inventoryMenu'
 import { coreReferenceApi } from '../api/core'
-import type { ItemGroupDefaults, ItemType, ReferenceData, ReferenceEntry, ReferenceListKey } from '../types'
+import type { ItemGroupDefaults, ItemType, ReferenceData, ReferenceEntry, ReferenceListKey, TechnicianGroupKind } from '../types'
 import { ITEM_TYPE_OPTIONS } from './items'
 
 /** C12 · Reference lists: item groups, customer categories, areas, credit terms, package categories, salesman groups (CoreReference.html) */
@@ -59,13 +59,17 @@ const isAreas = computed(() => active.value === 'areas')
 /** Technician groups (7 Dec 2026): the name is the group's code; the description is printed on the sales order. */
 const isTechnicians = computed(() => active.value === 'technician-groups')
 const isGroups = computed(() => active.value === 'item-groups')
+/** Package categories (28 Dec 2026): their order is the order of the tabs when picking a package. */
+const isPackageCats = computed(() => active.value === 'package-categories')
 const select = (key: string) => router.replace({ query: { ...route.query, list: key === first.value ? undefined : key } })
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── Add / edit dialog ────────────────────────────────────────────────────────
 const open = ref(false)
 const editing = ref<ReferenceEntry | null>(null)
-const form = reactive({ name: '', days: '' as number | '', code: '', description: '', isActive: true })
+const form = reactive({ name: '', days: '' as number | '', code: '', description: '', kind: 'INSTALLATION' as TechnicianGroupKind, sortOrder: '' as number | '', isActive: true })
+/** What a technician group is for (28 Dec 2026): the sales order's option it is picked for. */
+const KINDS: { value: TechnicianGroupKind; label: string }[] = [{ value: 'INSTALLATION', label: 'Installation' }, { value: 'DELIVERY', label: 'Delivery' }, { value: 'COLLECT', label: 'Cash and Carry' }]
 /** Item groups (7 Dec 2026): what a new item of the group starts with; '' is no default. */
 type YesNo = '' | 'yes' | 'no'
 const defaults = reactive({ type: '' as ItemType | '', canBuy: '' as YesNo, purchaseTax: '', canSell: '' as YesNo, salesTax: '', hasTag: '' as YesNo })
@@ -88,7 +92,7 @@ const saving = ref(false)
 function edit(entry: ReferenceEntry | null) {
   errors.value = {}
   editing.value = entry
-  Object.assign(form, { name: entry?.name ?? '', days: entry?.days ?? '', code: entry?.code ?? '', description: entry?.description ?? '', isActive: entry?.isActive ?? true })
+  Object.assign(form, { name: entry?.name ?? '', days: entry?.days ?? '', code: entry?.code ?? '', description: entry?.description ?? '', kind: entry?.kind ?? 'INSTALLATION', sortOrder: entry?.sortOrder ?? '', isActive: entry?.isActive ?? true })
   const d = entry?.defaults
   Object.assign(defaults, {
     type: d?.defaultType ?? '', canBuy: yn(d?.defaultCanBuy), purchaseTax: d?.defaultPurchaseTax ?? '',
@@ -104,11 +108,13 @@ async function save() {
   const days = isTerms.value && form.days !== '' ? Number(form.days) : undefined
   const code = isAreas.value ? form.code.trim().toUpperCase() || null : undefined
   const description = isTechnicians.value ? form.description.trim() || null : undefined
+  const kind = isTechnicians.value ? form.kind : undefined
+  const sortOrder = isPackageCats.value ? (form.sortOrder === '' ? 0 : Number(form.sortOrder)) : undefined
   const name = isTechnicians.value ? form.name.trim().toUpperCase() : form.name.trim()
   try {
     data.value = editing.value
-      ? await coreReferenceApi.update(list, editing.value.id, { name, days, code, description, ...defaultsInput(), isActive: form.isActive, version: editing.value.version })
-      : await coreReferenceApi.create(list, { name, days, code, description, ...defaultsInput() })
+      ? await coreReferenceApi.update(list, editing.value.id, { name, days, code, description, kind, sortOrder, ...defaultsInput(), isActive: form.isActive, version: editing.value.version })
+      : await coreReferenceApi.create(list, { name, days, code, description, kind, sortOrder, ...defaultsInput() })
     toast.add({ severity: 'success', summary: editing.value ? `${cap(current.value.one)} saved` : `${cap(current.value.one)} “${form.name.trim()}” added`, life: 3000 })
     open.value = false
   } catch (error) {
@@ -158,6 +164,8 @@ function remove() {
           <th v-if="isTerms">Days</th>
           <th v-if="isAreas">Short code</th>
           <th v-if="isGroups">New items start as</th>
+          <th v-if="isPackageCats">Order</th>
+          <th v-if="isTechnicians">For</th>
           <th v-if="isTechnicians">Printed on the sales order</th>
           <th>Used by</th>
           <th>Status</th>
@@ -172,11 +180,13 @@ function remove() {
           <td v-if="isTerms">{{ e.days }}</td>
           <td v-if="isAreas"><span v-if="e.code" class="font-mono">{{ e.code }}</span><span v-else class="text-note-error-text">Missing</span></td>
           <td v-if="isGroups" class="text-erp-muted">{{ e.defaultsText || '—' }}</td>
+          <td v-if="isPackageCats">{{ e.sortOrder ?? 0 }}</td>
+          <td v-if="isTechnicians">{{ e.kindLabel ?? 'Installation' }}</td>
           <td v-if="isTechnicians" class="text-erp-muted">{{ e.description || '—' }}</td>
           <td>{{ e.usedBy }}</td>
           <td><StatusChip :status="e.isActive ? 'ACTIVE' : 'INACTIVE'" :label="e.isActive ? 'Active' : 'Inactive'" :group="e.isActive ? 'done' : 'draft'" /></td>
         </tr>
-        <tr v-if="!rows.length"><td :colspan="isTerms || isAreas || isGroups || isTechnicians ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
+        <tr v-if="!rows.length"><td :colspan="isTechnicians ? 5 : isTerms || isAreas || isGroups || isPackageCats ? 4 : 3" class="text-erp-muted">Nothing on this list yet.</td></tr>
       </tbody>
     </table>
     <span class="text-xs text-erp-muted">An entry in use cannot be deleted; make it inactive instead, and new records can no longer pick it.</span>
@@ -194,7 +204,19 @@ function remove() {
         </FormField>
         <span v-if="editing?.refusals.days" class="-mt-2 text-xs text-erp-muted">{{ editing.refusals.days }}</span>
       </template>
+      <template v-if="isPackageCats">
+        <FormField label="Order" for="ref-order" :error="errors.sortOrder">
+          <input id="ref-order" v-model.number="form.sortOrder" class="erp-input" type="number" min="0" max="999" placeholder="1" />
+        </FormField>
+        <span class="-mt-2 text-xs text-erp-muted">The tabs when picking a package, on the phone and on the sales order, go from the lowest number up; equal numbers go by name.</span>
+      </template>
       <template v-if="isTechnicians">
+        <FormField label="For" for="ref-kind" :error="errors.kind">
+          <select id="ref-kind" v-model="form.kind" class="erp-input">
+            <option v-for="k in KINDS" :key="k.value" :value="k.value">{{ k.label }}</option>
+          </select>
+        </FormField>
+        <span class="-mt-2 text-xs text-erp-muted">A sales order with a package lists only the groups for its option: Installation, Delivery only, or Collect (Cash and Carry).</span>
         <FormField label="Printed on the sales order" for="ref-description" :error="errors.description">
           <textarea id="ref-description" v-model="form.description" class="erp-input h-auto py-2" rows="3" maxlength="200" placeholder="DELIVERY & INSTALLATION INDOOR 3M TUBING & OUTDOOR 3 WAY VALVE + POLY PIPE (10 FEET)" />
         </FormField>

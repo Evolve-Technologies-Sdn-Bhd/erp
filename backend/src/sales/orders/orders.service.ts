@@ -30,8 +30,8 @@ import type { CreateOrderDto, RequestApprovalDto, ReviseOrderDto, UpdateOrderDto
 import { HeldStock } from '../shared/held-stock.service';
 import { ORDER_LOCKED_MESSAGE, stockShortfall, type OrderAction } from './order.rules';
 import { fairRefusal, pickFair } from '../shared/fair.rules';
-import { pickTechnicianGroup, technicianGroupRefusal } from './technician-group.rules';
-import { deliveryAreaFields, installationErrors, installationFields, jobCategoryField, releaseInstallation, siteTypeField } from './installation.rules';
+import { asksTechnicianGroup, hasPackageLine, pickTechnicianGroup, technicianGroupRefusal } from './technician-group.rules';
+import { deliveryAreaFields, installationErrors, installationFields, jobCategoryField, paymentMethodRefusal, releaseInstallation, siteTypeField } from './installation.rules';
 import { OrdersQuery, type OrderWithLines } from './orders.query';
 import { headerData, snapshotOf, type RevisionSnapshot } from './revision.snapshot';
 import { preOrderActivity, preOrderAtRelease } from './pre-order.rules';
@@ -102,7 +102,7 @@ export class OrdersService {
     const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, installPeriod: dto.installPeriod, installPeriod2: dto.installPeriod2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, null);
     const warehouseCode = await this.docs.warehouseFor(ctx, branchCode);
     const agent = await this.docs.agentFor(ctx, customer);
-    const technician = await this.technicianGroupFor(ctx.tenantId, install.installOption, dto.technicianGroup, { group: null, text: null }, false);
+    const technician = await this.technicianGroupFor(ctx.tenantId, install.installOption, hasPackageLine(lines.lines), dto.technicianGroup, { group: null, text: null }, false);
     return { dto, docDate, customer, branchCode, built, credit, warehouseCode, agent, install, extra, fair, technician, declinedEvents: gifts.declined };
   }
 
@@ -199,8 +199,8 @@ export class OrdersService {
     const extra = await this.orderExtras(ctx.tenantId, docDate, install, { installDate2: dto.installDate2, installPeriod: dto.installPeriod, installPeriod2: dto.installPeriod2, deliveryArea: dto.deliveryArea, salesTypeCode: dto.salesTypeCode }, {
       installDate2: order.installDate2 ? iso(order.installDate2) : null, installPeriod: order.installPeriod, installPeriod2: order.installPeriod2, deliveryArea: order.deliveryArea, salesTypeCode: order.salesTypeCode,
     });
-    // Who installs (7 Dec 2026): kept until the installer is booked.
-    const technician = await this.technicianGroupFor(ctx.tenantId, install.installOption, dto.technicianGroup, { group: order.technicianGroup, text: order.technicianGroupText }, Boolean(order.installBooking));
+    // Who installs, delivers or hands over (7 Dec 2026; by option, package orders only, 28 Dec 2026): kept until the installer is booked.
+    const technician = await this.technicianGroupFor(ctx.tenantId, install.installOption, hasPackageLine(built?.lines ?? order.lines), dto.technicianGroup, { group: order.technicianGroup, text: order.technicianGroupText }, Boolean(order.installBooking));
     const total = priced ? priced.totals.total : order.total;
     const credit = await this.credit.check(ctx.tenantId, { customer, docType: CREDIT_DOC.SALES_ORDER, thisDocument: toMoney(total), branchCode, excludeOrderId: order.id });
 
@@ -378,9 +378,12 @@ export class OrdersService {
     // Fairs (7 Dec 2026): a sales type that asks for a fair needs it.
     const fairMissing = fairRefusal(await this.asksFair(ctx.tenantId, order.salesTypeCode), order.fairEventCode);
     if (fairMissing) throw new BusinessRuleError('FAIR_REQUIRED', fairMissing);
-    // Technician group (7 Dec 2026): an installation needs one once the company keeps any.
-    const groupMissing = technicianGroupRefusal(order.installOption, order.technicianGroup, await this.masterData.listTechnicianGroups(ctx.tenantId));
+    // Technician group (7 Dec 2026): an order with a package needs one of its option's kind once the company keeps any (28 Dec 2026).
+    const groupMissing = technicianGroupRefusal(order.installOption, hasPackageLine(order.lines), order.technicianGroup, await this.masterData.listTechnicianGroups(ctx.tenantId));
     if (groupMissing) throw new BusinessRuleError('TECHNICIAN_GROUP_REQUIRED', groupMissing);
+    // How the customer pays (28 Dec 2026): needed once something is paid or collected.
+    const methodMissing = paymentMethodRefusal(order.paymentMode, order.paymentMethod);
+    if (methodMissing) throw new BusinessRuleError('PAYMENT_METHOD_REQUIRED', methodMissing);
     const giftOnly = order.lines.filter((l) => l.lineKind === 'GIFT' && !order.lines.some((o) => o.itemCode === l.itemCode && o.lineKind !== 'GIFT')).map((l) => l.itemCode);
     await this.docs.checkStillSellable(ctx, order.branchCode, order.lines.map((l) => l.itemCode), giftOnly);
 
@@ -522,10 +525,10 @@ export class OrdersService {
     return Boolean((await this.prisma.salSetting.findUnique({ where: { tenantId }, select: { fieldOrderForm: true } }))?.fieldOrderForm);
   }
 
-  /** Who installs (7 Dec 2026): one of Core's technician groups, for an installation; unchanged once the installer is booked. */
-  private async technicianGroupFor(tenantId: string, installOption: string | null, sent: string | null | undefined, current: { group: string | null; text: string | null }, booked: boolean) {
-    const groups = installOption === 'INSTALLATION' && (sent || current.group) ? await this.masterData.listTechnicianGroups(tenantId) : [];
-    const picked = pickTechnicianGroup(installOption, sent, current, groups, booked);
+  /** Who installs, delivers or hands over (7 Dec 2026): one of Core's technician groups of the order's option, on an order with a package (28 Dec 2026); unchanged once the installer is booked. */
+  private async technicianGroupFor(tenantId: string, installOption: string | null, hasPackage: boolean, sent: string | null | undefined, current: { group: string | null; text: string | null }, booked: boolean) {
+    const groups = asksTechnicianGroup(installOption, hasPackage) && (sent || current.group) ? await this.masterData.listTechnicianGroups(tenantId) : [];
+    const picked = pickTechnicianGroup(installOption, hasPackage, sent, current, groups, booked);
     if (picked.error) throw ValidationFailedError.field('technicianGroup', picked.error);
     return { group: picked.group, text: picked.text };
   }
